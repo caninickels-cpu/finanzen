@@ -173,7 +173,7 @@ export async function erzeugeRechnungsPdf(
   if (k0.leitwegId) info.push(['Leitweg-ID', k0.leitwegId]);
   if (k0.ustIdNr) info.push(['USt-IdNr. Kunde', k0.ustIdNr]);
   const xl = A4.b - RECHTS - 68 * MM;
-  y = A4.h - 52 * MM;
+  y = A4.h - 57 * MM; // gleiche Höhe wie die erste Zeile der Empfängeranschrift
   for (const [a, b] of info) {
     seite.drawText(a, { x: xl, y, size: 8.5, font: n, color: GRAU });
     rechtsbuendig(seite, b, A4.b - RECHTS, y, /nr\.$/.test(a) && !a.includes('Kunden') ? f : n, 8.5);

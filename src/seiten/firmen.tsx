@@ -330,7 +330,7 @@ function BriefVorschau({ f, logoUrl, aktiv, waehle }: { f: Firma; logoUrl?: stri
       <div class="platzhalter" style="top:calc(var(--mm)*53);left:calc(var(--mm)*25);width:calc(var(--mm)*60)">
         <div>Kunde GmbH</div><div>Musterstraße 1</div><div>12345 Musterstadt</div>
       </div>
-      <div class="platzhalter klein" style="top:calc(var(--mm)*50);left:calc(var(--mm)*122);width:calc(var(--mm)*68)">
+      <div class="platzhalter klein" style="top:calc(var(--mm)*53);left:calc(var(--mm)*122);width:calc(var(--mm)*68)">
         <div><span>Rechnungsnr.</span><b>{rechnungsnummer(f, heute(), 1)}</b></div><div><span>Rechnungsdatum</span><b>{heute().split('-').reverse().join('.')}</b></div><div><span>Leistungsdatum</span><b>{heute().split('-').reverse().join('.')}</b></div>
       </div>
       {zone('einleitung', 4, { top: 'calc(var(--mm)*90)', left: 'calc(var(--mm)*23)', width: 'calc(var(--mm)*169)', fontSize: 'calc(var(--mm)*3.2)', color: '#333', lineHeight: '1.35' },
