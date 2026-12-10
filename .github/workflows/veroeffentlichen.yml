@@ -3,6 +3,7 @@ name: App veröffentlichen (GitHub Pages)
 on:
   push:
     branches: [main]
+    paths-ignore: ['zugang.json']
   workflow_dispatch:
 
 permissions:

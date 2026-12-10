@@ -59,6 +59,7 @@ export function Start() {
           );
         })}
       </div>
+      <p class="hilfe" style="text-align:center;margin-top:30px"><a href="#/zugang">Benutzer & Passwort</a></p>
     </div>
   );
 }

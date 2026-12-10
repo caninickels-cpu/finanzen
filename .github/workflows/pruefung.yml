@@ -5,6 +5,7 @@ name: E-Rechnung prüfen
 #  - Mustang (ZUGFeRD/Factur-X inkl. PDF/A-3-Prüfung über veraPDF)
 on:
   push:
+    paths-ignore: ['zugang.json']
   pull_request:
   workflow_dispatch:
 

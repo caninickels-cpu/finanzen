@@ -5,6 +5,7 @@ import { DemoSpeicher } from './speicher/demo';
 import { Daten } from './speicher/daten';
 import type { Schriften } from './kern/pdf';
 import { Anmeldung } from './seiten/anmeldung';
+import { ZugangSeite } from './seiten/zugang';
 import { Uebersicht } from './seiten/uebersicht';
 import { FirmenListe, FirmaFormular } from './seiten/firmen';
 import { KundenListe, KundeFormular, KundeAkte } from './seiten/kunden';
@@ -144,6 +145,7 @@ export function App() {
   let seite;
   if (!teil0) seite = <Start />;
   else if (teil0 === 'haushalt') seite = <Haushalt reiter={teil1} />;
+  else if (teil0 === 'zugang') seite = <ZugangSeite />;
   else if (teil0 === 'firmen') seite = teil1 === 'neu' ? <FirmaFormular neu /> : teil1 ? <FirmaFormular id={teil1} /> : <FirmenListe />;
   else if (firmenSeite && !fd) seite = <FirmaFormular neu />;
   else if (teil0 === 'firma') seite = <Uebersicht />;
