@@ -17,6 +17,7 @@ import { summen } from '../kern/betraege';
 import { erzeugeRechnungsPdf, type Schriften } from '../kern/pdf';
 import { erzeugeXRechnung, erzeugeZugferd } from '../kern/erechnung';
 import { pruefeRechnung } from '../kern/pruefung';
+import { abgleich, liesKontoauszug, type Umsatz } from '../kern/bank';
 
 export interface IndexEintrag {
   id: string;
@@ -61,9 +62,21 @@ export interface EingangEintrag {
   bezahltAm?: string;
 }
 
+export interface VersandEintrag {
+  id: string;
+  rechnung?: string;
+  an: string;
+  betreff: string;
+  status: 'wartet' | 'gesendet' | 'fehler';
+  zeit: string;
+  fehler?: string;
+}
+
 export interface FirmenDaten {
   firma: Firma;
   eingang: EingangEintrag[];
+  bank: Umsatz[];
+  versand: VersandEintrag[];
   kunden: Kunde[];
   entwuerfe: Rechnung[];
   index: FirmenIndex;
@@ -131,18 +144,26 @@ export class Daten {
 
   private async firmaLaden(firma: Firma): Promise<FirmenDaten> {
     const b = `firmen/${firma.id}`;
-    const [kunden, entwuerfe, index, eingang] = await Promise.all([
+    const wartend = [...this.dateien.keys()].filter((p) => p.startsWith(`${b}/postausgang/`) && p.endsWith('.json'));
+    const [kunden, entwuerfe, index, eingang, bank, versand, ...auftraege] = await Promise.all([
       this.jsonLesen(`${b}/kunden.json`),
       this.jsonLesen(`${b}/entwuerfe.json`),
       this.jsonLesen(`${b}/index.json`),
       this.jsonLesen(`${b}/eingang.json`),
+      this.jsonLesen(`${b}/bank/umsaetze.json`),
+      this.jsonLesen(`${b}/versand.json`),
+      ...wartend.map((p) => this.jsonLesen(p)),
     ]);
+    const versandListe: VersandEintrag[] = [
+      ...auftraege.map((a: any) => ({ id: a.id, rechnung: a.rechnung, an: a.an, betreff: a.betreff, status: 'wartet' as const, zeit: a.erstellt })),
+      ...((versand as VersandEintrag[]) ?? []),
+    ];
     let logo: FirmenDaten['logo'];
     for (const typ of ['png', 'jpg'] as const) {
       const sha = this.dateien.get(`${b}/logo.${typ}`);
       if (sha) logo = { bytes: await this.gh.blobBytes(sha), typ };
     }
-    return { firma, kunden: kunden ?? [], entwuerfe: entwuerfe ?? [], index: index ?? structuredClone(LEER_INDEX), eingang: eingang ?? [], logo };
+    return { firma, kunden: kunden ?? [], entwuerfe: entwuerfe ?? [], index: index ?? structuredClone(LEER_INDEX), eingang: eingang ?? [], bank: bank ?? [], versand: versandListe, logo };
   }
 
   /** Führt eine Änderung als einen Commit aus; bei Konflikt mit frischem Stand bis zu 3x wiederholen. */
@@ -428,6 +449,96 @@ export class Daten {
       else delete e.bezahltAm;
       return { dateien: [{ pfad, inhalt: json(liste) }] };
     });
+  }
+
+  // -------------------------------------------------------------- Bank ----
+  /**
+   * Kontoauszug importieren: neue Umsätze übernehmen (Dubletten werden erkannt), Original ablegen
+   * und eindeutige Zahlungseingänge automatisch den offenen Rechnungen zuordnen.
+   */
+  async kontoauszugImportieren(datei: { name: string; bytes: Uint8Array }): Promise<{ neu: number; doppelt: number; zugeordnet: string[]; format: string }> {
+    const b = `firmen/${this.fid()}`;
+    const ergebnis = liesKontoauszug(datei.bytes, datei.name);
+    if (!ergebnis.umsaetze.length) throw new Error('In der Datei wurden keine Umsätze gefunden.');
+    let info!: { neu: number; doppelt: number; zugeordnet: string[]; format: string };
+    await this.transaktion(`Kontoauszug importiert: ${datei.name}`, async (lesen) => {
+      const liste: Umsatz[] = (await lesen(`${b}/bank/umsaetze.json`)) ?? [];
+      const index: FirmenIndex = (await lesen(`${b}/index.json`)) ?? structuredClone(LEER_INDEX);
+      const vorhanden = new Set(liste.map((u) => u.id));
+      const neue = ergebnis.umsaetze.filter((u) => !vorhanden.has(u.id));
+      const zugeordnet: string[] = [];
+      for (const u of neue) {
+        const offen = index.rechnungen.filter((r) => r.art === 'rechnung' && r.status === 'ausgestellt' && !r.bezahltAm)
+          .map((r) => ({ nummer: r.nummer, bruttoCent: r.bruttoCent, kundeName: r.kundeName }));
+        const v = abgleich(u, offen);
+        if (v?.sicher) {
+          u.rechnung = v.nummer;
+          u.zuordnung = 'automatisch';
+          const r = index.rechnungen.find((x) => x.nummer === v.nummer)!;
+          r.bezahltAm = u.datum;
+          zugeordnet.push(v.nummer);
+        }
+      }
+      const gesamt = [...neue, ...liste].sort((a, c) => c.datum.localeCompare(a.datum));
+      info = { neu: neue.length, doppelt: ergebnis.umsaetze.length - neue.length, zugeordnet, format: ergebnis.format };
+      const sauber = datei.name.replace(/[^\p{L}\p{N}._-]+/gu, '_');
+      return {
+        dateien: [
+          { pfad: `${b}/bank/umsaetze.json`, inhalt: json(gesamt) },
+          { pfad: `${b}/bank/importe/${heute()}_${Date.now()}_${sauber}`, inhalt: datei.bytes },
+          ...(zugeordnet.length ? [{ pfad: `${b}/index.json`, inhalt: json(index) }] : []),
+        ],
+      };
+    });
+    return info;
+  }
+
+  /** Umsatz manuell einer Rechnung zuordnen (oder Zuordnung lösen / ignorieren). */
+  async umsatzZuordnen(umsatzId: string, aktion: { nummer: string } | { loesen: true } | { ignorieren: boolean }): Promise<void> {
+    const b = `firmen/${this.fid()}`;
+    await this.transaktion('Zahlung zugeordnet', async (lesen) => {
+      const liste: Umsatz[] = (await lesen(`${b}/bank/umsaetze.json`)) ?? [];
+      const index: FirmenIndex = (await lesen(`${b}/index.json`)) ?? structuredClone(LEER_INDEX);
+      const u = liste.find((x) => x.id === umsatzId);
+      if (!u) throw new Error('Umsatz nicht gefunden.');
+      if ('nummer' in aktion) {
+        const r = index.rechnungen.find((x) => x.nummer === aktion.nummer);
+        if (!r) throw new Error('Rechnung nicht gefunden.');
+        u.rechnung = aktion.nummer;
+        u.zuordnung = 'manuell';
+        u.ignoriert = false;
+        r.bezahltAm = u.datum;
+      } else if ('loesen' in aktion) {
+        const r = index.rechnungen.find((x) => x.nummer === u.rechnung);
+        if (r && r.bezahltAm === u.datum) delete r.bezahltAm;
+        delete u.rechnung;
+        delete u.zuordnung;
+      } else u.ignoriert = aktion.ignorieren;
+      return { dateien: [{ pfad: `${b}/bank/umsaetze.json`, inhalt: json(liste) }, { pfad: `${b}/index.json`, inhalt: json(index) }] };
+    });
+  }
+
+  // ------------------------------------------------------------ E-Mail ----
+  /** Versandauftrag ablegen – die GitHub Action im Daten-Repository verschickt ihn. */
+  async mailSenden(nummer: string, mail: { an: string; cc?: string; betreff: string; text: string; xml: boolean }): Promise<void> {
+    const fd = this.aktiv!;
+    const m = fd.firma.mail;
+    if (!m?.adresse || !m.host) throw new Error('Für diese Firma ist noch kein E-Mail-Versand eingerichtet (Firmen → bearbeiten → E-Mail-Versand).');
+    const e = fd.index.rechnungen.find((x) => x.nummer === nummer);
+    if (!e) throw new Error('Rechnung nicht gefunden.');
+    const id = `${new Date().toISOString().replace(/[:.]/g, '-')}_${nummer}`;
+    const auftrag = {
+      id, rechnung: nummer, erstellt: new Date().toISOString(), von: this.benutzer,
+      an: mail.an, cc: mail.cc || undefined, bcc: m.kopieAnMich ? m.adresse : undefined,
+      betreff: mail.betreff, text: mail.text,
+      absender: { adresse: m.adresse, name: fd.firma.name },
+      antwortAn: fd.firma.email || m.adresse,
+      server: { host: m.host, port: m.port, kennung: m.kennung },
+      anhaenge: [{ pfad: `${e.pfad}.pdf`, name: `${nummer}.pdf` }, ...(mail.xml ? [{ pfad: `${e.pfad}.xml`, name: `${nummer}_xrechnung.xml` }] : [])],
+    };
+    await this.transaktion(`E-Mail-Versand beauftragt: ${nummer} an ${mail.an}`, async () => ({
+      dateien: [{ pfad: `firmen/${fd.firma.id}/postausgang/${id}.json`, inhalt: json(auftrag) }],
+    }));
   }
 
   /** Archivdatei laden und gegen die beim Ausstellen gespeicherte Prüfsumme kontrollieren. */

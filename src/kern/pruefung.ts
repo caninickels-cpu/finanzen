@@ -31,6 +31,11 @@ export function pruefeFirma(f: Partial<Firma>): string[] {
   if (!f.email?.trim() || !f.email.includes('@')) fehler.push('E-Mail-Adresse fehlt (Pflicht in der E-Rechnung, BR-DE-7).');
   if (!f.iban?.trim()) fehler.push('IBAN fehlt (Zahlungsangaben sind Pflicht in der E-Rechnung, BR-DE-1).');
   else if (!ibanGueltig(f.iban)) fehler.push('IBAN ist ungültig (Prüfziffer stimmt nicht).');
+  if (f.mail) {
+    if (!f.mail.adresse?.includes('@')) fehler.push('E-Mail-Versand: Absender-Adresse fehlt.');
+    if (!f.mail.host) fehler.push('E-Mail-Versand: SMTP-Server fehlt.');
+    if (!f.mail.kennung) fehler.push('E-Mail-Versand: Kennung fehlt.');
+  }
   return fehler;
 }
 

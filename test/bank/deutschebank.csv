@@ -1,0 +1,9 @@
+Umsätze Girokonto;;;;;;;;;;;;;;;;;
+Kundennummer: 123 4567890;;;;;;;;;;;;;;;;;
+01.12.2026 - 11.12.2026;;;;;;;;;;;;;;;;;
+IBAN: DE02 1203 0000 0000 2020 51;;;;;;;;;;;;;;;;;
+;;;;;;;;;;;;;;;;;
+Buchungstag;Wert;Umsatzart;Begünstigter / Auftraggeber;Verwendungszweck;IBAN;BIC;Kundenreferenz;Mandatsreferenz ;Gläubiger ID;Fremde Gebühren;Betrag;Abweichender Empfänger;Anzahl der Aufträge;Anzahl der Schecks;Soll;Haben;Währung
+11.12.2026;11.12.2026;SEPA-Überweisung von;Bäckerei Schmidt GmbH;AF 2026 0001 Fotos;DE44500105175407324931;INGDDEFFXXX;;;;;;;;;;692,50;EUR
+10.12.2026;10.12.2026;SEPA-Lastschrift von;Adobe Systems;Creative Cloud;IE12BOFI90000112345678;;;;;;;;;;-59,49;;EUR
+Kontostand;11.12.2026;;;;;;;;;;;;;;;1.234,00;EUR

@@ -1,0 +1,4 @@
+Buchungstag;Wertstellung;Umsatzart;Buchungstext;Betrag;Währung;Auftraggeberkonto;Bankleitzahl Auftraggeberkonto;IBAN Auftraggeberkonto;Kategorie
+11.12.2026;11.12.2026;Gutschrift;"Bäckerei Schmidt GmbH RE-2026-0001 Webseite End-to-End-Ref.: NOTPROVIDED";2777,77;EUR;1234567;37040044;DE89370400440532013000;Sonstiges
+10.12.2026;10.12.2026;Lastschrift;"Telekom Deutschland GmbH Rechnung 12/2026";-39,95;EUR;1234567;37040044;DE89370400440532013000;Telefon
+09.12.2026;09.12.2026;Gutschrift;"Meier KG Zahlung";692,50;EUR;1234567;37040044;DE89370400440532013000;Sonstiges

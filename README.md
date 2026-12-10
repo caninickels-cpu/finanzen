@@ -14,6 +14,8 @@ Die App läuft komplett im Browser; die Daten liegen in einem **privaten** GitHu
 - [x] Eingangsrechnungen lesen und im Original archivieren (inkl. automatischer KoSIT-/Mustang-Prüfung)
 - [x] Export (ZIP mit allen Rechnungen + Rechnungsausgangsbuch als CSV), Änderungsprotokoll
 - [x] Demo-Modus zum Ausprobieren ohne GitHub-Token
+- [x] Bank: Kontoauszug-Import (Commerzbank-/Deutsche-Bank-CSV, CAMT) mit automatischem Zahlungsabgleich
+- [x] E-Mail-Versand mit ZUGFeRD-Anhang über das eigene Postfach (Gmail, GMX, iCloud, SMTP)
 
 ## Benutzung
 

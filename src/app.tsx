@@ -14,6 +14,7 @@ import { RechnungEditor } from './seiten/rechnung_editor';
 import { RechnungAnsicht } from './seiten/rechnung_ansicht';
 import { Eingang } from './seiten/eingang';
 import { Archiv } from './seiten/archiv';
+import { Bank } from './seiten/bank';
 
 const VERBINDUNG = 'rechnungen.verbindung';
 
@@ -140,6 +141,7 @@ export function App() {
   else if (teil0 === 'rechnungen') seite = !teil1 ? <RechnungenListe /> : teil1 === 'entwurf' ? <RechnungEditor id={teil2} /> : <RechnungAnsicht nummer={teil1} />;
   else if (teil0 === 'eingang') seite = <Eingang />;
   else if (teil0 === 'archiv') seite = <Archiv />;
+  else if (teil0 === 'bank') seite = <Bank />;
   else seite = <div class="karte leer">Seite nicht gefunden.</div>;
 
   const bereich = '/' + (teil0 ?? '');
@@ -186,6 +188,9 @@ export function App() {
             </div>
             <div class="navgruppe"><div class="titel">Einkauf</div>
               {link('/eingang', 'eingang', 'Eingangsrechnungen', fd?.eingang.length)}
+            </div>
+            <div class="navgruppe"><div class="titel">Finanzen</div>
+              {link('/bank', 'bank', 'Bank', fd ? fd.bank.filter((u) => u.betragCent > 0 && !u.rechnung && !u.ignoriert).length : 0)}
             </div>
             <div class="navgruppe"><div class="titel">Verwaltung</div>
               {link('/archiv', 'archiv', 'Archiv & Export')}

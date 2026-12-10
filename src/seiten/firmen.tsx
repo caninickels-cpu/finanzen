@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks';
 import { useApp } from '../app';
-import type { Firma } from '../kern/typen';
+import type { Firma, MailAnbieter, MailEinstellung } from '../kern/typen';
+import { MAIL_VORLAGEN, STANDARD_BETREFF, STANDARD_TEXT } from '../kern/typen';
 import { pruefeFirma } from '../kern/pruefung';
 import { neueId } from '../speicher/daten';
 import { Feld } from '../ui';
@@ -107,10 +108,85 @@ export function FirmaFormular({ id, neu }: { id?: string; neu?: boolean }) {
         </div>
         <Feld label="Zusatztext unter jeder Rechnung (optional)" wert={f.fusstext} setze={s('fusstext')} breite={6} mehrzeilig />
       </div></div>
+      <MailBereich f={f} setF={setF} />
       <div class="leiste">
         <button class="knopf gross">Speichern</button>
         {!istErste && <a class="knopf zweit" href="#/firmen">Abbrechen</a>}
       </div>
     </form>
+  );
+}
+
+const ANLEITUNG: Record<MailAnbieter, { link: string; schritte: string[] }> = {
+  gmail: {
+    link: 'https://myaccount.google.com/apppasswords',
+    schritte: [
+      'Voraussetzung: Bestätigung in zwei Schritten ist im Google-Konto aktiv.',
+      'myaccount.google.com/apppasswords öffnen, Namen „Rechnungen“ eingeben, „Erstellen“.',
+      'Das angezeigte 16-stellige Passwort kopieren (Leerzeichen sind egal).',
+    ],
+  },
+  gmx: {
+    link: 'https://www.gmx.net/mail/',
+    schritte: [
+      'In GMX anmelden → Einstellungen (Zahnrad) → „POP3/IMAP Abruf“.',
+      'Häkchen bei „POP3 und IMAP Zugriff erlauben“ setzen und speichern.',
+      'Als Passwort dient dein normales GMX-Passwort – oder, falls 2-Faktor aktiv ist, ein „Anwendungsspezifisches Passwort“ (Sicherheit → Zwei-Faktor-Authentifizierung).',
+    ],
+  },
+  icloud: {
+    link: 'https://account.apple.com/account/manage',
+    schritte: [
+      'account.apple.com öffnen → „Anmelden und Sicherheit“ → „App-spezifische Passwörter“.',
+      '„+“ klicken, Namen „Rechnungen“ eingeben und das Passwort kopieren.',
+      'Absender muss deine iCloud-Adresse (z. B. @icloud.com / @me.com) oder ein eingerichteter Alias sein.',
+    ],
+  },
+  andere: { link: '', schritte: ['SMTP-Server und Port findest du in der Hilfe deines Anbieters (Stichwort „SMTP Postausgangsserver“).'] },
+};
+
+function MailBereich({ f, setF }: { f: Firma; setF: (f: Firma) => void }) {
+  const { daten } = useApp();
+  const m: MailEinstellung | undefined = f.mail;
+  const setze = (x: Partial<MailEinstellung>) => setF({ ...f, mail: { ...(m as MailEinstellung), ...x } });
+  const waehle = (a: MailAnbieter | '') => {
+    if (!a) return setF({ ...f, mail: undefined });
+    const v = MAIL_VORLAGEN[a];
+    setF({ ...f, mail: { anbieter: a, adresse: m?.adresse || f.email, host: v.host, port: v.port, kennung: v.kennung, kopieAnMich: m?.kopieAnMich ?? true, betreff: m?.betreff || STANDARD_BETREFF, text: m?.text || STANDARD_TEXT } });
+  };
+  const secretLink = `https://github.com/${daten.gh.v.owner}/${daten.gh.v.repo}/settings/secrets/actions/new`;
+  return (
+    <div class="karte">
+      <h2>E-Mail-Versand</h2>
+      <p class="hilfe" style="margin-top:-4px">Damit du Rechnungen direkt aus der App mit Anhang verschicken kannst. Der Versand läuft über dein eigenes Postfach.</p>
+      <div class="raster">
+        <div class="feld s2"><label>Postfach</label>
+          <select value={m?.anbieter ?? ''} onChange={(e) => waehle((e.target as HTMLSelectElement).value as MailAnbieter | '')}>
+            <option value="">— nicht eingerichtet —</option>
+            {(Object.keys(MAIL_VORLAGEN) as MailAnbieter[]).map((a) => <option value={a}>{MAIL_VORLAGEN[a].name}</option>)}
+          </select></div>
+        {m && <>
+          <Feld label="E-Mail-Adresse (Absender & Anmeldung)" wert={m.adresse} setze={(v) => setze({ adresse: v.trim() })} typ="email" breite={4} />
+          {m.anbieter === 'andere' && <>
+            <Feld label="SMTP-Server" wert={m.host} setze={(v) => setze({ host: v.trim() })} breite={3} platzhalter="smtp.example.de" />
+            <Feld label="Port" wert={m.port} setze={(v) => setze({ port: Number(v) || 587 })} typ="number" breite={1} hilfe="465 oder 587" />
+            <Feld label="Kennung" wert={m.kennung} setze={(v) => setze({ kennung: v.toUpperCase().replace(/[^A-Z0-9_]/g, '') })} breite={2} />
+          </>}
+          <label class="check s6"><input type="checkbox" checked={m.kopieAnMich} onChange={(e) => setze({ kopieAnMich: (e.target as HTMLInputElement).checked })} />
+            <span>Kopie jeder Rechnungs-Mail an mich selbst (BCC) – so hast du sie auch in deinem Postfach</span></label>
+          <Feld label="Betreff (Vorlage)" wert={m.betreff} setze={(v) => setze({ betreff: v })} breite={6} />
+          <Feld label="Text (Vorlage)" wert={m.text} setze={(v) => setze({ text: v })} breite={6} mehrzeilig
+            hilfe="Platzhalter: {nummer} {datum} {betrag} {faellig} {kunde} {firma} {absender}" />
+          <div class="s6 meldung info" style="margin:0">
+            <b>Einmalig einrichten – App-Passwort für {MAIL_VORLAGEN[m.anbieter].name}:</b>
+            <ol style="margin:8px 0 0;padding-left:20px;line-height:1.7">
+              {ANLEITUNG[m.anbieter].schritte.map((x) => <li>{x}</li>)}
+              <li>Dann <a href={secretLink} target="_blank" rel="noopener">hier im Daten-Repository ein Secret anlegen</a>: Name <code>MAIL_PASSWORT_{m.kennung || '…'}</code>, als Wert das Passwort einfügen, „Add secret“.</li>
+            </ol>
+            <span class="klein">Das Passwort liegt nur verschlüsselt bei GitHub und wird nie in der App oder im Repository gespeichert.</span>
+          </div>
+        </>}
+      </div>
+    </div>
   );
 }

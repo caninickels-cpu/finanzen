@@ -20,7 +20,39 @@ export interface Firma {
   praefix: string;
   zahlungszielTage: number;
   fusstext?: string;
+  mail?: MailEinstellung;
 }
+
+export type MailAnbieter = 'gmail' | 'gmx' | 'icloud' | 'andere';
+
+export interface MailEinstellung {
+  anbieter: MailAnbieter;
+  adresse: string; // Absender = Anmeldename beim Postfach
+  host: string;
+  port: number;
+  kennung: string; // Name des GitHub-Secrets: MAIL_PASSWORT_<KENNUNG>
+  kopieAnMich: boolean;
+  betreff: string;
+  text: string;
+}
+
+export const MAIL_VORLAGEN: Record<MailAnbieter, { host: string; port: number; kennung: string; name: string }> = {
+  gmail: { host: 'smtp.gmail.com', port: 465, kennung: 'GMAIL', name: 'Google Mail' },
+  gmx: { host: 'mail.gmx.net', port: 587, kennung: 'GMX', name: 'GMX' },
+  icloud: { host: 'smtp.mail.me.com', port: 587, kennung: 'ICLOUD', name: 'iCloud (Mac)' },
+  andere: { host: '', port: 587, kennung: 'MAIL', name: 'Anderer Anbieter' },
+};
+
+export const STANDARD_BETREFF = 'Rechnung {nummer} von {firma}';
+export const STANDARD_TEXT = `Guten Tag,
+
+anbei erhalten Sie unsere Rechnung {nummer} vom {datum} über {betrag}.
+Bitte überweisen Sie den Betrag bis zum {faellig} auf das in der Rechnung angegebene Konto.
+
+Die Rechnung ist eine E-Rechnung im ZUGFeRD-Format (PDF mit eingebetteten XML-Daten) und kann direkt in Ihre Buchhaltung übernommen werden.
+
+Vielen Dank und freundliche Grüße
+{absender}`;
 
 export interface Kunde {
   id: string;
