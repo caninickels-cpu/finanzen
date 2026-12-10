@@ -48,7 +48,13 @@ export const useApp = () => useContext(Ktx);
 function useHash(): string {
   const [h, setH] = useState(location.hash.slice(1) || '/');
   useEffect(() => {
-    const f = () => setH(location.hash.slice(1) || '/');
+    let pfad = location.hash.split('?')[0];
+    const f = () => {
+      setH(location.hash.slice(1) || '/');
+      // Neue Seite immer von oben zeigen (nicht an der alten Scroll-Position)
+      const neu = location.hash.split('?')[0];
+      if (neu !== pfad) { pfad = neu; window.scrollTo(0, 0); }
+    };
     addEventListener('hashchange', f);
     return () => removeEventListener('hashchange', f);
   }, []);
