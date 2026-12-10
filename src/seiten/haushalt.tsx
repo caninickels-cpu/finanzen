@@ -42,19 +42,16 @@ function Einkaufsliste() {
   const [text, setText] = useState('');
   const [einfuegen, setEinfuegen] = useState(false);
   const [block, setBlock] = useState('');
-  const [lokal, setLokal] = useState<Record<string, boolean>>({});
-  const ist = (e: { id: string; erledigt: boolean }) => lokal[e.id] ?? e.erledigt;
-  const offen = useMemo(() => liste.filter((e) => !ist(e)), [liste, lokal]);
-  const erledigt = useMemo(() => liste.filter((e) => ist(e)), [liste, lokal]);
+  // Abgehakte Einträge verschwinden sofort und werden im Hintergrund gelöscht
+  const [weg, setWeg] = useState<Record<string, true>>({});
+  const [zuletzt, setZuletzt] = useState<EinkaufEintrag | null>(null);
+  const offen = useMemo(() => liste.filter((e) => !e.erledigt && !weg[e.id]), [liste, weg]);
 
-  // Alle 20 Sekunden still nachladen, damit Änderungen vom anderen Handy auftauchen
   useEffect(() => {
-    const t = setInterval(async () => {
-      if (document.hidden) return;
-      try { await daten.laden(); aktualisieren(); } catch { /* still */ }
-    }, 20000);
-    return () => clearInterval(t);
-  }, []);
+    if (!zuletzt) return;
+    const t = setTimeout(() => setZuletzt(null), 5000);
+    return () => clearTimeout(t);
+  }, [zuletzt]);
 
   const hinzufuegen = async (texte: string[]) => {
     const neue = texte.map((t) => t.replace(/^[\s\-*•☐☑✓✔□■▢]+/u, '').trim()).filter(Boolean);
@@ -65,13 +62,21 @@ function Einkaufsliste() {
     if (!ok) melde('fehler', 'Konnte nicht gespeichert werden – bitte Internetverbindung prüfen.');
     setWartend((w) => w.filter((x) => !eintraege.some((e) => e.id === x.id)));
   };
-  const umschalten = async (id: string) => {
+
+  const abhaken = async (id: string) => {
     const e = liste.find((x) => x.id === id);
     if (!e) return;
-    const ziel = !ist(e);
-    setLokal((x) => ({ ...x, [id]: ziel }));
-    await aktion('', () => daten.einkaufAendern(ziel ? 'abgehakt' : 'wieder offen', (l) => l.map((x) => (x.id === id ? { ...x, erledigt: ziel } : x))));
-    setLokal((x) => { const y = { ...x }; delete y[id]; return y; });
+    setWeg((x) => ({ ...x, [id]: true }));
+    setZuletzt(e);
+    const ok = await aktion('', () => daten.einkaufAendern(`„${e.text}“ abgehakt`, (l) => l.filter((x) => x.id !== id && !x.erledigt)));
+    if (!ok) melde('fehler', 'Konnte nicht gespeichert werden – bitte Internetverbindung prüfen.');
+    setWeg((x) => { const y = { ...x }; delete y[id]; return y; });
+  };
+  const rueckgaengig = async () => {
+    const e = zuletzt;
+    if (!e) return;
+    setZuletzt(null);
+    await hinzufuegen([e.text]);
   };
 
   return (
@@ -84,24 +89,16 @@ function Einkaufsliste() {
         {offen.length === 0 && <div class="leer" style="padding:28px">Alles da.</div>}
         {offen.map((e) => (
           <label class="check einkauf">
-            <input type="checkbox" checked={false} onChange={() => umschalten(e.id)} />
+            <input type="checkbox" checked={false} onChange={() => abhaken(e.id)} />
             <span style="flex:1">{e.text}</span>
           </label>
         ))}
       </div>
-      {erledigt.length > 0 && (
-        <>
-          <div class="leiste"><h2 style="margin:6px 0">Erledigt</h2>
-            <div class="rechts"><button class="knopf zweit klein-knopf" onClick={() => aktion('Räume auf …', () => daten.einkaufAendern('erledigte entfernt', (l) => l.filter((e) => !e.erledigt)))}>Erledigte entfernen</button></div></div>
-          <div class="karte" style="padding:6px 0;opacity:.65">
-            {erledigt.map((e) => (
-              <label class="check einkauf">
-                <input type="checkbox" checked onChange={() => umschalten(e.id)} />
-                <span style="text-decoration:line-through">{e.text}</span>
-              </label>
-            ))}
-          </div>
-        </>
+      {zuletzt && (
+        <div class="karte" style="display:flex;align-items:center;gap:12px;padding:10px 14px;margin-top:10px">
+          <span style="flex:1">„{zuletzt.text}“ abgehakt</span>
+          <button class="knopf zweit klein-knopf" onClick={rueckgaengig}>Rückgängig</button>
+        </div>
       )}
       <p class="hilfe" style="margin-top:20px">
         <a onClick={() => setEinfuegen(!einfuegen)}>Liste aus Google Notizen übernehmen</a> – in Google Notizen die Liste öffnen, alles markieren, kopieren und hier einfügen.
