@@ -20,6 +20,7 @@ import { Archiv } from './seiten/archiv';
 import { Bank } from './seiten/bank';
 import { Haushalt } from './seiten/haushalt';
 import { ProdukteListe } from './seiten/produkte';
+import { BelegSchnell } from './seiten/belegfeld';
 import { Betriebsausgaben, Euer } from './seiten/euer';
 import { Start } from './seiten/start';
 
@@ -71,6 +72,7 @@ export function App() {
   const [startFehler, setStartFehler] = useState<string>();
   const [menuOffen, setMenuOffen] = useState(false);
   const [plusOffen, setPlusOffen] = useState(false);
+  useEffect(() => { setPlusOffen(false); }, [route]);
 
   const melde: AppKontext['melde'] = (art, text) => {
     const id = Date.now() + Math.random();
@@ -242,9 +244,10 @@ export function App() {
           {plusOffen && (
             <>
               <div class="schleier an" onClick={() => setPlusOffen(false)} />
-              <div class="plusblatt" onClick={() => setPlusOffen(false)}>
+              <div class="plusblatt" onClick={(e) => { if (!(e.target as HTMLElement).closest('.plus-foto')) setPlusOffen(false); }}>
                 <a href="#/haushalt/einkauf?neu=1"><Icon n="korb" /> Auf die Einkaufsliste</a>
                 <a href="#/haushalt/monat?neu=1"><Icon n="euro" /> Ausgabe eintragen</a>
+                <BelegSchnell ziel="/haushalt/monat?neu=1&foto=1" />
                 <a href="#/haushalt/fix?neu=1"><Icon n="wiederholen" /> Fixkosten anlegen</a>
               </div>
             </>
@@ -291,10 +294,11 @@ export function App() {
           {plusOffen && (
             <>
               <div class="schleier an" onClick={() => setPlusOffen(false)} />
-              <div class="plusblatt" onClick={() => setPlusOffen(false)}>
+              <div class="plusblatt" onClick={(e) => { if (!(e.target as HTMLElement).closest('.plus-foto')) setPlusOffen(false); }}>
                 <a href="#/rechnungen/entwurf"><Icon n="rechnung" /> Neue Rechnung</a>
                 <a href="#/angebote/entwurf"><Icon n="liste" /> Neues Angebot</a>
                 <a href="#/ausgaben?neu=1"><Icon n="beleg" /> Ausgabe erfassen</a>
+                <BelegSchnell ziel="/ausgaben?neu=1&foto=1" />
                 <a href="#/kunden/neu"><Icon n="kunden" /> Neuer Kunde</a>
               </div>
             </>

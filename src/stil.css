@@ -627,13 +627,24 @@ a.kachel{text-decoration:none;color:inherit}
 .menue-link{display:block;padding:10px 12px;font-size:13.5px;font-weight:600;border-top:1px solid var(--linie2);margin-top:4px}
 @media(max-width:640px){.produkt-menue{position:fixed;left:12px;right:12px;top:auto;bottom:calc(160px + env(safe-area-inset-bottom));min-width:0}}
 
-/* Beleg hochladen mit Erkennung */
-.beleg-upload{display:flex;align-items:center;gap:14px;padding:14px 16px;margin:6px 0 16px;border:1.5px dashed rgba(196,112,94,.45);border-radius:16px;background:var(--blau-zart);cursor:pointer}
-.beleg-upload.hat{border-style:solid;background:var(--grund)}
-.beleg-upload input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
-.beleg-upload .symbol{display:grid;place-items:center;width:46px;height:46px;border-radius:14px;background:var(--blau-hell);color:var(--blau-dunkel);flex:none}
-.beleg-upload b{display:block;font-size:15px}
-.beleg-upload .dateiname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.beleg-upload .grau{display:block;font-size:13px;line-height:1.4;margin-top:2px}
+/* Beleg: kompakte Knöpfe „Foto“ und „Datei“ */
+.belegzeile{margin:2px 0 16px}
+.belegknoepfe{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.beleg-chip{display:inline-flex;align-items:center;gap:7px;padding:8px 14px;border-radius:999px;border:1px solid var(--linie);background:var(--karte);font-size:14px;font-weight:600;color:var(--text);cursor:pointer;transition:transform .1s,background .15s}
+.beleg-chip:hover{background:var(--blau-zart)}
+.beleg-chip:active{transform:scale(.97)}
+.beleg-chip svg{color:var(--blau)}
+.beleg-chip.haupt{background:var(--blau-hell);border-color:transparent;color:var(--blau-dunkel)}
+.beleg-chip.haupt svg{color:var(--blau-dunkel)}
+.beleg-chip input,.plus-foto input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.belegknoepfe .hinweis{font-size:12.5px;color:var(--text3)}
+.belegstatus{display:flex;align-items:center;gap:8px;margin-top:10px;padding:8px 12px;border-radius:12px;background:var(--grund);font-size:13px;color:var(--text2);min-width:0}
+.belegstatus .name{font-weight:600;color:var(--text);max-width:40%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:none}
+.belegstatus .text{flex:1;min-width:0}
+.belegstatus.ok{background:rgba(110,150,105,.12)}.belegstatus.ok svg{color:var(--gruen)}
+.belegstatus.warn{background:rgba(214,160,80,.14)}
+.belegstatus .dreher{width:16px;height:16px;border-width:2px}
+.plus-foto{grid-column:1 / -1;order:-1;display:flex;align-items:center;gap:10px;padding:14px;border-radius:14px;background:var(--blau-hell);color:var(--blau-dunkel);font-weight:650;font-size:15px;cursor:pointer}
+.plus-foto svg{color:var(--blau-dunkel)}
 .dreher{width:22px;height:22px;border-radius:50%;border:2.5px solid var(--blau-hell);border-top-color:var(--blau);animation:drehen .8s linear infinite;flex:none}
 @keyframes drehen{to{transform:rotate(360deg)}}
