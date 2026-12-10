@@ -41,9 +41,9 @@ export function Start() {
       <p class="ueberschrift-klein">Unsere Finanzen im Überblick</p>
       <h1 key={versatz} class="affirmation" title="Für einen neuen Satz tippen" onClick={() => setVersatz((v) => v + 1)}>{affirmationDesTages(new Date(), versatz)}</h1>
       <div class="startkacheln">
-        <a class="startkachel" href="#/haushalt/einkauf">
+        <a class="startkachel" href="#/haushalt">
           <span class="symbol"><Icon n="haus" groesse={30} /></span>
-          <b>Haushalt</b>
+          <b>Zuhause</b>
           <span class="grau">Einkaufsliste, Ausgaben, Fixkosten</span>
           <span class="info">{einkauf ? `${einkauf} Artikel auf der Liste` : 'Einkaufsliste ist leer'} · <span style="white-space:nowrap">Fixkosten {euro(fix)}/Monat</span></span>
         </a>

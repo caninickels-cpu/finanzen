@@ -6,7 +6,9 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "test": "tsx test/erechnung.test.ts && tsx test/bank.test.ts && tsx test/haushalt.test.ts && tsx test/schloss.test.ts && tsx test/nummer.test.ts && tsx test/zugang.test.ts"
+    "test": "tsx test/beleg.test.ts && tsx test/erechnung.test.ts && tsx test/bank.test.ts && tsx test/haushalt.test.ts && tsx test/schloss.test.ts && tsx test/nummer.test.ts && tsx test/zugang.test.ts",
+    "prebuild": "node scripts/ocr-kopieren.mjs",
+    "predev": "node scripts/ocr-kopieren.mjs"
   },
   "dependencies": {
     "@cantoo/pdf-lib": "^2.11.1",
@@ -15,11 +17,13 @@
     "fflate": "^0.8.4",
     "fontkit": "^2.0.4",
     "pdfjs-dist": "^6.5.438",
-    "preact": "^11.3.0"
+    "preact": "^11.3.0",
+    "tesseract.js": "^7.0.0"
   },
   "devDependencies": {
     "@expo-google-fonts/inter": "^0.4.3",
     "@preact/preset-vite": "^2.10.6",
+    "@tesseract.js-data/deu": "^1.0.0",
     "@types/node": "^26.6.11",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",

@@ -19,6 +19,7 @@ import { Eingang } from './seiten/eingang';
 import { Archiv } from './seiten/archiv';
 import { Bank } from './seiten/bank';
 import { Haushalt } from './seiten/haushalt';
+import { ProdukteListe } from './seiten/produkte';
 import { Betriebsausgaben, Euer } from './seiten/euer';
 import { Start } from './seiten/start';
 
@@ -162,10 +163,10 @@ export function App() {
 
   const fd = daten.aktiv;
   const [teil0, teil1, teil2] = route.split('?')[0].split('/').filter(Boolean);
-  const firmenSeite = ['firma', 'kunden', 'angebote', 'rechnungen', 'eingang', 'bank', 'archiv', 'ausgaben', 'euer', 'einstellungen', 'briefpapier'].includes(teil0 ?? '');
+  const firmenSeite = ['firma', 'produkte', 'kunden', 'angebote', 'rechnungen', 'eingang', 'bank', 'archiv', 'ausgaben', 'euer', 'einstellungen', 'briefpapier'].includes(teil0 ?? '');
   let seite;
   if (!teil0) seite = <Start />;
-  else if (teil0 === 'haushalt') seite = <Haushalt reiter={teil1} />;
+  else if (teil0 === 'haushalt') seite = <Haushalt key={teil1 ?? 'start'} reiter={teil1} />;
   else if (teil0 === 'zugang') seite = <ZugangSeite />;
   else if (teil0 === 'firmen') seite = teil1 === 'neu' ? <FirmaFormular neu /> : teil1 ? <FirmaFormular id={teil1} /> : <FirmenListe />;
   else if (firmenSeite && !fd) seite = <FirmaFormular neu />;
@@ -175,6 +176,7 @@ export function App() {
   else if (teil0 === 'kunden') seite = !teil1 ? <KundenListe /> : teil1 === 'neu' ? <KundeFormular /> : teil2 === 'bearbeiten' ? <KundeFormular id={teil1} /> : <KundeAkte id={teil1} />;
   else if (teil0 === 'angebote') seite = !teil1 ? <AngeboteListe /> : teil1 === 'entwurf' ? <RechnungEditor key={teil2 ?? 'neu'} id={teil2} angebot /> : <AngebotAnsicht id={teil1} />;
   else if (teil0 === 'rechnungen') seite = !teil1 ? <RechnungenListe /> : teil1 === 'entwurf' ? <RechnungEditor id={teil2} /> : <RechnungAnsicht nummer={teil1} />;
+  else if (teil0 === 'produkte') seite = <ProdukteListe key={route} />;
   else if (teil0 === 'eingang') seite = <Eingang />;
   else if (teil0 === 'archiv') seite = <Archiv />;
   else if (teil0 === 'bank') seite = <Bank />;
@@ -182,7 +184,7 @@ export function App() {
   else if (teil0 === 'euer') seite = <Euer />;
   else seite = <div class="karte leer">Seite nicht gefunden.</div>;
 
-  const pfadJetzt = '/' + (teil0 ?? '');
+  const pfadJetzt = '/' + (teil0 ?? '') + (teil0 === 'haushalt' && teil1 ? '/' + teil1 : '');
   const offen = fd ? fd.index.rechnungen.filter((x) => x.art === 'rechnung' && x.status === 'ausgestellt' && !x.bezahltAm).length : 0;
   const istAktiv = (pfad: string, auch: string[] = []) => [pfad, ...auch].includes(pfadJetzt);
   const link = (pfad: string, icon: IconName, text: string, zahl?: number, auch?: string[]) => (
@@ -209,7 +211,46 @@ export function App() {
         <a class="abmelden" onClick={async () => { await sitzungVergessen(); location.reload(); }} title="Abmelden"><Icon n="schloss" groesse={17} /> <span>Abmelden</span></a>
       </header>
       {daten.benutzer === 'demo' && <div class="demo-zeile">Demo-Modus – Daten nur in diesem Browser. <a onClick={() => { if (confirm('Demo beenden und Demo-Daten löschen?')) { DemoSpeicher.zuruecksetzen(); localStorage.removeItem(VERBINDUNG); location.reload(); } }}>Demo beenden</a></div>}
-      {firmenSeite && fd ? (
+      {teil0 === 'haushalt' ? (
+        <>
+          <div class={`schleier ${menuOffen ? 'an' : ''}`} onClick={() => setMenuOffen(false)} />
+          <div class="rahmen">
+            <aside class={`leiste-links ${menuOffen ? 'offen' : ''}`}>
+              <div class="firmenkopf">
+                <div class="logo"><Icon n="haus" groesse={18} /></div>
+                <b style="font-size:14.5px;flex:1;min-width:0">Zuhause</b>
+              </div>
+              <a class="knopf neu-knopf" href="#/haushalt/monat?neu=1" onClick={() => setMenuOffen(false)}><Icon n="plus" groesse={18} /> Ausgabe eintragen</a>
+              <nav>
+                <div class="navgruppe">{link('/haushalt', 'start', 'Übersicht')}</div>
+                <div class="navgruppe"><div class="titel">Gemeinsam</div>
+                  {link('/haushalt/einkauf', 'korb', 'Einkaufsliste', daten.haushalt.einkauf.filter((e) => !e.erledigt).length)}
+                  {link('/haushalt/monat', 'euro', 'Ausgaben')}
+                  {link('/haushalt/fix', 'wiederholen', 'Fixkosten')}
+                </div>
+              </nav>
+            </aside>
+            <main>{seite}</main>
+          </div>
+          <nav class="tableiste">
+            {tab('/haushalt', 'start', 'Übersicht')}
+            {tab('/haushalt/einkauf', 'korb', 'Einkauf')}
+            <button class={`tab plus ${plusOffen ? 'an' : ''}`} onClick={() => setPlusOffen(!plusOffen)} aria-label="Neu"><span><Icon n="plus" groesse={24} /></span></button>
+            {tab('/haushalt/monat', 'euro', 'Ausgaben')}
+            {tab('/haushalt/fix', 'wiederholen', 'Fixkosten')}
+          </nav>
+          {plusOffen && (
+            <>
+              <div class="schleier an" onClick={() => setPlusOffen(false)} />
+              <div class="plusblatt" onClick={() => setPlusOffen(false)}>
+                <a href="#/haushalt/einkauf?neu=1"><Icon n="korb" /> Auf die Einkaufsliste</a>
+                <a href="#/haushalt/monat?neu=1"><Icon n="euro" /> Ausgabe eintragen</a>
+                <a href="#/haushalt/fix?neu=1"><Icon n="wiederholen" /> Fixkosten anlegen</a>
+              </div>
+            </>
+          )}
+        </>
+      ) : firmenSeite && fd ? (
         <>
           <div class={`schleier ${menuOffen ? 'an' : ''}`} onClick={() => setMenuOffen(false)} />
           <div class="rahmen">
@@ -226,6 +267,7 @@ export function App() {
                   {link('/angebote', 'liste', 'Angebote')}
                   {link('/rechnungen', 'rechnung', 'Rechnungen', offen)}
                   {link('/kunden', 'kunden', 'Kunden')}
+                  {link('/produkte', 'paket', 'Produkte')}
                 </div>
                 <div class="navgruppe"><div class="titel">Ausgaben</div>
                   {link('/ausgaben', 'beleg', 'Ausgaben & Belege', fd.eingang.length, ['/eingang'])}
@@ -241,7 +283,7 @@ export function App() {
           </div>
           <nav class="tableiste">
             {tab('/firma', 'start', 'Übersicht')}
-            {tab('/rechnungen', 'rechnung', 'Rechnungen', ['/angebote', '/kunden'])}
+            {tab('/rechnungen', 'rechnung', 'Rechnungen', ['/angebote', '/kunden', '/produkte'])}
             <button class={`tab plus ${plusOffen ? 'an' : ''}`} onClick={() => setPlusOffen(!plusOffen)} aria-label="Neu"><span><Icon n="plus" groesse={24} /></span></button>
             {tab('/ausgaben', 'beleg', 'Ausgaben', ['/eingang'])}
             <button class={`tab ${menuOffen ? 'aktiv' : ''}`} onClick={() => { setPlusOffen(false); setMenuOffen(!menuOffen); }}><Icon n="mehr" groesse={24} stil="stroke-width:2" /><span>Mehr</span></button>

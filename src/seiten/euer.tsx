@@ -69,6 +69,27 @@ function BuchungFormular({ start, schliessen }: { start: { beschreibung: string;
   const [kategorie, setKategorie] = useState<EuerKategorie>('sonstige');
   const [ust, setUst] = useState<0 | 7 | 19>(klein ? 0 : 19);
   const [beleg, setBeleg] = useState<File | null>(null);
+  const [lesen, setLesen] = useState<string>('');
+  const [erkannt, setErkannt] = useState<{ quelle: string; felder: string[] } | null>(null);
+  const belegGewaehlt = async (datei: File | null) => {
+    setBeleg(datei); setErkannt(null);
+    if (!datei) return;
+    setLesen('Lese Beleg …');
+    try {
+      const { erkenneBeleg } = await import('../kern/belegerkennung');
+      const e = await erkenneBeleg(datei, setLesen);
+      const felder: string[] = [];
+      if (e?.beschreibung && (!beschreibung.trim() || erkannt)) { setBeschreibung(e.beschreibung); felder.push('Titel'); }
+      if (e?.bruttoCent) { setBetrag(euro(e.bruttoCent, false)); felder.push('Betrag'); }
+      if (e?.datum) { setTag(e.datum); felder.push('Datum'); }
+      if (e?.ustSatz !== undefined && !klein) { setUst(e.ustSatz); felder.push('USt.'); }
+      if (e?.kategorie) { setKategorie(e.kategorie); felder.push('Kategorie'); } else if (erkannt) setKategorie('sonstige');
+      setErkannt(e ? { quelle: e.quelle, felder } : { quelle: '', felder: [] });
+    } catch (err) {
+      console.error(err);
+      setErkannt({ quelle: 'fehler', felder: [] });
+    } finally { setLesen(''); }
+  };
   const kat = EUER_KATEGORIEN.find((k) => k.wert === kategorie)!;
   let vorschau = '';
   try { const c = Math.abs(euroZuCent(betrag)); if (c && !klein && ust && !kat.ohneUst) { const n = nettoUndSteuer({ bruttoCent: c, ustSatz: ust }, false); vorschau = `netto ${euro(n.netto)} + Vorsteuer ${euro(n.steuer)}`; } } catch { /* egal */ }
@@ -90,6 +111,17 @@ function BuchungFormular({ start, schliessen }: { start: { beschreibung: string;
       <div class="leiste"><h2 style="margin:0">Ausgabe / Einnahme erfassen</h2>
         <div class="rechts"><button type="button" class="weg" onClick={schliessen} aria-label="Schließen"><Icon n="kreuz" groesse={18} /></button></div></div>
       {start.quelle && <div class="meldung info">Übernommen aus: {start.quelle}</div>}
+      <label class={`beleg-upload ${beleg ? 'hat' : ''}`}>
+        <input type="file" accept="image/*,.pdf,.xml" onChange={(e) => belegGewaehlt((e.target as HTMLInputElement).files?.[0] ?? null)} />
+        <span class="symbol"><Icon n={beleg ? 'beleg' : 'kamera'} groesse={22} /></span>
+        <span style="flex:1;min-width:0">
+          {beleg ? <b class="dateiname">{beleg.name}</b> : <b>Beleg fotografieren oder hochladen</b>}
+          <span class="grau">{lesen || (erkannt
+            ? (erkannt.felder.length ? `Erkannt (${erkannt.quelle}): ${erkannt.felder.join(', ')} – bitte kurz prüfen` : erkannt.quelle === 'fehler' ? 'Beleg konnte nicht gelesen werden (Internet nötig für die Texterkennung) – bitte selbst eintragen' : 'Nichts Eindeutiges gefunden – bitte selbst eintragen')
+            : 'Foto, PDF oder E-Rechnung – Betrag, Datum und Titel werden automatisch erkannt')}</span>
+        </span>
+        {lesen ? <span class="dreher" /> : <span class="knopf zweit klein-knopf">{beleg ? 'Ändern' : 'Auswählen'}</span>}
+      </label>
       <div class="raster">
         <div class="feld s3"><label>Beschreibung</label><input type="text" value={beschreibung} onInput={(e) => setBeschreibung((e.target as HTMLInputElement).value)} placeholder="z. B. Druckerpapier, Adobe-Abo" required /></div>
         <div class="feld s1"><label>Betrag brutto (€)</label><input type="text" inputMode="decimal" value={betrag} onInput={(e) => setBetrag((e.target as HTMLInputElement).value)} placeholder="0,00" required /></div>
@@ -102,7 +134,6 @@ function BuchungFormular({ start, schliessen }: { start: { beschreibung: string;
         {!klein && !kat.ohneUst && <div class="feld s1"><label>Enthaltene USt.</label>
           <select value={String(ust)} onChange={(e) => setUst(Number((e.target as HTMLSelectElement).value) as 0 | 7 | 19)}>
             <option value="19">19 %</option><option value="7">7 %</option><option value="0">keine</option></select></div>}
-        <div class="feld s2"><label>Beleg (Foto oder PDF)</label><input type="file" accept="image/*,.pdf" onChange={(e) => setBeleg((e.target as HTMLInputElement).files?.[0] ?? null)} /></div>
         {vorschau && <div class="s6 hilfe">{vorschau}</div>}
       </div>
       <div class="leiste" style="margin:14px 0 0"><button class="knopf">Speichern</button></div>

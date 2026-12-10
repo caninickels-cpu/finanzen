@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { useApp } from '../app';
 import { Icon } from '../icons';
-import type { Kunde, Position, Rechnung, Steuerfall } from '../kern/typen';
-import { BEFREIUNGEN, EINHEITEN, EU_LAENDER, LAENDER, STEUERFAELLE, steuerfallInfo } from '../kern/typen';
+import type { Kunde, Position, Produkt, Rechnung, Steuerfall } from '../kern/typen';
+import { BEFREIUNGEN, EINHEITEN, einheitText, EU_LAENDER, LAENDER, STEUERFAELLE, steuerfallInfo } from '../kern/typen';
 import { euro, euroZuCent, kategorieVon, satzText, summen, zeileNettoCent } from '../kern/betraege';
 import { pruefeRechnung } from '../kern/pruefung';
 import { standardText, zielTage } from '../kern/texte';
@@ -331,6 +331,7 @@ export function RechnungEditor({ id, angebot = false }: { id?: string; angebot?:
         </table>
         <div class="beleg-aktionen">
           <button type="button" class="knopf zweit" onClick={() => setPos([...pos, { ...leerePos(), ustSatz: pos[pos.length - 1]?.ustSatz ?? 19, einheit: pos[pos.length - 1]?.einheit ?? 'HUR' }])}><Icon n="plus" groesse={16} /> Position</button>
+          <ProduktWahl pos={pos} setPos={setPos} />
           {!r.rabatt && <button type="button" class="knopf text" onClick={() => setR({ ...r, rabatt: { art: 'prozent', wert: '' } })}><Icon n="plus" groesse={16} /> Rabatt auf Gesamtbetrag</button>}
         </div>
         {!klein && (kat !== 'S' || positionen.some((p) => !Number(p.ustSatz))) && (
@@ -409,5 +410,47 @@ export function RechnungEditor({ id, angebot = false }: { id?: string; angebot?:
       )}
       {vorschau && <PdfVorschau bytes={vorschau} dateiname="Vorschau.pdf" />}
     </>
+  );
+}
+
+/** Produkt auswählen → als Position einfügen; aktuelle Positionen als Produkt merken */
+function ProduktWahl({ pos, setPos }: { pos: PosEingabe[]; setPos: (p: PosEingabe[]) => void }) {
+  const { daten, aktion, melde } = useApp();
+  const fd = daten.aktiv!;
+  const [offen, setOffen] = useState(false);
+  const [suche, setSuche] = useState('');
+  const produkte = [...(fd.firma.produkte ?? [])].sort((a, b) => a.name.localeCompare(b.name, 'de'))
+    .filter((p) => !suche.trim() || `${p.name} ${p.details ?? ''}`.toLowerCase().includes(suche.trim().toLowerCase()));
+  const einfuegen = (p: Produkt) => {
+    const neu: PosEingabe = { ...leerePos(), beschreibung: p.details ? `${p.name}\n${p.details}` : p.name, einheit: p.einheit, preis: euro(p.preisCent, false), ustSatz: p.ustSatz };
+    const leereErste = pos.length === 1 && !pos[0].beschreibung.trim() && !pos[0].preis.trim();
+    setPos(leereErste ? [neu] : [...pos, neu]);
+    setOffen(false); setSuche('');
+  };
+  const merkbar = pos.filter((p) => p.beschreibung.trim() && p.preis.trim() && !(fd.firma.produkte ?? []).some((x) => x.name === p.beschreibung.split('\n')[0].trim()));
+  const merken = async (p: PosEingabe) => {
+    const [name, ...rest] = p.beschreibung.trim().split('\n');
+    let cent = 0; try { cent = euroZuCent(p.preis); } catch { /* leer */ }
+    const neu: Produkt = { id: neueId(), name: name.trim(), details: rest.join(' ').trim() || undefined, einheit: p.einheit, preisCent: cent, ustSatz: p.ustSatz };
+    if (await aktion('Speichere Produkt …', async () => { await daten.firmaSpeichern({ ...fd.firma, produkte: [...(fd.firma.produkte ?? []), neu] }); return true; })) melde('ok', `„${neu.name}“ als Produkt gespeichert.`);
+    setOffen(false);
+  };
+  return (
+    <div class="menue-anker">
+      <button type="button" class="knopf zweit" onClick={() => setOffen(!offen)}><Icon n="paket" groesse={16} /> Produkt</button>
+      {offen && <>
+        <div class="menue-schleier" onClick={() => setOffen(false)} />
+        <div class="menue produkt-menue">
+          {(fd.firma.produkte ?? []).length > 5 && <input type="text" class="produkt-suche" placeholder="Produkt suchen …" value={suche} onInput={(e) => setSuche((e.target as HTMLInputElement).value)} />}
+          {produkte.map((p) => (
+            <button type="button" onClick={() => einfuegen(p)}><span class="pname">{p.name}</span><span class="grau">{euro(p.preisCent)} / {einheitText(p.einheit)}</span></button>
+          ))}
+          {!(fd.firma.produkte ?? []).length && <div class="grau" style="padding:10px 12px;font-size:14px;white-space:normal">Noch keine Produkte gespeichert.</div>}
+          {merkbar.length > 0 && <div class="gruppe">Als Produkt merken</div>}
+          {merkbar.slice(0, 3).map((p) => <button type="button" onClick={() => merken(p)}><Icon n="plus" groesse={16} /> „{p.beschreibung.split('\n')[0].slice(0, 28)}“</button>)}
+          <a class="menue-link" href="#/produkte">Produkte verwalten →</a>
+        </div>
+      </>}
+    </div>
   );
 }

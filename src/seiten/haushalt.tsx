@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { useApp } from '../app';
 import { euro, euroZuCent } from '../kern/betraege';
 import {
@@ -10,36 +10,90 @@ import type { EinkaufEintrag } from '../kern/haushalt';
 import { Icon } from '../icons';
 import { datum } from '../ui';
 
-type Reiter = 'einkauf' | 'monat' | 'fix';
+const neuGewuenscht = () => new URLSearchParams(location.hash.split('?')[1] ?? '').has('neu');
+/** Feld beim Öffnen fokussieren (z. B. nach Tipp auf „+“) */
+function useFokus<T extends HTMLElement>(an: boolean) {
+  const ref = useRef<T>(null);
+  useEffect(() => { if (an) setTimeout(() => ref.current?.focus(), 60); }, [an]);
+  return ref;
+}
 
 export function Haushalt({ reiter }: { reiter?: string }) {
-  const r: Reiter = reiter === 'monat' || reiter === 'fix' ? reiter : 'einkauf';
+  if (reiter === 'einkauf') return <><Kopf titel="Einkaufsliste" unter="Was ihr beide noch besorgen wollt" /><Einkaufsliste /></>;
+  if (reiter === 'monat') return <Monat />;
+  if (reiter === 'fix') return <FixkostenListe />;
+  return <ZuhauseUebersicht />;
+}
+
+function Kopf({ titel, unter, rechts }: { titel: string; unter?: string; rechts?: preact.ComponentChildren }) {
+  return <div class="kopfzeile"><div><h1>{titel}</h1>{unter && <p class="unter">{unter}</p>}</div>{rechts && <div class="rechts">{rechts}</div>}</div>;
+}
+
+// ------------------------------------------------------------- Übersicht ----
+function ZuhauseUebersicht() {
   const { daten } = useApp();
-  const offen = daten.haushalt.einkauf.filter((e) => !e.erledigt).length;
+  const h = daten.haushalt;
+  const monat = heute().slice(0, 7);
+  const fix = h.fixkosten.reduce((s, f) => s + proMonat(f), 0);
+  const imMonat = h.ausgaben.filter((a) => a.datum.startsWith(monat));
+  const proArt = (a: AusgabeArt) => imMonat.filter((x) => x.art === a).reduce((s, x) => s + x.betragCent, 0);
+  const variabel = imMonat.reduce((s, x) => s + x.betragCent, 0);
+  const offen = h.einkauf.filter((e) => !e.erledigt);
+  const teile = [
+    { text: 'Fixkosten', wert: fix, klasse: 'fix' },
+    ...AUSGABE_ARTEN.map((a) => ({ text: a.text, wert: proArt(a.wert), klasse: a.wert })),
+  ];
+  const gesamt = fix + variabel;
+  const stunde = new Date().getHours();
+  const gruss = stunde < 11 ? 'Guten Morgen' : stunde < 18 ? 'Hallo ihr zwei' : 'Guten Abend';
+  const letzte = [...h.ausgaben].sort((a, b) => b.datum.localeCompare(a.datum)).slice(0, 5);
   return (
     <>
-      <div class="kopfzeile">
-        <div><h1>Haushalt</h1><p class="unter">Gemeinsam – für euch beide</p></div>
+      <Kopf titel={gruss} unter={`Zuhause · ${monatsName(monat)}`} />
+      <div class="kacheln drei">
+        <a class="kachel klickbar" href="#/haushalt/monat"><div class="lbl">Ausgegeben im {monatsName(monat).split(' ')[0]}</div><div class="wert">{euro(gesamt)}</div><div class="neben">inkl. {euro(fix)} Fixkosten</div></a>
+        <a class="kachel klickbar" href="#/haushalt/einkauf"><div class="lbl">Einkaufsliste</div><div class="wert">{offen.length}</div><div class="neben">{offen.length === 1 ? 'Artikel' : 'Artikel'} offen</div></a>
+        <a class="kachel klickbar" href="#/haushalt/fix"><div class="lbl">Fixkosten</div><div class="wert">{euro(fix)}</div><div class="neben">pro Monat · {h.fixkosten.length} Posten</div></a>
       </div>
-      <div class="reiter">
-        <a href="#/haushalt/einkauf" class={r === 'einkauf' ? 'aktiv' : ''}><Icon n="korb" groesse={18} /> Einkaufsliste{offen ? <span class="zahl">{offen}</span> : null}</a>
-        <a href="#/haushalt/monat" class={r === 'monat' ? 'aktiv' : ''}><Icon n="euro" groesse={18} /> Ausgaben</a>
-        <a href="#/haushalt/fix" class={r === 'fix' ? 'aktiv' : ''}><Icon n="wiederholen" groesse={18} /> Fixkosten</a>
+
+      <div class="karte">
+        <h2>Wohin das Geld diesen Monat geht</h2>
+        {gesamt > 0 ? (
+          <>
+            <div class="anteil-balken">
+              {teile.filter((t) => t.wert > 0).map((t) => <span class={`teil ${t.klasse}`} style={{ flex: t.wert }} title={`${t.text}: ${euro(t.wert)}`} />)}
+            </div>
+            <div class="anteil-legende">
+              {teile.map((t) => <div><span class={`punkt ${t.klasse}`} /><span class="grau">{t.text}</span><b>{euro(t.wert)}</b></div>)}
+            </div>
+          </>
+        ) : <p class="grau" style="margin:0">Noch nichts eingetragen. Tippt unten auf <b>+</b>, um die erste Ausgabe einzutragen.</p>}
       </div>
-      {r === 'einkauf' && <Einkaufsliste />}
-      {r === 'monat' && <Monat />}
-      {r === 'fix' && <FixkostenListe />}
+
+      <div class="zwei">
+        <div class="karte">
+          <div class="leiste" style="margin:0 0 8px"><h2 style="margin:0">Einkaufsliste</h2><a class="rechts hilfe" href="#/haushalt/einkauf">Alle ansehen →</a></div>
+          {offen.length ? offen.slice(0, 6).map((e) => <div class="mini-zeile"><span class="punkt-leer" />{e.text}</div>)
+            : <p class="grau" style="margin:0">Alles da.</p>}
+          {offen.length > 6 && <div class="hilfe" style="margin-top:6px">+ {offen.length - 6} weitere</div>}
+        </div>
+        <div class="karte">
+          <div class="leiste" style="margin:0 0 8px"><h2 style="margin:0">Letzte Ausgaben</h2><a class="rechts hilfe" href="#/haushalt/monat">Alle ansehen →</a></div>
+          {letzte.length ? letzte.map((a) => <div class="mini-zeile"><span style="flex:1">{a.wofuer}<span class="grau klein"> · {datum(a.datum)}</span></span><b>{euro(a.betragCent)}</b></div>)
+            : <p class="grau" style="margin:0">Noch keine Ausgaben.</p>}
+        </div>
+      </div>
     </>
   );
 }
 
-// -------------------------------------------------------- Einkaufsliste ----
 function Einkaufsliste() {
   const { daten, aktion, melde, version, neu: aktualisieren } = useApp();
   // Sofort anzeigen, im Hintergrund speichern
   const [wartend, setWartend] = useState<EinkaufEintrag[]>([]);
   const liste = useMemo(() => [...wartend.filter((w) => !daten.haushalt.einkauf.some((e) => e.id === w.id)), ...daten.haushalt.einkauf], [wartend, daten.haushalt.einkauf, version]);
   const [text, setText] = useState('');
+  const feld = useFokus<HTMLInputElement>(neuGewuenscht());
   const [einfuegen, setEinfuegen] = useState(false);
   const [block, setBlock] = useState('');
   // Abgehakte Einträge verschwinden sofort und werden im Hintergrund gelöscht
@@ -58,8 +112,7 @@ function Einkaufsliste() {
     if (!neue.length) return;
     const eintraege: EinkaufEintrag[] = neue.map((t) => ({ id: neueId(), text: t, erledigt: false, zeit: new Date().toISOString() }));
     setWartend((w) => [...eintraege, ...w]);
-    const ok = await aktion('', () => daten.einkaufAendern(`${neue.length} hinzugefügt`, (l) => [...eintraege, ...l.filter((x) => !eintraege.some((e) => e.id === x.id))]));
-    if (!ok) melde('fehler', 'Konnte nicht gespeichert werden – bitte Internetverbindung prüfen.');
+    await aktion('', () => daten.einkaufAendern(`${neue.length} hinzugefügt`, (l) => [...eintraege, ...l.filter((x) => !eintraege.some((e) => e.id === x.id))]));
     setWartend((w) => w.filter((x) => !eintraege.some((e) => e.id === x.id)));
   };
 
@@ -68,8 +121,7 @@ function Einkaufsliste() {
     if (!e) return;
     setWeg((x) => ({ ...x, [id]: true }));
     setZuletzt(e);
-    const ok = await aktion('', () => daten.einkaufAendern(`„${e.text}“ abgehakt`, (l) => l.filter((x) => x.id !== id && !x.erledigt)));
-    if (!ok) melde('fehler', 'Konnte nicht gespeichert werden – bitte Internetverbindung prüfen.');
+    await aktion('', () => daten.einkaufAendern(`„${e.text}“ abgehakt`, (l) => l.filter((x) => x.id !== id && !x.erledigt)));
     setWeg((x) => { const y = { ...x }; delete y[id]; return y; });
   };
   const rueckgaengig = async () => {
@@ -82,7 +134,7 @@ function Einkaufsliste() {
   return (
     <div style="max-width:640px">
       <form class="karte" style="display:flex;gap:10px;padding:14px" onSubmit={async (e) => { e.preventDefault(); const t = text; setText(''); await hinzufuegen([t]); }}>
-        <input type="text" value={text} onInput={(e) => setText((e.target as HTMLInputElement).value)} placeholder="Was fehlt? z. B. Hafermilch" style="flex:1" aria-label="Neuer Artikel" />
+        <input type="text" value={text} onInput={(e) => setText((e.target as HTMLInputElement).value)} placeholder="Was fehlt? z. B. Hafermilch" style="flex:1" aria-label="Neuer Artikel" ref={feld} />
         <button class="knopf" disabled={!text.trim()} aria-label="Hinzufügen"><Icon n="plus" groesse={18} /></button>
       </form>
       <div class="karte" style="padding:6px 0">
@@ -126,9 +178,12 @@ function Monat() {
   const imMonat = h.ausgaben.filter((a) => a.datum.startsWith(monat));
   const proArt = (a: AusgabeArt) => imMonat.filter((x) => x.art === a).reduce((s, x) => s + x.betragCent, 0);
   const variabel = imMonat.reduce((s, x) => s + x.betragCent, 0);
+  const [formOffen, setFormOffen] = useState(neuGewuenscht());
+  const betragFeld = useFokus<HTMLInputElement>(formOffen);
 
   return (
     <>
+      <Kopf titel="Ausgaben" unter="Was ihr im Monat ausgebt" rechts={!formOffen && <button class="knopf" onClick={() => setFormOffen(true)}><Icon n="plus" groesse={18} /> Ausgabe eintragen</button>} />
       <div class="leiste">
         <div class="segment" style="align-items:center">
           <a onClick={() => setMonat(monatVerschieben(monat, -1))} aria-label="Vormonat"><Icon n="zurueck" groesse={16} /></a>
@@ -143,7 +198,7 @@ function Monat() {
         <div class="kachel betont"><div class="lbl">Gesamt im Monat</div><div class="wert">{euro(fix + variabel)}</div><div class="neben">Fixkosten + Ausgaben</div></div>
       </div>
 
-      <form class="karte" onSubmit={async (e) => {
+      {formOffen && <form class="karte" onSubmit={async (e) => {
         e.preventDefault();
         let cent: number;
         try { cent = Math.abs(euroZuCent(betrag)); } catch (x) { return melde('fehler', (x as Error).message); }
@@ -152,18 +207,18 @@ function Monat() {
           await daten.haushaltAusgabeSpeichern({ id: neueId(), datum: tag, betragCent: cent, wofuer: wofuer.trim(), art });
           return true;
         });
-        if (ok) { setBetrag(''); setWofuer(''); if (!tag.startsWith(monat)) setMonat(tag.slice(0, 7)); }
+        if (ok) { setBetrag(''); setWofuer(''); setFormOffen(false); if (!tag.startsWith(monat)) setMonat(tag.slice(0, 7)); }
       }}>
         <h2>Ausgabe eintragen</h2>
         <div class="raster">
-          <div class="feld s1"><label>Betrag (€)</label><input type="text" inputMode="decimal" value={betrag} onInput={(e) => setBetrag((e.target as HTMLInputElement).value)} placeholder="0,00" required /></div>
+          <div class="feld s1"><label>Betrag (€)</label><input type="text" inputMode="decimal" ref={betragFeld} value={betrag} onInput={(e) => setBetrag((e.target as HTMLInputElement).value)} placeholder="0,00" required /></div>
           <div class="feld s2"><label>Wofür / Wo</label><input type="text" value={wofuer} onInput={(e) => setWofuer((e.target as HTMLInputElement).value)} placeholder="z. B. REWE, Baumarkt" required /></div>
           <div class="feld s2"><label>Art</label>
             <div class="segment">{AUSGABE_ARTEN.map((a) => <a class={art === a.wert ? 'aktiv' : ''} onClick={() => setArt(a.wert)}>{a.text}</a>)}</div></div>
           <div class="feld s1"><label>Datum</label><input type="date" value={tag} onInput={(e) => setTag((e.target as HTMLInputElement).value || heute())} /></div>
         </div>
-        <div class="leiste" style="margin:14px 0 0"><button class="knopf"><Icon n="plus" groesse={18} /> Eintragen</button></div>
-      </form>
+        <div class="leiste" style="margin:14px 0 0"><button class="knopf"><Icon n="plus" groesse={18} /> Eintragen</button><button type="button" class="knopf text" onClick={() => setFormOffen(false)}>Abbrechen</button></div>
+      </form>}
 
       <h2>Ausgaben im {monatsName(monat)}</h2>
       <table class="liste handykarten">
@@ -189,19 +244,16 @@ const LEER_FIX = (): Fixkosten => ({ id: neueId(), name: '', betragCent: 0, inte
 function FixkostenListe() {
   const { daten } = useApp();
   const liste = daten.haushalt.fixkosten;
-  const [bearb, setBearb] = useState<Fixkosten | null>(null);
+  const [bearb, setBearb] = useState<Fixkosten | null>(neuGewuenscht() ? LEER_FIX() : null);
   const gesamt = liste.reduce((s, f) => s + proMonat(f), 0);
   return (
     <>
-      {liste.length > 0 && <div class="kacheln" style="grid-template-columns:repeat(3,1fr)">
+      <Kopf titel="Fixkosten" unter="Was regelmäßig abgeht" rechts={!bearb && liste.length > 0 && <button class="knopf" onClick={() => setBearb(LEER_FIX())}><Icon n="plus" groesse={18} /> Hinzufügen</button>} />
+      {liste.length > 0 && <div class="kacheln drei">
         <div class="kachel betont"><div class="lbl">Fixkosten pro Monat</div><div class="wert">{euro(gesamt)}</div><div class="neben">jährliche Posten anteilig</div></div>
         <div class="kachel"><div class="lbl">Pro Jahr</div><div class="wert">{euro(gesamt * 12)}</div></div>
         <div class="kachel"><div class="lbl">Posten</div><div class="wert">{liste.length}</div></div>
       </div>}
-      <div class="leiste">
-        <h2 style="margin:0">Eure Fixkosten</h2>
-        <div class="rechts"><button class="knopf" onClick={() => setBearb(LEER_FIX())}><Icon n="plus" groesse={18} /> Fixkosten hinzufügen</button></div>
-      </div>
       {bearb && <FixFormular key={bearb.id} f={bearb} schliessen={() => setBearb(null)} />}
       {FIX_GRUPPEN.map((g) => {
         const teil = liste.filter((f) => f.gruppe === g.wert);

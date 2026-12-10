@@ -35,6 +35,8 @@ export interface Firma {
   angebotPraefix?: string;
   /** Eigene gespeicherte Textbausteine */
   textBausteine?: { art: 'einleitung' | 'zahlung' | 'schluss'; text: string }[];
+  /** Gespeicherte Produkte/Leistungen zum schnellen Einfügen in Rechnungen und Angebote */
+  produkte?: Produkt[];
   mail?: MailEinstellung;
   /** Briefkopf: Zeile unter dem Logo/Namen oben rechts, z. B. "Fotografie · Bildbearbeitung" */
   kopfzeile?: string;
@@ -273,4 +275,15 @@ export const EINHEITEN: { code: string; text: string }[] = [
 
 export function einheitText(code: string): string {
   return EINHEITEN.find((e) => e.code === code)?.text ?? code;
+}
+
+/** Produkt oder Leistung, z. B. „Travel Day“ – Preis netto */
+export interface Produkt {
+  id: string;
+  name: string;
+  /** Zusätzlicher Text unter dem Namen (optional) */
+  details?: string;
+  einheit: string;
+  preisCent: number;
+  ustSatz: number;
 }
