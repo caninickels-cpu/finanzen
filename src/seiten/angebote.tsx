@@ -31,8 +31,10 @@ export function AngeboteListe() {
         <div><h1>Angebote</h1><p class="unter">{offen.length} offen · {euro(offen.reduce((s, a) => s + summen(a, fd.firma.kleinunternehmer).nettoCent, 0))} netto</p></div>
         <div class="rechts"><a class="knopf gross" href="#/angebote/entwurf"><Icon n="plus" groesse={18} /> Neues Angebot</a></div>
       </div>
-      <div class="reiter">
-        {(['alle', 'offen', 'entwurf', 'angenommen', 'abgelehnt'] as const).map((f) => <button type="button" class={filter === f ? 'aktiv' : ''} onClick={() => setFilter(f)}>{{ alle: 'Alle', offen: 'Offen', entwurf: 'Entwürfe', angenommen: 'Angenommen', abgelehnt: 'Abgelehnt' }[f]}</button>)}
+      <div class="leiste">
+        <div class="segment">
+          {(['alle', 'offen', 'entwurf', 'angenommen', 'abgelehnt'] as const).map((f) => <a class={filter === f ? 'aktiv' : ''} onClick={() => setFilter(f)}>{{ alle: 'Alle', offen: 'Offen', entwurf: 'Entwürfe', angenommen: 'Angenommen', abgelehnt: 'Abgelehnt' }[f]}</a>)}
+        </div>
       </div>
       {!liste.length ? <div class="karte leer"><div class="gross">Noch keine Angebote</div><p>Mit „Neues Angebot“ legst du los – später wird daraus mit einem Klick die Rechnung.</p></div> : (
         <table class="liste handykarten">

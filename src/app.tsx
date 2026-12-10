@@ -238,7 +238,7 @@ export function App() {
             {tab('/rechnungen', 'rechnung', 'Rechnungen', ['/angebote', '/kunden'])}
             <button class={`tab plus ${plusOffen ? 'an' : ''}`} onClick={() => setPlusOffen(!plusOffen)} aria-label="Neu"><span><Icon n="plus" groesse={24} /></span></button>
             {tab('/ausgaben', 'beleg', 'Ausgaben', ['/eingang'])}
-            <button class={`tab ${menuOffen ? 'aktiv' : ''}`} onClick={() => setMenuOffen(true)}><Icon n="mehr" groesse={24} /><span>Mehr</span></button>
+            <button class={`tab ${menuOffen ? 'aktiv' : ''}`} onClick={() => setMenuOffen(true)}><Icon n="mehr" groesse={24} stil="stroke-width:2" /><span>Mehr</span></button>
           </nav>
           {plusOffen && (
             <>

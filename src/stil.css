@@ -505,3 +505,49 @@ details.mehr-details>summary{list-style:none;cursor:pointer;display:flex;align-i
 details.mehr-details>summary::-webkit-details-marker{display:none}
 details.mehr-details>summary::after{content:'';margin-left:auto;width:9px;height:9px;border-right:2px solid var(--text3);border-bottom:2px solid var(--text3);transform:rotate(45deg);align-self:center}
 details.mehr-details[open]>summary::after{transform:rotate(-135deg)}
+
+/* ===== Feinschliff Handy (Abstände, lange Namen, Kopfzeilen) ===== */
+@media(max-width:900px){
+  header.oben{background:rgba(246,239,229,.97)}
+  .tableiste .tab{color:var(--text2)}
+  .tableiste .tab svg{stroke-width:1.9}
+}
+@media(max-width:640px){
+  /* Listen-Karten: nicht seitlich scrollen, Namen umbrechen statt überlappen */
+  table.liste.handykarten{overflow:hidden}
+  table.handykarten td{white-space:normal!important}
+  table.handykarten td.hk-titel{overflow-wrap:anywhere;line-height:1.35}
+  table.handykarten td.hk-betrag{white-space:nowrap!important;flex:none}
+  table.handykarten tr{align-items:flex-start;row-gap:6px}
+  table.handykarten td.hk-datum,table.handykarten td.hk-status{align-self:center}
+  /* Kopfzeile: Titel links, ein Knopf rechts in einer Zeile */
+  .kopfzeile{margin-bottom:18px}
+  .kopfzeile:has(> .rechts > :only-child){flex-wrap:nowrap;align-items:center}
+  .kopfzeile:has(> .rechts > :only-child)>div:first-child{min-width:0;flex:1}
+  .kopfzeile .rechts .knopf{padding:9px 14px;font-size:14px;white-space:nowrap}
+  /* Filter-Schalter über volle Breite, Suche darunter */
+  .leiste:has(> .segment){flex-direction:column;align-items:stretch;gap:10px}
+  .segment{display:flex;overflow-x:auto;scrollbar-width:none;max-width:100%}
+  .segment::-webkit-scrollbar{display:none}
+  .segment a{flex:1 0 auto;text-align:center;padding:6px 10px;font-size:13px;white-space:nowrap}
+  .suchfeld{max-width:none;margin-left:0!important;width:100%}
+}
+
+/* Umsatz je Quartal: netto · USt · brutto */
+.umsatz-kopf{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+.umsatz-zahlen{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:10px}
+.umsatz-zahlen>div{background:var(--grund);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.umsatz-zahlen .lbl{font-size:12.5px;color:var(--text2)}
+.umsatz-zahlen b{font-size:20px;font-weight:700;letter-spacing:-.02em;white-space:nowrap}
+.umsatz-zahlen .ust{background:var(--blau-hell)}.umsatz-zahlen .ust b{color:var(--blau-dunkel)}
+.umsatz-zahlen .neben{font-size:12px;color:var(--blau-dunkel)}
+.balken .spalte{cursor:pointer}.balken .spalte.blass .saeule{filter:saturate(.3);opacity:.45!important}
+@media(max-width:640px){
+  .umsatz-zahlen{grid-template-columns:1fr 1fr}
+  .umsatz-zahlen .ust{grid-column:1 / -1;order:3}
+  .umsatz-zahlen b{font-size:18px}
+  .umsatz-kopf .segment{display:inline-flex}.umsatz-kopf .segment a{flex:none;padding:5px 12px}
+  /* Filter mit vielen Einträgen: seitlich wischbar statt gequetscht */
+  .leiste > .segment{overflow-x:auto;scrollbar-width:none}
+  .leiste > .segment a{flex:1 0 auto;padding:6px 10px}
+}

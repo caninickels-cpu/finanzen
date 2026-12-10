@@ -1,3 +1,4 @@
+import { useState } from 'preact/hooks';
 import { kundeFuer } from '../speicher/daten';
 import { useApp } from '../app';
 import { euro, summen } from '../kern/betraege';
@@ -28,6 +29,16 @@ export function Uebersicht() {
   const umsatz = imJahr.reduce((s, x) => s + x.nettoCent, 0);
   const proMonat = MONATE.map((_, i) => imJahr.filter((x) => Number(x.datum.slice(5, 7)) === i + 1).reduce((s, x) => s + x.nettoCent, 0));
   const max = Math.max(...proMonat, 1);
+  // Quartale: netto, Umsatzsteuer (abzuführen), brutto – nach Rechnungsdatum (Soll-Versteuerung)
+  const aktQ = Math.floor(new Date().getMonth() / 3);
+  const quartale = [0, 1, 2, 3].map((q) => {
+    const l = imJahr.filter((x) => Math.floor((Number(x.datum.slice(5, 7)) - 1) / 3) === q);
+    const netto = l.reduce((s2, x) => s2 + x.nettoCent, 0);
+    const brutto = l.reduce((s2, x) => s2 + x.bruttoCent, 0);
+    return { q, netto, ust: brutto - netto, brutto, anzahl: l.length };
+  });
+  const [qWahl, setQWahl] = useState(aktQ);
+  const qa = quartale[qWahl];
   const offene = r.filter((x) => x.art === 'rechnung' && x.status === 'ausgestellt' && !x.bezahltAm);
   const offen = offene.reduce((s, x) => s + x.bruttoCent, 0);
   const ueberfaellig = offene.filter((x) => x.faelligAm && x.faelligAm < heute());
@@ -88,18 +99,29 @@ export function Uebersicht() {
         <div class="kachel klickbar" onClick={() => gehe('/angebote')}><div class="lbl">Offene Angebote</div><div class="wert">{offeneAngebote.length}</div><div class="neben">{euro(offeneAngebote.reduce((s, a) => s + summen(a, fd.firma.kleinunternehmer).nettoCent, 0))} netto</div></div>
       </div>
 
-      <div class="karte">
-        <h2>Umsatz pro Monat {jahr}</h2>
-        {proMonat.some((w) => w > 0) ? (
+      <div class="karte umsatz-karte">
+        <div class="umsatz-kopf">
+          <h2 style="margin:0">Umsatz {jahr}</h2>
+          <div class="segment">
+            {quartale.map((x) => <a class={qWahl === x.q ? 'aktiv' : ''} onClick={() => setQWahl(x.q)}>Q{x.q + 1}</a>)}
+          </div>
+        </div>
+        <div class="umsatz-zahlen">
+          <div><span class="lbl">Netto</span><b>{euro(qa.netto)}</b></div>
+          <div class="ust"><span class="lbl">Umsatzsteuer</span><b>{euro(qa.ust)}</b><span class="neben">abzuführen</span></div>
+          <div><span class="lbl">Brutto</span><b>{euro(qa.brutto)}</b></div>
+        </div>
+        <p class="hilfe" style="margin:0 0 18px">Q{qWahl + 1}/{jahr}{qWahl === aktQ ? ' (laufendes Quartal)' : ''} · {qa.anzahl} Rechnung{qa.anzahl === 1 ? '' : 'en'} nach Rechnungsdatum, Stornos sind abgezogen. Vorsteuer aus Ausgaben ist hier nicht abgezogen.</p>
+        {proMonat.some((w) => w !== 0) ? (
           <div class="balken">
             {proMonat.map((w, i) => (
-              <div class="spalte" title={`${MONATE[i]}: ${euro(w)}`}>
-                <div class={`saeule ${w > 0 ? '' : 'null'}`} style={{ height: `${Math.max(3, Math.round((Math.max(0, w) / max) * 130))}px`, opacity: i > aktMonat ? 0.35 : 1 }} />
+              <div class={`spalte ${Math.floor(i / 3) === qWahl ? '' : 'blass'}`} title={`${MONATE[i]}: ${euro(w)} netto`} onClick={() => setQWahl(Math.floor(i / 3))}>
+                <div class={`saeule ${w > 0 ? '' : 'null'}`} style={{ height: `${Math.max(3, Math.round((Math.max(0, w) / max) * 130))}px`, opacity: i > new Date().getMonth() ? 0.35 : 1 }} />
                 <span class="monat">{MONATE[i]}</span>
               </div>
             ))}
           </div>
-        ) : <p class="grau" style="margin:0 0 6px">Sobald die erste Rechnung ausgestellt ist, seht ihr hier euren Umsatz Monat für Monat.</p>}
+        ) : <p class="grau" style="margin:0">Sobald die erste Rechnung ausgestellt ist, seht ihr hier euren Umsatz Monat für Monat.</p>}
       </div>
 
       <h2>Offene Rechnungen</h2>
@@ -125,7 +147,7 @@ export function Uebersicht() {
             {fd.entwuerfe.map((x) => (
               <tr class="klick" onClick={() => gehe(`/rechnungen/entwurf/${x.id}`)}>
                 <td class="fett hk-titel">{kundeFuer(x, fd.kunden)?.name ?? x.empfaenger?.name ?? '—'}</td><td class="grau hk-neben">{x.betreff}</td><td class="hk-datum">{datum(x.datum)}</td>
-                <td class="r zahlen hk-betrag">{euro(summen(x, fd.firma.kleinunternehmer).bruttoCent)}</td><td class="pfeil"><Icon n="pfeil" groesse={16} /></td>
+                <td class="r zahlen hk-betrag">{euro(summen(x, fd.firma.kleinunternehmer).bruttoCent)}</td><td class="pfeil hk-weg"><Icon n="pfeil" groesse={16} /></td>
               </tr>
             ))}
           </table>
