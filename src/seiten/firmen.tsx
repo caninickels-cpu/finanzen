@@ -355,7 +355,7 @@ function TextStandard({ f, setF, art, hilfe }: { f: Firma; setF: (f: Firma) => v
   return (
     <div class="feld">
       <label>Standardtext (in jeder Rechnung änderbar · leer = weglassen)</label>
-      <textarea rows={3} value={wert} onInput={(e) => setze((e.target as HTMLTextAreaElement).value)} />
+      <textarea rows={Math.min(10, Math.max(3, wert.split("\n").length + 1))} value={wert} onInput={(e) => setze((e.target as HTMLTextAreaElement).value)} />
       <div class="vorschlag-chips">{VORSCHLAEGE[art].map((t) => <button type="button" class={t === wert ? 'aktiv' : ''} onClick={() => setze(t)}>{t.split('\n')[0].replace(/\{[a-z]+\}/g, '…').slice(0, 52)}{t.length > 52 ? ' …' : ''}</button>)}</div>
       {wert.includes('{') && <span class="hilfe">So erscheint es z. B.: „{beispiel}“</span>}
       <span class="hilfe">{hilfe} Platzhalter: {PLATZHALTER.map(([p]) => p).join(' ')}</span>
