@@ -5,7 +5,7 @@ import { euro } from '../kern/betraege';
 import { proMonat } from '../kern/haushalt';
 import { Icon } from '../icons';
 
-const PLAETZE = ['Carsten Nickels', 'Daniela Nickels'];
+const PLAETZE = ['Daniela Nickels', 'Carsten Nickels'];
 
 export function Start() {
   const { daten, aktion, gehe } = useApp();
@@ -13,7 +13,7 @@ export function Start() {
   const h = daten.haushalt;
   const einkauf = h.einkauf.filter((e) => !e.erledigt).length;
   const fix = h.fixkosten.reduce((s, f) => s + proMonat(f), 0);
-  // Feste Plätze: Haushalt, Carsten, Daniela – sonst nichts
+  // Feste Plätze: Haushalt, Daniela, Carsten – sonst nichts
   const rest = [...daten.firmen];
   const nimm = (wort: string) => {
     const i = rest.findIndex((f) => f.name.toLowerCase().includes(wort));
