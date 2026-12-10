@@ -111,7 +111,15 @@ export function RechnungEditor({ id, angebot = false }: { id?: string; angebot?:
   const aktuell = (): Rechnung => ({ ...r, positionen });
   const setze = (k: keyof Rechnung) => (e: Event) => setR({ ...r, [k]: (e.target as HTMLInputElement).value || undefined });
   const posSetze = (i: number, k: keyof PosEingabe, v: string) => setPos(pos.map((p, j) => (j === i ? { ...p, [k]: k === 'ustSatz' ? Number(v) : v } : p)));
-  const ustWahl = (i: number, v: string) => setPos(pos.map((p, j) => (j !== i ? p : v === 'x' ? { ...p, ustEigen: p.ustEigen ?? '' } : { ...p, ustSatz: Number(v), ustEigen: undefined })));
+  const ustWahl = (i: number, v: string) => {
+    if (v === 'x') return;
+    if (Number(v) > 0 && r.steuerfall && r.steuerfall !== 'inland') setR((x) => ({ ...x, steuerfall: 'inland' }));
+    setPos(pos.map((p, j) => (j !== i ? p : { ...p, ustSatz: Number(v), ustEigen: undefined })));
+  };
+  const nullGrund = (sf: Steuerfall) => {
+    setR((x) => ({ ...x, steuerfall: sf }));
+    if (sf !== 'inland') setPos(pos.map((p) => ({ ...p, ustSatz: 0, ustEigen: undefined })));
+  };
 
   async function speichern(still = false) {
     if (posFehler.length || rabattFehler) return melde('fehler', [...posFehler, rabattFehler].filter(Boolean).join('\n'));
@@ -230,21 +238,9 @@ export function RechnungEditor({ id, angebot = false }: { id?: string; angebot?:
                   : <a class="hilfe" onClick={() => setZeitraum(true)}>Zeitraum</a>}
               </div></div>
             <div class="meta-zeile"><span>Ihre Referenz</span><input type="text" value={r.ihreReferenz ?? ''} onInput={setze('ihreReferenz')} placeholder="optional" /></div>
-            {!klein && <div class="meta-zeile"><span>Rechnungsart</span>
-              <select value={r.steuerfall ?? 'inland'} onChange={(e) => {
-                const sf = (e.target as HTMLSelectElement).value as Steuerfall;
-                setR({ ...r, steuerfall: sf });
-                // Zielland-Steuer: eigenen Satz je Position anbieten
-                if (sf === 'fernverkauf' || sf === 'edienst') setPos(pos.map((p) => ({ ...p, ustEigen: p.ustEigen ?? '' })));
-              }}>
-                {[...new Set(STEUERFAELLE.map((x) => x.gruppe))].map((g) => {
-                  const opts = STEUERFAELLE.filter((x) => x.gruppe === g).map((x) => <option value={x.wert}>{x.titel}</option>);
-                  return g ? <optgroup label={g + (passt(g) ? ' – passt zum Kunden' : '')}>{opts}</optgroup> : opts;
-                })}
-              </select></div>}
+
           </div>
         </div>
-        {!klein && fall.hinweis && <div class="steuer-hinweis"><Icon n="hinweis" groesse={15} /> <span>Auf der Rechnung steht automatisch: „{fall.hinweis}“{kunde && fall.kundeUstIdPflicht && !kunde.ustIdNr ? ' – Achtung: beim Kunden fehlt noch die USt-IdNr.' : ''}</span></div>}
 
         <div class="beleg-titel">
           <span>{wort}</span>
@@ -254,7 +250,7 @@ export function RechnungEditor({ id, angebot = false }: { id?: string; angebot?:
 
         <table class="pos">
           <tr><th style="width:4%">Pos.</th><th>Produkt / Leistung</th><th style="width:8%">Menge</th><th style="width:11%">Einheit</th><th style="width:12%">Preis netto</th>
-            {kat === 'S' && <th style="width:9%">USt.</th>}<th style="width:8%">Rabatt</th><th class="r" style="width:11%">Betrag</th><th style="width:30px"></th></tr>
+            {!klein && <th style="width:9%">USt.</th>}<th style="width:8%">Rabatt</th><th class="r" style="width:11%">Betrag</th><th style="width:30px"></th></tr>
           {pos.map((p, i) => {
             let ges = '';
             try { ges = euro(zeileNettoCent({ menge: p.menge || '1', einzelpreisCent: euroZuCent(p.preis), rabattProzent: p.rabatt })); } catch { ges = '–'; }
@@ -266,11 +262,11 @@ export function RechnungEditor({ id, angebot = false }: { id?: string; angebot?:
                 <td data-l="Einheit"><select value={p.einheit} onChange={(e) => posSetze(i, 'einheit', (e.target as HTMLSelectElement).value)}>
                   {EINHEITEN.map((x) => <option value={x.code}>{x.text}</option>)}</select></td>
                 <td data-l="Preis netto €"><input type="text" inputMode="decimal" value={p.preis} placeholder="0,00" onInput={(e) => posSetze(i, 'preis', (e.target as HTMLInputElement).value)} /></td>
-                {kat === 'S' && <td data-l="USt."><div class="ust-feld">
-                  <select value={p.ustEigen !== undefined ? 'x' : String(p.ustSatz)} onChange={(e) => ustWahl(i, (e.target as HTMLSelectElement).value)}>
-                    <option value="19">19 %</option><option value="7">7 %</option><option value="0">0 %</option><option value="x">anderer …</option>
+                {!klein && <td data-l="USt."><div class="ust-feld">
+                  <select value={kat !== 'S' ? '0' : p.ustEigen !== undefined ? 'x' : String(p.ustSatz)} onChange={(e) => ustWahl(i, (e.target as HTMLSelectElement).value)}>
+                    <option value="19">19 %</option><option value="7">7 %</option><option value="0">0 %</option>
+                    {kat === 'S' && p.ustEigen !== undefined && <option value="x">{p.ustEigen} %</option>}
                   </select>
-                  {p.ustEigen !== undefined && <input type="text" inputMode="decimal" class="ust-eigen" value={p.ustEigen} placeholder="z. B. 20" onInput={(e) => posSetze(i, 'ustEigen', (e.target as HTMLInputElement).value)} />}
                 </div></td>}
                 <td data-l="Rabatt %"><input type="text" inputMode="decimal" value={p.rabatt} placeholder="– %" onInput={(e) => posSetze(i, 'rabatt', (e.target as HTMLInputElement).value)} /></td>
                 <td class="r p-ges" data-l="Betrag">{ges}</td>
@@ -283,12 +279,20 @@ export function RechnungEditor({ id, angebot = false }: { id?: string; angebot?:
           <button type="button" class="knopf zweit" onClick={() => setPos([...pos, { ...leerePos(), ustSatz: pos[pos.length - 1]?.ustSatz ?? 19, einheit: pos[pos.length - 1]?.einheit ?? 'HUR' }])}><Icon n="plus" groesse={16} /> Position</button>
           {!r.rabatt && <button type="button" class="knopf text" onClick={() => setR({ ...r, rabatt: { art: 'prozent', wert: '' } })}><Icon n="plus" groesse={16} /> Rabatt auf Gesamtbetrag</button>}
         </div>
-        {!klein && kat === 'S' && positionen.some((p) => !Number(p.ustSatz)) && (
+        {!klein && (kat !== 'S' || positionen.some((p) => !Number(p.ustSatz))) && (
           <div class="befreiung-box">
-            <label class="beleg-label">Grund für 0 % Umsatzsteuer (steht auf der Rechnung)</label>
-            <input type="text" list="befreiungen" value={r.befreiung ?? ''} placeholder="z. B. Steuerfreie Leistung gemäß § 4 Nr. 14 UStG (Heilbehandlung)" onInput={setze('befreiung')} />
-            <datalist id="befreiungen">{BEFREIUNGEN.map((b) => <option value={b} />)}</datalist>
-            <span class="hilfe">Rechnung ins Ausland, Bauleistung, Gebrauchtware oder Photovoltaik? Dann oben die passende <b>Rechnungsart</b> wählen – der Paragraph kommt automatisch.</span>
+            <label class="beleg-label">0 % Umsatzsteuer – wohin geht die Rechnung?</label>
+            <div class="ziel-wahl">
+              <button type="button" class={r.steuerfall === 'eu_leistung' ? 'aktiv' : ''} onClick={() => nullGrund('eu_leistung')}>EU-Ausland</button>
+              <button type="button" class={r.steuerfall === 'drittland_leistung' ? 'aktiv' : ''} onClick={() => nullGrund('drittland_leistung')}>Drittland (z. B. Schweiz, UK, USA)</button>
+              <button type="button" class={kat === 'S' ? 'aktiv' : ''} onClick={() => nullGrund('inland')}>Anderer Grund</button>
+            </div>
+            {kat !== 'S' && fall.hinweis && <div class="satz-vorschau">Steht automatisch unten auf der Rechnung:<b>„{fall.hinweis}“</b>
+              {r.steuerfall === 'eu_leistung' && <span class="hilfe">Dazu kommen eure und die USt-IdNr. des Kunden (Pflicht).{kunde && !kunde.ustIdNr ? ' Achtung: beim Kunden fehlt die USt-IdNr.' : ''}</span>}</div>}
+            {kat === 'S' && <>
+              <input type="text" list="befreiungen" value={r.befreiung ?? ''} placeholder="z. B. Steuerfreie Leistung gemäß § 4 Nr. 14 UStG (Heilbehandlung)" onInput={setze('befreiung')} />
+              <datalist id="befreiungen">{BEFREIUNGEN.map((b) => <option value={b} />)}</datalist>
+            </>}
           </div>
         )}
 

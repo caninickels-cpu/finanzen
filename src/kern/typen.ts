@@ -137,8 +137,8 @@ export const STEUERFAELLE: SteuerfallInfo[] = [
     grund: 'Steuerschuldnerschaft des Leistungsempfängers', grundCode: 'VATEX-EU-AE', kundeUstIdPflicht: true, firmaUstIdPflicht: false, satzWaehlbar: false,
   },
   {
-    wert: 'eu_leistung', titel: 'Innergemeinschaftliche Leistung – Reverse Charge', gruppe: 'Firmenkunde in der EU', kurz: '0 % · Reverse Charge', kategorie: 'AE',
-    hinweis: 'Steuerschuldnerschaft des Leistungsempfängers (Reverse Charge, § 13b Abs. 1 i. V. m. Abs. 5 UStG) – die Umsatzsteuer schuldet der Leistungsempfänger.',
+    wert: 'eu_leistung', titel: 'EU-Ausland', gruppe: 'Firmenkunde in der EU', kurz: '0 % · Reverse Charge', kategorie: 'AE',
+    hinweis: 'Steuerschuldnerschaft des Leistungsempfängers nach § 13b UStG (Leistungsort gemäß § 3a Abs. 2 UStG / Reverse Charge).',
     grund: 'Steuerschuldnerschaft des Leistungsempfängers', grundCode: 'VATEX-EU-AE', kundeUstIdPflicht: true, firmaUstIdPflicht: true, satzWaehlbar: false,
   },
   {
@@ -157,8 +157,8 @@ export const STEUERFAELLE: SteuerfallInfo[] = [
     kundeUstIdPflicht: false, firmaUstIdPflicht: false, satzWaehlbar: true,
   },
   {
-    wert: 'drittland_leistung', titel: 'Dienstleistung Drittland (nicht im Inland steuerbar)', gruppe: 'Kunde außerhalb der EU', kurz: '0 % · Leistungsort im Ausland', kategorie: 'O',
-    hinweis: 'Nicht im Inland steuerbare Leistung (Leistungsort im Ausland, § 3a Abs. 2 UStG) – Steuerschuldnerschaft des Leistungsempfängers.',
+    wert: 'drittland_leistung', titel: 'Drittland', gruppe: 'Kunde außerhalb der EU', kurz: '0 % · Leistungsort im Ausland', kategorie: 'O',
+    hinweis: 'Nicht im Inland steuerbare Leistung gemäß § 3a Abs. 2 UStG (Not subject to German VAT).',
     grund: 'Nicht im Inland steuerbare Leistung', grundCode: 'VATEX-EU-O', kundeUstIdPflicht: false, firmaUstIdPflicht: false, satzWaehlbar: false,
   },
   {

@@ -410,3 +410,5 @@ header.oben .marke span,header.oben b{letter-spacing:-.02em}
 table.liste th{font-weight:600;letter-spacing:.01em}
 .zahlen,.r,.kachel .wert,.summen{font-variant-numeric:tabular-nums}
 .summen .gesamt{font-weight:750;letter-spacing:-.02em}
+.satz-vorschau{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--text2)}
+.satz-vorschau b{color:var(--text);font-weight:600;font-size:14px}
