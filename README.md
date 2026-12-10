@@ -1,4 +1,4 @@
-# rechnungen-app
+# rechnungen-app – Haushaltsbuch & Rechnungen (Familie Nickels)
 
 Rechnungsprogramm mit **E-Rechnung** (XRechnung 3.0 und ZUGFeRD/Factur-X EN 16931) für mehrere Firmen.
 Die App läuft komplett im Browser; die Daten liegen in einem **privaten** GitHub-Repository (`rechnungen-daten`).
@@ -16,6 +16,9 @@ Die App läuft komplett im Browser; die Daten liegen in einem **privaten** GitHu
 - [x] Demo-Modus zum Ausprobieren ohne GitHub-Token
 - [x] Bank: Kontoauszug-Import (Commerzbank-/Deutsche-Bank-CSV, CAMT) mit automatischem Zahlungsabgleich
 - [x] E-Mail-Versand mit ZUGFeRD-Anhang über das eigene Postfach (Gmail, GMX, iCloud, SMTP)
+
+- [x] Haushaltsbuch: Kontoauszug-Import mit automatischen Kategorien, eigene Einträge, Monatsbudgets, gemeinsame Einkaufsliste
+- [x] Anmeldung mit Passwort pro Gerät (GitHub-Token AES-verschlüsselt im Browser)
 
 ## Benutzung
 

@@ -1,0 +1,13 @@
+import { kategorisiere, STANDARD_KATEGORIEN, stichwortVorschlag } from '../src/kern/haushalt';
+let fehler = 0;
+const pruef = (ok: boolean, t: string) => { console.log(`${ok ? '✓' : '✗'} ${t}`); if (!ok) fehler++; };
+const k = (name: string, zweck: string, cent: number) => kategorisiere({ name, zweck, betragCent: cent }, STANDARD_KATEGORIEN);
+pruef(k('REWE Markt GmbH', 'Kartenzahlung', -4567) === 'lebensmittel', 'REWE → Lebensmittel');
+pruef(k('ARAL Station 123', '', -6000) === 'auto', 'ARAL → Auto');
+pruef(k('Telekom Deutschland', 'Rechnung', -3995) === 'telefon', 'Telekom → Telefon');
+pruef(k('Arbeitgeber GmbH', 'Gehalt November', 320000) === 'einnahmen', 'Gehalt → Einnahmen');
+pruef(k('Arbeitgeber GmbH', 'Gehalt Rückbuchung', -100) !== 'einnahmen', 'Abbuchung wird nie „Einnahmen“');
+pruef(k('Unbekannt XY', '', -1000) === undefined, 'Unbekanntes bleibt ohne Kategorie');
+pruef(k('dm-drogerie markt', '', -2000) === 'drogerie', 'dm → Drogerie');
+pruef(stichwortVorschlag({ id: '', datum: '', betragCent: -1, name: 'Bio Hofladen Müller', zweck: '', quelle: 'konto' }) === 'bio hofladen', 'Stichwort-Vorschlag');
+process.exit(fehler ? 1 : 0);

@@ -23,7 +23,7 @@ export function FirmenListe() {
             <td>{f.kleinunternehmer ? <span class="badge b-storno">Kleinunternehmer</span> : 'regelbesteuert'}</td>
             <td class="grau">{f.praefix}-JJJJ-0001</td>
             <td class="r">
-              <a onClick={() => aktion('Lade Firma …', async () => { await daten.laden(f.id); gehe('/'); })}>auswählen</a> ·{' '}
+              <a onClick={() => aktion('Lade Firma …', async () => { await daten.laden(f.id); gehe('/firma'); })}>auswählen</a> ·{' '}
               <a href={`#/firmen/${f.id}`}>bearbeiten</a>
             </td>
           </tr>
@@ -56,7 +56,7 @@ export function FirmaFormular({ id, neu }: { id?: string; neu?: boolean }) {
     const ok = await aktion('Speichere Firma …', async () => { await daten.firmaSpeichern(x, logo); return true; });
     if (ok) {
       melde('ok', vorhanden ? 'Firmendaten gespeichert. Bereits ausgestellte Rechnungen bleiben unverändert.' : `Firma „${x.name}“ angelegt.`);
-      gehe(vorhanden ? '/firmen' : '/');
+      gehe(vorhanden ? '/firmen' : '/firma');
     }
   }
 

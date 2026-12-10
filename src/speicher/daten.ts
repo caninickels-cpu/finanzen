@@ -18,6 +18,13 @@ import { erzeugeRechnungsPdf, type Schriften } from '../kern/pdf';
 import { erzeugeXRechnung, erzeugeZugferd } from '../kern/erechnung';
 import { pruefeRechnung } from '../kern/pruefung';
 import { abgleich, liesKontoauszug, type Umsatz } from '../kern/bank';
+import { ausUmsatz, STANDARD_KATEGORIEN, type Buchung, type EinkaufEintrag, type Kategorie } from '../kern/haushalt';
+
+export interface HaushaltDaten {
+  buchungen: Buchung[];
+  kategorien: Kategorie[];
+  einkauf: EinkaufEintrag[];
+}
 
 export interface IndexEintrag {
   id: string;
@@ -118,8 +125,10 @@ type Aenderung = { dateien: { pfad: string; inhalt: string | Uint8Array }[]; loe
 export class Daten {
   firmen: Firma[] = [];
   aktiv?: FirmenDaten;
+  haushalt: HaushaltDaten = { buchungen: [], kategorien: STANDARD_KATEGORIEN, einkauf: [] };
   private dateien = new Map<string, string>();
   kopf = '';
+  person = '';
 
   constructor(public gh: Speicher, private schriften: () => Promise<Schriften>, public benutzer: string) {}
 
@@ -138,7 +147,14 @@ export class Daten {
     this.firmen = (await Promise.all(pfade.map((p) => this.jsonLesen(p)))).sort((a, b) => a.name.localeCompare(b.name, 'de'));
     const id = firmaId ?? this.aktiv?.firma.id ?? merkzettel.get('rechnungen.firma') ?? this.firmen[0]?.id;
     const firma = this.firmen.find((f) => f.id === id) ?? this.firmen[0];
-    this.aktiv = firma ? await this.firmaLaden(firma) : undefined;
+    const [aktiv, buchungen, kategorien, einkauf] = await Promise.all([
+      firma ? this.firmaLaden(firma) : Promise.resolve(undefined),
+      this.jsonLesen('haushalt/buchungen.json'),
+      this.jsonLesen('haushalt/kategorien.json'),
+      this.jsonLesen('haushalt/einkauf.json'),
+    ]);
+    this.aktiv = aktiv;
+    this.haushalt = { buchungen: buchungen ?? [], kategorien: kategorien ?? STANDARD_KATEGORIEN, einkauf: einkauf ?? [] };
     if (firma) merkzettel.set('rechnungen.firma', firma.id);
   }
 
@@ -449,6 +465,77 @@ export class Daten {
       else delete e.bezahltAm;
       return { dateien: [{ pfad, inhalt: json(liste) }] };
     });
+  }
+
+  // ---------------------------------------------------------- Haushalt ----
+  private async haushaltAendern(nachricht: string, fn: (h: HaushaltDaten) => void | Promise<void>, dateien: ('buchungen' | 'kategorien' | 'einkauf')[], extra: { pfad: string; inhalt: string | Uint8Array }[] = []): Promise<void> {
+    await this.transaktion(nachricht, async (lesen) => {
+      const h: HaushaltDaten = {
+        buchungen: (await lesen('haushalt/buchungen.json')) ?? [],
+        kategorien: (await lesen('haushalt/kategorien.json')) ?? structuredClone(STANDARD_KATEGORIEN),
+        einkauf: (await lesen('haushalt/einkauf.json')) ?? [],
+      };
+      await fn(h);
+      return { dateien: [...dateien.map((d) => ({ pfad: `haushalt/${d}.json`, inhalt: json(h[d]) })), ...extra] };
+    });
+  }
+
+  async haushaltImportieren(datei: { name: string; bytes: Uint8Array }): Promise<{ neu: number; doppelt: number; ohneKategorie: number; format: string }> {
+    const e = liesKontoauszug(datei.bytes, datei.name);
+    if (!e.umsaetze.length) throw new Error('In der Datei wurden keine Umsätze gefunden.');
+    let info!: { neu: number; doppelt: number; ohneKategorie: number; format: string };
+    const sauber = datei.name.replace(/[^\p{L}\p{N}._-]+/gu, '_');
+    await this.haushaltAendern(`Haushalt: Kontoauszug importiert (${datei.name})`, (h) => {
+      const vorhanden = new Set(h.buchungen.map((b) => b.id));
+      const neue = e.umsaetze.filter((u) => !vorhanden.has(u.id)).map((u) => ausUmsatz(u, h.kategorien));
+      h.buchungen = [...neue, ...h.buchungen].sort((a, b) => b.datum.localeCompare(a.datum));
+      info = { neu: neue.length, doppelt: e.umsaetze.length - neue.length, ohneKategorie: neue.filter((b) => !b.kategorie).length, format: e.format };
+    }, ['buchungen'], [{ pfad: `haushalt/importe/${heute()}_${Date.now()}_${sauber}`, inhalt: datei.bytes }]);
+    return info;
+  }
+
+  async buchungSpeichern(b: Buchung): Promise<void> {
+    await this.haushaltAendern(`Haushalt: ${b.quelle === 'manuell' ? 'Ausgabe eingetragen' : 'Buchung geändert'}`, (h) => {
+      const i = h.buchungen.findIndex((x) => x.id === b.id);
+      if (i >= 0) h.buchungen[i] = b;
+      else h.buchungen.unshift(b);
+      h.buchungen.sort((a, c) => c.datum.localeCompare(a.datum));
+    }, ['buchungen']);
+  }
+
+  async buchungLoeschen(id: string): Promise<void> {
+    await this.haushaltAendern('Haushalt: Eintrag gelöscht', (h) => {
+      const b = h.buchungen.find((x) => x.id === id);
+      if (b?.quelle === 'konto') throw new Error('Kontobuchungen können nicht gelöscht werden – nur umkategorisiert.');
+      h.buchungen = h.buchungen.filter((x) => x.id !== id);
+    }, ['buchungen']);
+  }
+
+  /** Kategorie setzen – optional als Regel merken und auf alle passenden, noch unkategorisierten Buchungen anwenden. */
+  async kategorieSetzen(buchungId: string, kategorie: string, regel?: string): Promise<number> {
+    let angewendet = 0;
+    await this.haushaltAendern('Haushalt: Kategorie zugeordnet', (h) => {
+      const b = h.buchungen.find((x) => x.id === buchungId);
+      if (!b) throw new Error('Buchung nicht gefunden.');
+      b.kategorie = kategorie;
+      if (regel?.trim()) {
+        const k = h.kategorien.find((x) => x.id === kategorie)!;
+        const r = regel.trim().toLowerCase();
+        if (!k.regeln.includes(r)) k.regeln.push(r);
+        for (const x of h.buchungen) {
+          if (!x.kategorie && ` ${x.name} ${x.zweck} `.toLowerCase().includes(r)) { x.kategorie = kategorie; angewendet++; }
+        }
+      }
+    }, regel ? ['buchungen', 'kategorien'] : ['buchungen']);
+    return angewendet;
+  }
+
+  async kategorienSpeichern(kategorien: Kategorie[]): Promise<void> {
+    await this.haushaltAendern('Haushalt: Kategorien/Budgets geändert', (h) => { h.kategorien = kategorien; }, ['kategorien']);
+  }
+
+  async einkaufAendern(nachricht: string, fn: (liste: EinkaufEintrag[]) => EinkaufEintrag[]): Promise<void> {
+    await this.haushaltAendern(`Einkaufsliste: ${nachricht}`, (h) => { h.einkauf = fn(h.einkauf); }, ['einkauf']);
   }
 
   // -------------------------------------------------------------- Bank ----
