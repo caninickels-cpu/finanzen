@@ -5,6 +5,8 @@ import type { Kunde, Position, Rechnung, Steuerfall } from '../kern/typen';
 import { EINHEITEN, EU_LAENDER, LAENDER, steuerfallInfo } from '../kern/typen';
 import { euro, euroZuCent, kategorieVon, summen, zeileNettoCent } from '../kern/betraege';
 import { pruefeRechnung } from '../kern/pruefung';
+import { standardText } from '../kern/texte';
+import { TextBaustein } from './textbaustein';
 import { naechsteLfd, rechnungsnummer } from '../kern/nummer';
 import { erzeugeXRechnung } from '../kern/erechnung';
 import { heute, neueId, plusTage } from '../speicher/daten';
@@ -47,6 +49,7 @@ export function RechnungEditor({ id }: { id?: string }) {
 
   const [r, setR] = useState<Rechnung>(() => vorhanden ? structuredClone(vorhanden) : {
     id: id ?? neueId(), art: 'rechnung', status: 'entwurf', datum: heute(), kundeId: '', positionen: [],
+    einleitung: standardText(fd.firma, 'einleitung'), zahlungstext: standardText(fd.firma, 'zahlung'), schlusstext: standardText(fd.firma, 'schluss'),
   });
   const [pos, setPos] = useState<PosEingabe[]>(() => (vorhanden?.positionen.length
     ? vorhanden.positionen.map((p) => ({ beschreibung: p.beschreibung, menge: p.menge.replace('.', ','), einheit: p.einheit, preis: euro(p.einzelpreisCent, false), ustSatz: p.ustSatz, rabatt: p.rabattProzent ?? '' }))
@@ -174,7 +177,7 @@ export function RechnungEditor({ id }: { id?: string }) {
           <span>Rechnung</span>
           <input type="text" value={r.betreff ?? ''} onInput={setze('betreff')} placeholder="Betreff hinzufügen (optional)" />
         </div>
-        <textarea class="beleg-text" rows={2} value={r.einleitung ?? ''} onInput={setze('einleitung')} placeholder="Einleitungstext (optional), z. B. „Vielen Dank für Ihren Auftrag. Wir berechnen Ihnen folgende Leistungen:“" />
+        <TextBaustein art="einleitung" firma={fd.firma} wert={r.einleitung ?? ''} setze={(t) => setR((x) => ({ ...x, einleitung: t }))} />
 
         <table class="pos">
           <tr><th style="width:4%">Pos.</th><th>Produkt / Leistung</th><th style="width:8%">Menge</th><th style="width:11%">Einheit</th><th style="width:12%">Preis netto</th>
@@ -232,7 +235,12 @@ export function RechnungEditor({ id }: { id?: string }) {
           </div>
         </div>
 
-        <textarea class="beleg-text" rows={2} value={r.bemerkung ?? ''} onInput={setze('bemerkung')} placeholder="Schlusstext / Bemerkung (optional)" />
+        <>
+          <TextBaustein art="zahlung" firma={fd.firma} wert={r.zahlungstext ?? standardText(fd.firma, 'zahlung')} setze={(t) => setR((x) => ({ ...x, zahlungstext: t }))} />
+          {r.bemerkung && <div class="textfeld"><div class="textfeld-kopf"><span>Bemerkung</span></div>
+            <textarea class="beleg-text" rows={2} value={r.bemerkung} onInput={setze('bemerkung')} /></div>}
+          <TextBaustein art="schluss" firma={fd.firma} wert={r.schlusstext ?? standardText(fd.firma, 'schluss')} setze={(t) => setR((x) => ({ ...x, schlusstext: t }))} />
+        </>
       </div>
 
       <div class="leiste">

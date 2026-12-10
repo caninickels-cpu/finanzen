@@ -8,6 +8,7 @@ import type { Firma, Kunde, Rechnung } from './typen';
 import { einheitText } from './typen';
 import { euro, kategorieVon, mengeDe, prozentSkaliert, summen, zeileNettoCent, zeileRabattCent } from './betraege';
 import { LAENDER, steuerfallInfo } from './typen';
+import { fuelle, VORSCHLAEGE } from './texte';
 import { datumDe, KLEINUNTERNEHMER_HINWEIS } from './erechnung';
 
 export interface Schriften {
@@ -183,8 +184,9 @@ export async function erzeugeRechnungsPdf(
     k.y -= 19;
   }
   k.y -= 6;
-  if (r.einleitung) {
-    for (const z of umbrechen(r.einleitung, n, 9.5, INHALT_B)) {
+  const tw = { r, firma, kunde: k0, bruttoCent: summen(r, firma.kleinunternehmer).bruttoCent };
+  if (r.einleitung?.trim()) {
+    for (const z of umbrechen(fuelle(r.einleitung, tw), n, 9.5, INHALT_B)) {
       platz(k, 13);
       k.seite.drawText(z, { x: LINKS, y: k.y, size: 9.5, font: n, color: SCHWARZ });
       k.y -= 13;
@@ -271,10 +273,13 @@ export async function erzeugeRechnungsPdf(
       hinweise.push(`USt-IdNr. Leistungsempfänger: ${k0.ustIdNr ?? '—'} · Unsere USt-IdNr.: ${firma.ustIdNr ?? '—'}`);
   }
   if (r.art === 'storno') hinweise.push(`Diese Stornorechnung hebt die Rechnung ${r.bezug?.nummer ?? ''} vom ${r.bezug ? datumDe(r.bezug.datum) : ''} vollständig auf.`);
-  else if (r.faelligAm && sm.bruttoCent > 0)
-    hinweise.push(`Bitte überweisen Sie den Betrag von ${euro(sm.bruttoCent)} bis zum ${datumDe(r.faelligAm)} unter Angabe der Rechnungsnummer ${r.nummer ?? ''} auf das unten genannte Konto.`);
-  if (r.bemerkung) hinweise.push(r.bemerkung);
-  if (firma.fusstext) hinweise.push(firma.fusstext);
+  else if (sm.bruttoCent > 0) {
+    const zt = r.zahlungstext ?? (r.faelligAm ? VORSCHLAEGE.zahlung[0] : '');
+    if (zt.trim()) hinweise.push(fuelle(zt, tw));
+  }
+  if (r.bemerkung?.trim()) hinweise.push(fuelle(r.bemerkung, tw));
+  const schluss = r.schlusstext ?? firma.fusstext ?? '';
+  if (schluss.trim()) hinweise.push(fuelle(schluss, tw));
   for (const h of hinweise) {
     for (const z of umbrechen(h, n, 9.5, INHALT_B)) {
       platz(k, 13);

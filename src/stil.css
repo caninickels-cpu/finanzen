@@ -346,3 +346,22 @@ button.weg:hover{background:#f6e4de;color:var(--rot)}
 .beleg-empfaenger{min-width:0}.beleg-empfaenger select{width:100%}
 @media (max-width:900px){.beleg-kopf,.beleg-fuss{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:640px){.meta-zeile{grid-template-columns:100px minmax(0,1fr)}.beleg-meta{padding:12px}.beleg-titel{flex-wrap:wrap;gap:4px 12px}.beleg-titel input{min-width:0}}
+/* Textbausteine */
+.textfeld{margin:6px 0 8px}
+.textfeld-kopf{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:12px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--text2)}
+.textfeld-kopf .knopf{text-transform:none;letter-spacing:0;font-weight:500;font-size:13px;padding:5px 10px}
+.textfeld textarea.beleg-text{margin-top:2px;border-color:#efe6da;background:#fffdf9}
+.vorschlag-wrap{position:relative}
+.vorschlag-menue{position:absolute;right:0;top:calc(100% + 6px);z-index:30;width:min(440px,88vw);max-height:420px;overflow:auto;background:#fff;border:1px solid var(--linie);border-radius:14px;box-shadow:0 12px 40px rgba(60,40,30,.18);padding:6px;text-transform:none;letter-spacing:0;font-weight:400}
+.vorschlag-menue .gruppe{font-size:11.5px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--text2);padding:8px 10px 4px}
+.vorschlag-menue button{display:flex;gap:8px;align-items:flex-start;width:100%;text-align:left;background:transparent;border:0;border-radius:9px;padding:8px 10px;font:inherit;font-size:13.5px;color:var(--text);cursor:pointer;white-space:pre-line;line-height:1.4}
+.vorschlag-menue button:hover:not(:disabled){background:var(--blau-zart)}
+.vorschlag-menue button:disabled{opacity:.45;cursor:default}
+.vorschlag-menue button.aktion{color:var(--blau-dunkel);font-weight:500;white-space:normal}
+.vorschlag-menue button svg{flex:none;margin-top:2px}
+.vorschlag-menue .trenn{height:1px;background:var(--linie);margin:6px 4px}
+.platzhalter-info{font-size:12px;color:var(--text2);padding:8px 10px 6px;line-height:1.7}
+.platzhalter-info span{display:inline-block;background:#f3ece2;border-radius:6px;padding:0 6px;margin:0 3px 3px 0;font-family:ui-monospace,Menlo,monospace;font-size:11.5px}
+.vorschlag-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.vorschlag-chips button{border:1px solid var(--linie);background:#fff;border-radius:999px;padding:5px 11px;font:inherit;font-size:12.5px;color:var(--text2);cursor:pointer}
+.vorschlag-chips button:hover{border-color:var(--blau);color:var(--blau-dunkel)}

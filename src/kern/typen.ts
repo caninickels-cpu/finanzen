@@ -27,6 +27,10 @@ export interface Firma {
   startNummern?: Record<string, number>;
   zahlungszielTage: number;
   fusstext?: string;
+  /** Standardtexte für neue Rechnungen (leer = Text weglassen) */
+  texte?: { einleitung?: string; zahlung?: string; schluss?: string };
+  /** Eigene gespeicherte Textbausteine */
+  textBausteine?: { art: 'einleitung' | 'zahlung' | 'schluss'; text: string }[];
   mail?: MailEinstellung;
   /** Briefkopf: Zeile unter dem Logo/Namen oben rechts, z. B. "Fotografie · Bildbearbeitung" */
   kopfzeile?: string;
@@ -173,6 +177,10 @@ export interface Rechnung {
   betreff?: string;
   einleitung?: string;
   bemerkung?: string;
+  /** Zahlungshinweis unter den Summen (undefined = Standardtext) */
+  zahlungstext?: string;
+  /** Schlusstext (undefined = Standard der Firma) */
+  schlusstext?: string;
   ihreReferenz?: string; // Bestellnummer o. ä. des Kunden (BT-10, falls keine Leitweg-ID)
   kundeId: string;
   positionen: Position[];
