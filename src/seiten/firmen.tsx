@@ -8,6 +8,7 @@ import { NUMMER_FORMATE, STANDARD_FORMAT, format as nummernFormat, kreis, mitJah
 import { Feld, pdfUrl } from '../ui';
 import { Icon } from '../icons';
 import { bankZuIban, ibanGueltig } from '../kern/bic';
+import { PdfFenster } from '../pdfvorschau';
 import { PLATZHALTER, standardText, TEXT_TITEL, VORSCHLAEGE, type TextArt } from '../kern/texte';
 import { fussHatSteuerangabe, standardAbsenderZeile, standardFussSpalten } from '../kern/pdf';
 
@@ -75,6 +76,7 @@ export function FirmaFormular({ id, neu, start }: { id?: string; neu?: boolean; 
   const logoUrl = useMemo(() => (logoQuelle ? URL.createObjectURL(new Blob([logoQuelle.bytes as BlobPart], { type: logoQuelle.typ === 'png' ? 'image/png' : 'image/jpeg' })) : undefined), [logoQuelle]);
   const [fehler, setFehler] = useState<string[]>([]);
   const [speicherFehler, setSpeicherFehler] = useState<string>();
+  const [muster, setMuster] = useState<Uint8Array>();
   const [reiter, setReiter] = useState<Reiter>(start ?? 'daten');
   const [bereich, setBereich] = useState<Bereich | undefined>();
   const s = (k: keyof Firma) => (v: string) => setF({ ...f, [k]: k === 'zahlungszielTage' ? Number(v) || 0 : v });
@@ -266,8 +268,9 @@ export function FirmaFormular({ id, neu, start }: { id?: string; neu?: boolean; 
             <BriefVorschau f={f} logoUrl={logoUrl} aktiv={bereich} waehle={fokus} />
             <button type="button" class="knopf zweit" style="margin-top:12px;width:100%;justify-content:center" onClick={async () => {
               const b = await aktion('Erzeuge Muster-PDF …', () => daten.musterPdf({ ...f, iban: f.iban.replace(/\s/g, '') }, logoQuelle));
-              if (b) window.open(pdfUrl(b), '_blank');
+              if (b) setMuster(b);
             }}><Icon n="auge" groesse={18} /> Als echtes PDF ansehen</button>
+            {muster && <PdfFenster bytes={muster} schliessen={() => setMuster(undefined)} dateiname="Muster-Rechnung.pdf" />}
           </div>
         </div>
       )}

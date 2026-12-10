@@ -5,6 +5,7 @@ import { DemoSpeicher } from './speicher/demo';
 import { Daten } from './speicher/daten';
 import type { Schriften } from './kern/pdf';
 import { Anmeldung } from './seiten/anmeldung';
+import { sitzungLaden, sitzungMerken, sitzungVergessen, sitzungVorhanden } from './speicher/sitzung';
 import { ZugangSeite } from './seiten/zugang';
 import { Uebersicht } from './seiten/uebersicht';
 import { FirmenListe, FirmaFormular } from './seiten/firmen';
@@ -79,7 +80,10 @@ export function App() {
       d.person = v === 'demo' ? 'Demo' : person;
       await d.laden();
       if (v === 'demo') localStorage.setItem(VERBINDUNG, JSON.stringify({ demo: true }));
-      else localStorage.removeItem(VERBINDUNG); // Klartext-Token der alten Version entfernen
+      else {
+        localStorage.removeItem(VERBINDUNG); // Klartext-Token der alten Version entfernen
+        await sitzungMerken(v, person);
+      }
       setDaten(d);
       setVersion((x) => x + 1);
       if (!info.privat) melde('warn', 'Achtung: Das Daten-Repository ist ÖFFENTLICH. Bitte in GitHub auf „Private“ stellen!');
@@ -102,12 +106,21 @@ export function App() {
   const [altToken] = useState<string | undefined>(() => {
     try { const v = JSON.parse(localStorage.getItem(VERBINDUNG) ?? 'null'); return v && !v.demo ? v.token : undefined; } catch { return undefined; }
   });
+  const [sitzungPruefen, setSitzungPruefen] = useState(() => sitzungVorhanden());
   useEffect(() => {
-    try { if (JSON.parse(localStorage.getItem(VERBINDUNG) ?? 'null')?.demo) verbinden('demo'); } catch { /* egal */ }
+    try { if (JSON.parse(localStorage.getItem(VERBINDUNG) ?? 'null')?.demo) { verbinden('demo'); return; } } catch { /* egal */ }
+    // Angemeldet bleiben: gespeicherte Sitzung wiederherstellen
+    if (sitzungVorhanden()) {
+      sitzungLaden().then(async (s) => {
+        if (s) await verbinden(s.v, s.person);
+        setSitzungPruefen(false);
+      });
+    }
   }, []);
 
   const gehe = (p: string) => (location.hash = p);
 
+  if (!daten && sitzungPruefen) return <div class="lade"><span>Einen Moment …</span></div>;
   if (!daten) {
     return (
       <>
@@ -184,7 +197,7 @@ export function App() {
             <a class={bereichAktiv === f.id ? 'aktiv' : ''} onClick={() => firmaOeffnen(f.id)}><Icon n="firma" groesse={17} /> <span class="lang">{f.name}</span><span class="kurz">{f.name.split(' ')[0]}</span></a>
           ))}
         </nav>
-        <a class="abmelden" onClick={() => location.reload()} title="Abmelden"><Icon n="schloss" groesse={17} /> <span>Abmelden</span></a>
+        <a class="abmelden" onClick={async () => { await sitzungVergessen(); location.reload(); }} title="Abmelden"><Icon n="schloss" groesse={17} /> <span>Abmelden</span></a>
       </header>
       {daten.benutzer === 'demo' && <div class="demo-zeile">Demo-Modus – Daten nur in diesem Browser. <a onClick={() => { if (confirm('Demo beenden und Demo-Daten löschen?')) { DemoSpeicher.zuruecksetzen(); localStorage.removeItem(VERBINDUNG); location.reload(); } }}>Demo beenden</a></div>}
       {firmenSeite && fd ? (

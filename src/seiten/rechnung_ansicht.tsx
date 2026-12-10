@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { useApp } from '../app';
+import { PdfVorschau } from '../pdfvorschau';
 import { euro } from '../kern/betraege';
 import { heute } from '../speicher/daten';
 import { datum, herunterladen, pdfUrl, StatusBadge } from '../ui';
@@ -88,7 +89,7 @@ export function RechnungAnsicht({ nummer }: { nummer: string }) {
         </div>
       </div>
       <MailKarte e={e} />
-      {pdf && <iframe class="vorschau" src={pdf.url} />}
+      {pdf && <PdfVorschau bytes={pdf.bytes} dateiname={`${e.nummer}.pdf`} />}
     </>
   );
 }

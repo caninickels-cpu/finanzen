@@ -13,6 +13,7 @@
     "@e-invoice-eu/core": "^3.4.4",
     "fflate": "^0.8.4",
     "fontkit": "^2.0.4",
+    "pdfjs-dist": "^6.5.438",
     "preact": "^11.3.0"
   },
   "devDependencies": {

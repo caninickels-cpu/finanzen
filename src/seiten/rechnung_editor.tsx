@@ -7,6 +7,7 @@ import { euro, euroZuCent, kategorieVon, summen, zeileNettoCent } from '../kern/
 import { pruefeRechnung } from '../kern/pruefung';
 import { standardText } from '../kern/texte';
 import { TextBaustein } from './textbaustein';
+import { PdfVorschau } from '../pdfvorschau';
 import { naechsteLfd, rechnungsnummer } from '../kern/nummer';
 import { erzeugeXRechnung } from '../kern/erechnung';
 import { heute, neueId, plusTage } from '../speicher/daten';
@@ -55,7 +56,7 @@ export function RechnungEditor({ id }: { id?: string }) {
     ? vorhanden.positionen.map((p) => ({ beschreibung: p.beschreibung, menge: p.menge.replace('.', ','), einheit: p.einheit, preis: euro(p.einzelpreisCent, false), ustSatz: p.ustSatz, rabatt: p.rabattProzent ?? '' }))
     : [leerePos()]));
   const [pruefung, setPruefung] = useState<{ fehler: string[]; hinweise: string[]; erechnung?: string } | null>(null);
-  const [vorschau, setVorschau] = useState<string>();
+  const [vorschau, setVorschau] = useState<Uint8Array>();
 
   useEffect(() => {
     const k = params.get('kunde');
@@ -248,7 +249,7 @@ export function RechnungEditor({ id }: { id?: string }) {
         <button class="knopf zweit gross" onClick={async () => {
           setPruefung(null);
           const b = await aktion('Erzeuge Vorschau …', () => daten.vorschau(aktuell()));
-          if (b) setVorschau(pdfUrl(b));
+          if (b) { setVorschau(b); setTimeout(() => document.querySelector('.pdf-vorschau')?.scrollIntoView({ behavior: 'smooth' }), 50); }
         }}>PDF-Vorschau</button>
         <button class="knopf gross" onClick={pruefen}>Prüfen &amp; ausstellen →</button>
         {vorhanden && <button class="knopf gefahr" style="margin-left:auto" onClick={async () => {
@@ -269,7 +270,7 @@ export function RechnungEditor({ id }: { id?: string }) {
           <button class="knopf gross" disabled={pruefung.fehler.length > 0} onClick={ausstellen}>Jetzt verbindlich ausstellen</button>
         </div>
       )}
-      {vorschau && <iframe class="vorschau" src={vorschau} />}
+      {vorschau && <PdfVorschau bytes={vorschau} dateiname="Vorschau.pdf" />}
     </>
   );
 }
