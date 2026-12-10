@@ -17,6 +17,7 @@ import { summen } from '../kern/betraege';
 import { erzeugeRechnungsPdf, type Schriften } from '../kern/pdf';
 import { erzeugeXRechnung, erzeugeZugferd } from '../kern/erechnung';
 import { pruefeRechnung } from '../kern/pruefung';
+import { kreis, naechsteLfd, rechnungsnummer } from '../kern/nummer';
 import { abgleich, liesKontoauszug, type Umsatz } from '../kern/bank';
 import type { EinkaufEintrag, Fixkosten, HaushaltAusgabe } from '../kern/haushalt';
 import type { Betriebsbuchung } from '../kern/euer';
@@ -294,8 +295,10 @@ export class Daten {
       if (p.fehler.length) throw new Error(p.fehler.join('\n'));
 
       const jahr = entwurf.datum.slice(0, 4);
-      const lfd = (index.nummernkreis[jahr] ?? 0) + 1;
-      const nummer = `${firma.praefix || 'RE'}-${jahr}-${String(lfd).padStart(4, '0')}`;
+      const nk = kreis(firma, entwurf.datum);
+      const lfd = naechsteLfd(firma, index.nummernkreis, entwurf.datum);
+      const nummer = rechnungsnummer(firma, entwurf.datum, lfd);
+      if (index.rechnungen.some((x) => x.nummer === nummer)) throw new Error(`Die Rechnungsnummer ${nummer} wurde schon vergeben – bitte unter Firma → Nummern die Startnummer prüfen.`);
       const r: Rechnung = {
         ...entwurf,
         status: 'ausgestellt',
@@ -314,7 +317,7 @@ export class Daten {
         kundeId: kunde!.id, kundeName: kunde!.name, nettoCent: s.nettoCent, bruttoCent: s.bruttoCent,
         pfad, sha256: dok.sha, ausgestelltAm: r.ausgestelltAm!, ausgestelltVon: this.benutzer,
       };
-      index.nummernkreis[jahr] = lfd;
+      index.nummernkreis[nk] = lfd;
       index.rechnungen.unshift(ergebnis);
       return {
         dateien: [
@@ -352,7 +355,7 @@ export class Daten {
   async musterPdf(firma: Firma, logo?: { bytes: Uint8Array; typ: 'png' | 'jpg' }): Promise<Uint8Array> {
     const d = heute();
     const r: Rechnung = {
-      id: 'muster', art: 'rechnung', status: 'entwurf', nummer: `${firma.praefix || 'RE'}-${d.slice(0, 4)}-0001`, datum: d,
+      id: 'muster', art: 'rechnung', status: 'entwurf', nummer: rechnungsnummer(firma, d, naechsteLfd(firma, {}, d)), datum: d,
       faelligAm: plusTage(d, firma.zahlungszielTage || 14), kundeId: 'm', betreff: 'Muster', einleitung: 'Vielen Dank für Ihren Auftrag. Wir berechnen Ihnen folgende Leistungen:',
       positionen: [
         { beschreibung: 'Beispielleistung\nmit kurzer Beschreibung', menge: '3', einheit: 'HUR', einzelpreisCent: 8500, ustSatz: 19 },
@@ -408,8 +411,10 @@ export class Daten {
       const firma: Firma = { ...firmaAktuell, kleinunternehmer: original.firma!.kleinunternehmer };
       const datum = heute();
       const jahr = datum.slice(0, 4);
-      const lfd = (index.nummernkreis[jahr] ?? 0) + 1;
-      const sNummer = `${firma.praefix || 'RE'}-${jahr}-${String(lfd).padStart(4, '0')}`;
+      const nk = kreis(firma, datum);
+      const lfd = naechsteLfd(firma, index.nummernkreis, datum);
+      const sNummer = rechnungsnummer(firma, datum, lfd);
+      if (index.rechnungen.some((x) => x.nummer === sNummer)) throw new Error(`Die Rechnungsnummer ${sNummer} wurde schon vergeben.`);
       const st: Rechnung = {
         id: neueId(), art: 'storno', status: 'ausgestellt', nummer: sNummer, datum,
         leistungVon: original.leistungVon, leistungBis: original.leistungBis,
@@ -430,7 +435,7 @@ export class Daten {
       };
       orig.status = 'storniert';
       orig.stornoNummer = sNummer;
-      index.nummernkreis[jahr] = lfd;
+      index.nummernkreis[nk] = lfd;
       index.rechnungen.unshift(ergebnis);
       return {
         dateien: [

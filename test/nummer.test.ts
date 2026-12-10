@@ -1,0 +1,17 @@
+import { naechsteLfd, rechnungsnummer, kreis, pruefeFormat } from '../src/kern/nummer';
+let f = 0;
+const pruef = (ok: boolean, t: string) => { console.log(`${ok ? '✓' : '✗'} ${t}`); if (!ok) f++; };
+const firma = { praefix: 'RE', nummernFormat: undefined as string | undefined, nummerStellen: 4, startNummern: undefined as Record<string, number> | undefined };
+pruef(rechnungsnummer(firma, '2026-12-10', 1) === 'RE-2026-0001', 'Standard RE-2026-0001');
+pruef(rechnungsnummer({ ...firma, nummernFormat: '{KZ}-{JJ}-{NR}' }, '2027-01-02', 1) === 'RE-27-0001', 'Kurzes Jahr RE-27-0001');
+pruef(rechnungsnummer({ ...firma, nummernFormat: '{KZ}{JJ}{NR}', nummerStellen: 3 }, '2026-05-01', 12) === 'RE26012', 'Zusammen RE26012');
+pruef(rechnungsnummer({ ...firma, praefix: '', nummernFormat: '{KZ}-{JJJJ}-{NR}' }, '2026-05-01', 5) === '2026-0005', 'Ohne Kürzel kein führender Strich');
+const nk = { '2026': 41 };
+pruef(naechsteLfd(firma, nk, '2026-12-30') === 42, 'Fortlaufend: nach 41 kommt 42');
+pruef(naechsteLfd(firma, nk, '2027-01-02') === 1, 'Neues Jahr beginnt bei 1');
+pruef(naechsteLfd({ ...firma, startNummern: { '2026': 120 } }, nk, '2026-12-30') === 120, 'Startnummer (Umstieg) wird übernommen');
+pruef(naechsteLfd({ ...firma, startNummern: { '2026': 10 } }, nk, '2026-12-30') === 42, 'Kleinere Startnummer erzeugt keine Dublette');
+pruef(kreis({ nummernFormat: '{KZ}-{NR}' }, '2027-01-01') === 'gesamt', 'Ohne Jahr: durchgehender Nummernkreis');
+pruef(!!pruefeFormat('{KZ}-{JJJJ}') && !pruefeFormat('{KZ}-{JJJJ}-{NR}'), 'Format ohne {NR} wird abgelehnt');
+if (f) process.exit(1);
+export {};

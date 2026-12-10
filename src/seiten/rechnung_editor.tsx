@@ -5,6 +5,7 @@ import type { Kunde, Position, Rechnung, Steuerfall } from '../kern/typen';
 import { EINHEITEN, EU_LAENDER, STEUERFAELLE, steuerfallInfo } from '../kern/typen';
 import { euro, euroZuCent, kategorieVon, summen, zeileNettoCent } from '../kern/betraege';
 import { pruefeRechnung } from '../kern/pruefung';
+import { naechsteLfd, rechnungsnummer } from '../kern/nummer';
 import { erzeugeXRechnung } from '../kern/erechnung';
 import { heute, neueId, plusTage } from '../speicher/daten';
 import { pdfUrl } from '../ui';
@@ -91,7 +92,7 @@ export function RechnungEditor({ id }: { id?: string }) {
     let erechnung: string | undefined;
     if (!p.fehler.length && kunde) {
       await aktion('Erzeuge Test-E-Rechnung …', async () => {
-        const probe = { ...x, nummer: `${fd.firma.praefix}-${x.datum.slice(0, 4)}-PROBE`, faelligAm: plusTage(x.datum, fd.firma.zahlungszielTage) };
+        const probe = { ...x, nummer: rechnungsnummer(fd.firma, x.datum, naechsteLfd(fd.firma, fd.index.nummernkreis, x.datum)), faelligAm: plusTage(x.datum, fd.firma.zahlungszielTage) };
         try {
           await erzeugeXRechnung(probe, fd.firma, kunde);
           erechnung = 'E-Rechnung (XRechnung + ZUGFeRD) lässt sich erzeugen. Nach dem Ausstellen prüft GitHub sie zusätzlich automatisch mit dem offiziellen KoSIT-Validator.';

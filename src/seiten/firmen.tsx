@@ -3,7 +3,8 @@ import { useApp } from '../app';
 import type { Firma, MailAnbieter, MailEinstellung } from '../kern/typen';
 import { MAIL_VORLAGEN, STANDARD_BETREFF, STANDARD_TEXT } from '../kern/typen';
 import { pruefeFirma } from '../kern/pruefung';
-import { neueId } from '../speicher/daten';
+import { heute, neueId } from '../speicher/daten';
+import { NUMMER_FORMATE, STANDARD_FORMAT, format as nummernFormat, kreis, mitJahr, naechsteLfd, pruefeFormat, rechnungsnummer } from '../kern/nummer';
 import { Feld, pdfUrl } from '../ui';
 import { Icon } from '../icons';
 import { fussHatSteuerangabe, standardAbsenderZeile, standardFussSpalten } from '../kern/pdf';
@@ -25,7 +26,7 @@ export function FirmenListe() {
             <td class="fett">{f.name} {daten.aktiv?.firma.id === f.id && <span class="badge b-offen">aktiv</span>}</td>
             <td>{f.plz} {f.ort}</td>
             <td>{f.kleinunternehmer ? <span class="badge b-storno">Kleinunternehmer</span> : 'regelbesteuert'}</td>
-            <td class="grau">{f.praefix}-JJJJ-0001</td>
+            <td class="grau">{rechnungsnummer(f, heute(), 1)}</td>
             <td class="r">
               <a onClick={() => aktion('Lade Firma …', async () => { await daten.laden(f.id); gehe('/firma'); })}>auswählen</a> ·{' '}
               <a href={`#/firmen/${f.id}`}>bearbeiten</a>
@@ -67,6 +68,8 @@ export function FirmaFormular({ id, neu, start }: { id?: string; neu?: boolean; 
     const x = { ...f, iban: f.iban.replace(/\s/g, '').toUpperCase(), ustIdNr: f.ustIdNr?.replace(/\s/g, '').toUpperCase() };
     if (x.fussSpalten && !x.fussSpalten.some((z) => z?.trim())) x.fussSpalten = undefined;
     const fe = pruefeFirma(x);
+    const fmtFehler = pruefeFormat(nummernFormat(x));
+    if (fmtFehler) fe.push(`Rechnungsnummer: ${fmtFehler}`);
     if (!fussHatSteuerangabe(x)) fe.push('Fußzeile: Die Steuernummer oder USt-IdNr. muss auf jeder Rechnung stehen – bitte in die Fußzeile (Spalte „Steuer“) schreiben.');
     setFehler(fe);
     if (fe.length) return window.scrollTo(0, 0);
@@ -97,7 +100,7 @@ export function FirmaFormular({ id, neu, start }: { id?: string; neu?: boolean; 
       <div class="reiter">
         <button type="button" class={reiter === 'daten' ? 'aktiv' : ''} onClick={() => setReiter('daten')}><Icon n="firma" groesse={17} /> Firmendaten</button>
         <button type="button" class={reiter === 'briefpapier' ? 'aktiv' : ''} onClick={() => setReiter('briefpapier')}><Icon n="blatt" groesse={17} /> Briefpapier (Kopf- & Fußzeile)</button>
-        <button type="button" class={reiter === 'rechnungen' ? 'aktiv' : ''} onClick={() => setReiter('rechnungen')}><Icon n="rechnung" groesse={17} /> Nummern & Zahlungsziel</button>
+        <button type="button" class={reiter === 'rechnungen' ? 'aktiv' : ''} onClick={() => setReiter('rechnungen')}><Icon n="rechnung" groesse={17} /> Rechnungsnummern & Zahlungsziel</button>
         <button type="button" class={reiter === 'mail' ? 'aktiv' : ''} onClick={() => setReiter('mail')}><Icon n="mail" groesse={17} /> E-Mail-Versand</button>
       </div>
 
@@ -215,12 +218,7 @@ export function FirmaFormular({ id, neu, start }: { id?: string; neu?: boolean; 
         </div>
       )}
 
-      {reiter === 'rechnungen' && (
-        <div class="karte"><h2>Rechnungsnummern & Zahlungsziel</h2><div class="raster">
-          <Feld label="Kürzel vor der Rechnungsnummer" wert={f.praefix} setze={s('praefix')} hilfe={`Ergibt z. B. ${f.praefix || 'RE'}-${new Date().getFullYear()}-0001. Die Nummern laufen lückenlos weiter.`} breite={3} />
-          <Feld label="Zahlungsziel in Tagen" wert={f.zahlungszielTage} setze={s('zahlungszielTage')} typ="number" breite={3} hilfe="Fälligkeit = Rechnungsdatum + diese Tage" />
-        </div></div>
-      )}
+      {reiter === 'rechnungen' && <NummernBereich f={f} setF={setF} nummernkreis={vorhanden && daten.aktiv?.firma.id === vorhanden.id ? daten.aktiv.index.nummernkreis : {}} />}
 
       {reiter === 'mail' && <MailBereich f={f} setF={setF} />}
 
@@ -276,6 +274,81 @@ function BriefVorschau({ f, logoUrl, aktiv, waehle }: { f: Firma; logoUrl?: stri
           {spalten.map((sp) => <div style="font-size:calc(var(--mm)*2.3);color:#666;line-height:1.4;white-space:pre-line;overflow:hidden">{sp.split(/\r?\n/).slice(0, 5).join('\n')}</div>)}
         </div>)}
     </div>
+  );
+}
+
+function NummernBereich({ f, setF, nummernkreis }: { f: Firma; setF: (f: Firma) => void; nummernkreis: Record<string, number> }) {
+  const d = heute();
+  const jahr = Number(d.slice(0, 4));
+  const fmt = nummernFormat(f);
+  const eigenes = !NUMMER_FORMATE.some((x) => x.wert === fmt);
+  const [eigenesAn, setEigenesAn] = useState(eigenes);
+  const k = kreis(f, d);
+  const vergeben = nummernkreis[k] ?? 0;
+  const naechste = naechsteLfd(f, nummernkreis, d);
+  const fmtFehler = pruefeFormat(fmt);
+  const beispiel = (datum: string, lfd: number) => (fmtFehler ? '—' : rechnungsnummer(f, datum, lfd));
+  const startWert = f.startNummern?.[k];
+  const setStart = (v: string) => {
+    const n = parseInt(v, 10);
+    const sn = { ...(f.startNummern ?? {}) };
+    if (!v.trim() || !n || n < 1) delete sn[k]; else sn[k] = n;
+    setF({ ...f, startNummern: Object.keys(sn).length ? sn : undefined });
+  };
+  return (
+    <>
+      <div class="karte">
+        <h2>So sehen eure Rechnungsnummern aus</h2>
+        <p class="hilfe" style="margin:-4px 0 16px">Die Nummer vergibt die App beim Ausstellen automatisch – fortlaufend, ohne Lücken und ohne doppelte Nummern (§ 14 UStG). Ihr müsst nichts eintippen.</p>
+        <div class="nummer-vorschau">
+          <div><span>Nächste Rechnung</span><b>{beispiel(d, naechste)}</b></div>
+          <div><span>Danach</span><b>{beispiel(d, naechste + 1)}</b></div>
+          <div><span>{mitJahr(fmt) ? `Erste Rechnung ${jahr + 1}` : `Im Jahr ${jahr + 1}`}</span><b>{beispiel(`${jahr + 1}-01-02`, mitJahr(fmt) ? (f.startNummern?.[String(jahr + 1)] ?? 1) : naechste + 2)}</b></div>
+        </div>
+        <p class="hilfe" style="margin:12px 0 0">{mitJahr(fmt)
+          ? `Mit Jahr in der Nummer beginnt die Zählung am 1. Januar automatisch wieder bei ${'1'.padStart(f.nummerStellen ?? 4, '0')}. Maßgeblich ist das Rechnungsdatum.`
+          : 'Ohne Jahr zählt die Nummer über alle Jahre durchgehend weiter.'}</p>
+      </div>
+
+      <div class="karte">
+        <h2>Aufbau</h2>
+        <div class="raster">
+          <Feld label="Kürzel" wert={f.praefix} setze={(v) => setF({ ...f, praefix: v.replace(/[^A-Za-z0-9]/g, '').toUpperCase() })} breite={2} platzhalter="RE" hilfe="z. B. RE, CN, DN" />
+          <div class="feld s2"><label>Stellen der laufenden Nummer</label>
+            <select value={String(f.nummerStellen ?? 4)} onChange={(e) => setF({ ...f, nummerStellen: Number((e.target as HTMLSelectElement).value) })}>
+              {[3, 4, 5].map((n) => <option value={String(n)}>{n} Stellen ({'1'.padStart(n, '0')})</option>)}
+            </select></div>
+        </div>
+        <div class="format-wahl">
+          {NUMMER_FORMATE.map((x) => (
+            <button type="button" class={`steuerfall ${!eigenesAn && fmt === x.wert ? 'aktiv' : ''}`} onClick={() => { setEigenesAn(false); setF({ ...f, nummernFormat: x.wert === STANDARD_FORMAT ? undefined : x.wert }); }}>
+              <b>{rechnungsnummer({ ...f, nummernFormat: x.wert }, d, naechsteLfd({ ...f, nummernFormat: x.wert }, nummernkreis, d))}</b><span>{x.titel}</span>
+            </button>
+          ))}
+          <button type="button" class={`steuerfall ${eigenesAn ? 'aktiv' : ''}`} onClick={() => setEigenesAn(true)}><b>Eigenes Format</b><span>frei zusammenstellen</span></button>
+        </div>
+        {vergeben > 0 && <p class="hilfe" style="margin:12px 0 0">Hinweis: {mitJahr(fmt) ? `${jahr} ` : ''}wurden schon Rechnungen ausgestellt. Ein geänderter Aufbau gilt ab der nächsten Rechnung, die Zählung läuft weiter. Am saubersten ist eine Änderung zum Jahreswechsel.</p>}
+        {eigenesAn && <div class="raster" style="margin-top:14px">
+          <Feld label="Eigenes Format" wert={f.nummernFormat ?? fmt} setze={(v) => setF({ ...f, nummernFormat: v.trim() || undefined })} breite={3}
+            hilfe="Platzhalter: {KZ} Kürzel · {JJJJ} Jahr · {JJ} Jahr kurz · {MM} Monat · {NR} laufende Nummer" />
+          {fmtFehler && <div class="s3 meldung fehler" style="margin:24px 0 0">{fmtFehler}</div>}
+        </div>}
+      </div>
+
+      <div class="karte">
+        <h2>Umstieg von einem anderen Programm</h2>
+        <p class="hilfe" style="margin:-4px 0 14px">Habt ihr {mitJahr(fmt) ? `${jahr} ` : ''}schon Rechnungen mit Lexware, WISO o. Ä. geschrieben? Dann tragt hier ein, mit welcher Nummer es weitergehen soll – so gibt es keine doppelten Nummern.</p>
+        <div class="raster">
+          <Feld label={mitJahr(fmt) ? `Erste laufende Nummer ${jahr} in dieser App` : 'Erste laufende Nummer in dieser App'} wert={startWert ?? ''} setze={setStart} typ="number" breite={3}
+            platzhalter={String(vergeben + 1)} hilfe={vergeben ? `In dieser App wurden ${mitJahr(fmt) ? `${jahr} ` : ''}bereits ${vergeben} Nummer(n) vergeben – kleinere Werte werden ignoriert.` : 'Leer lassen = beginnt bei 1.'} />
+        </div>
+        {startWert && startWert > vergeben + 1 && <p class="hilfe" style="margin:8px 0 0">Nächste Rechnung wird <b>{beispiel(d, naechste)}</b>.</p>}
+      </div>
+
+      <div class="karte"><h2>Zahlungsziel</h2><div class="raster">
+        <Feld label="Zahlungsziel in Tagen" wert={f.zahlungszielTage} setze={(v) => setF({ ...f, zahlungszielTage: Number(v) || 0 })} typ="number" breite={2} hilfe="Fälligkeit = Rechnungsdatum + diese Tage" />
+      </div></div>
+    </>
   );
 }
 

@@ -17,7 +17,14 @@ export interface Firma {
   bank?: string;
   iban: string;
   bic?: string;
+  /** Kürzel für die Rechnungsnummer, z. B. "RE" */
   praefix: string;
+  /** Aufbau der Rechnungsnummer, z. B. "{KZ}-{JJJJ}-{NR}" */
+  nummernFormat?: string;
+  /** Stellen der laufenden Nummer (Standard 4 → 0001) */
+  nummerStellen?: number;
+  /** Erste laufende Nummer je Nummernkreis (Jahr), z. B. beim Umstieg von einem anderen Programm */
+  startNummern?: Record<string, number>;
   zahlungszielTage: number;
   fusstext?: string;
   mail?: MailEinstellung;

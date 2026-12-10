@@ -234,3 +234,10 @@ details.mehr[open]>summary{background:var(--blau-zart)}
 .blatt .platzhalter.klein b{font-weight:500}
 .blatt .zeile-grau{height:calc(var(--mm)*1.6);background:#eee;border-radius:2px;margin-top:calc(var(--mm)*4)}
 .blatt .summe-grau{height:calc(var(--mm)*1.6);width:40%;margin:calc(var(--mm)*6) 0 0 auto;background:#e4e4e4;border-radius:2px}
+.nummer-vorschau{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.nummer-vorschau div{background:var(--blau-zart);border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:4px}
+.nummer-vorschau span{font-size:12.5px;color:var(--text2)}
+.nummer-vorschau b{font-size:20px;font-weight:600;color:var(--blau-dunkel);font-variant-numeric:tabular-nums;letter-spacing:.01em}
+.format-wahl{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:16px}
+.format-wahl .steuerfall b{font-variant-numeric:tabular-nums;font-size:14px}
+@media (max-width:900px){.nummer-vorschau,.format-wahl{grid-template-columns:1fr}}
