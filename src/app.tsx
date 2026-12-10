@@ -140,14 +140,15 @@ export function App() {
 
   const fd = daten.aktiv;
   const [teil0, teil1, teil2] = route.split('?')[0].split('/').filter(Boolean);
-  const firmenSeite = ['firma', 'kunden', 'rechnungen', 'eingang', 'bank', 'archiv', 'ausgaben', 'euer', 'einstellungen'].includes(teil0 ?? '');
+  const firmenSeite = ['firma', 'kunden', 'rechnungen', 'eingang', 'bank', 'archiv', 'ausgaben', 'euer', 'einstellungen', 'briefpapier'].includes(teil0 ?? '');
   let seite;
   if (!teil0) seite = <Start />;
   else if (teil0 === 'haushalt') seite = <Haushalt reiter={teil1} />;
   else if (teil0 === 'firmen') seite = teil1 === 'neu' ? <FirmaFormular neu /> : teil1 ? <FirmaFormular id={teil1} /> : <FirmenListe />;
   else if (firmenSeite && !fd) seite = <FirmaFormular neu />;
   else if (teil0 === 'firma') seite = <Uebersicht />;
-  else if (teil0 === 'einstellungen') seite = <FirmaFormular id={fd!.firma.id} />;
+  else if (teil0 === 'einstellungen') seite = <FirmaFormular key="daten" id={fd!.firma.id} />;
+  else if (teil0 === 'briefpapier') seite = <FirmaFormular key="brief" id={fd!.firma.id} start="briefpapier" />;
   else if (teil0 === 'kunden') seite = !teil1 ? <KundenListe /> : teil1 === 'neu' ? <KundeFormular /> : teil2 === 'bearbeiten' ? <KundeFormular id={teil1} /> : <KundeAkte id={teil1} />;
   else if (teil0 === 'rechnungen') seite = !teil1 ? <RechnungenListe /> : teil1 === 'entwurf' ? <RechnungEditor id={teil2} /> : <RechnungAnsicht nummer={teil1} />;
   else if (teil0 === 'eingang') seite = <Eingang />;
@@ -215,7 +216,8 @@ export function App() {
                   {link('/archiv', 'archiv', 'Archiv & Export')}
                 </div>
                 <div class="navgruppe"><div class="titel">Firma</div>
-                  {link('/einstellungen', 'einstellungen', 'Firmendaten & Briefkopf')}
+                  {link('/einstellungen', 'einstellungen', 'Firmendaten')}
+                  {link('/briefpapier', 'blatt', 'Briefpapier')}
                 </div>
               </nav>
             </aside>

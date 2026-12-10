@@ -23,6 +23,8 @@ export interface Firma {
   mail?: MailEinstellung;
   /** Briefkopf: Zeile unter dem Logo/Namen oben rechts, z. B. "Fotografie · Bildbearbeitung" */
   kopfzeile?: string;
+  /** Kleine Absenderzeile über der Kundenanschrift. Leer = "Name · Straße · PLZ Ort" */
+  absenderZeile?: string;
   /** Akzentfarbe für Überschrift und Tabellenkopf im PDF (#rrggbb) */
   farbe?: string;
   /** Fußzeile: bis zu 4 Spalten, jeweils mehrzeilig. Leer = automatisch aus den Firmendaten */

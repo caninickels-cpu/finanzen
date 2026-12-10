@@ -143,7 +143,7 @@ export async function erzeugeRechnungsPdf(
   kopfFuss(seite, true);
 
   // Absenderzeile + Anschriftfeld (DIN 5008 Form B)
-  const absender = [firma.name, firma.strasse, `${firma.plz} ${firma.ort}`].filter(Boolean).join(' · ');
+  const absender = standardAbsenderZeile(firma, true);
   seite.drawText(absender, { x: LINKS, y: A4.h - 50 * MM, size: 7, font: n, color: GRAU, maxWidth: 85 * MM });
   seite.drawLine({ start: { x: LINKS, y: A4.h - 51 * MM }, end: { x: LINKS + 85 * MM, y: A4.h - 51 * MM }, thickness: 0.3, color: GRAU });
   let y = A4.h - 57 * MM;
@@ -300,4 +300,20 @@ export function standardFussSpalten(firma: Firma): string[] {
     [firma.bank ?? '', iban, firma.bic ? `BIC ${firma.bic}` : ''],
     [firma.steuernummer ? `St.-Nr. ${firma.steuernummer}` : '', firma.ustIdNr ? `USt-IdNr. ${firma.ustIdNr}` : ''],
   ].map((sp) => sp.filter(Boolean).join('\n'));
+}
+
+/** Absenderzeile über dem Anschriftfeld */
+export function standardAbsenderZeile(firma: Firma, eigeneBeachten = false): string {
+  if (eigeneBeachten && firma.absenderZeile?.trim()) return firma.absenderZeile.trim();
+  return [firma.name, firma.strasse, `${firma.plz} ${firma.ort}`.trim()].filter(Boolean).join(' · ');
+}
+
+/** Steht die Steuernummer bzw. USt-IdNr. irgendwo in der Fußzeile? (§ 14 Abs. 4 Nr. 2 UStG) */
+export function fussHatSteuerangabe(firma: Firma): boolean {
+  const eigene = (firma.fussSpalten ?? []).some((x) => x?.trim());
+  if (!eigene) return true;
+  const text = (firma.fussSpalten ?? []).join(' ').replace(/\s/g, '');
+  const st = firma.steuernummer?.replace(/\s/g, '');
+  const ust = firma.ustIdNr?.replace(/\s/g, '');
+  return !!((st && text.includes(st)) || (ust && text.includes(ust)));
 }
