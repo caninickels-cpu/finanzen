@@ -36,18 +36,18 @@ export function RechnungenListe() {
         </div>
         <div class="suchfeld" style="margin-left:auto"><Icon n="suche" groesse={16} /><input type="search" placeholder="Nummer oder Kunde …" value={suche} onInput={(e) => setSuche((e.target as HTMLInputElement).value)} /></div>
       </div>
-      <table class="liste">
+      <table class="liste handykarten">
         <tr><th>Nummer</th><th>Kunde</th><th>Datum</th><th>Status</th><th class="r">Betrag</th><th /></tr>
         {entwuerfe.map((x) => (
           <tr class="klick" onClick={() => gehe(`/rechnungen/entwurf/${x.id}`)}>
-            <td class="grau">Entwurf</td><td>{kundeFuer(x, fd.kunden)?.name ?? '—'}</td><td>{datum(x.datum)}</td>
-            <td><span class="badge b-entwurf">Entwurf</span></td><td class="r zahlen">{euro(summen(x, fd.firma.kleinunternehmer).bruttoCent)}</td><td class="pfeil"><Icon n="pfeil" groesse={16} /></td>
+            <td class="grau hk-weg">Entwurf</td><td class="fett hk-titel">{kundeFuer(x, fd.kunden)?.name ?? x.empfaenger?.name ?? '—'}</td><td class="hk-datum">{datum(x.datum)}</td>
+            <td class="hk-status"><span class="badge b-entwurf">Entwurf</span></td><td class="r zahlen hk-betrag">{euro(summen(x, fd.firma.kleinunternehmer).bruttoCent)}</td><td class="pfeil hk-weg"><Icon n="pfeil" groesse={16} /></td>
           </tr>
         ))}
         {rechnungen.map((e) => (
           <tr class="klick" onClick={() => gehe(`/rechnungen/${e.nummer}`)}>
-            <td class="fett">{e.nummer}</td><td>{e.kundeName}</td><td>{datum(e.datum)}</td><td><StatusBadge e={e} /></td>
-            <td class="r zahlen">{euro(e.bruttoCent)}</td><td class="pfeil"><Icon n="pfeil" groesse={16} /></td>
+            <td class="fett hk-titel">{e.nummer}</td><td class="hk-neben">{e.kundeName}</td><td class="hk-datum">{datum(e.datum)}</td><td class="hk-status"><StatusBadge e={e} /></td>
+            <td class="r zahlen hk-betrag">{euro(e.bruttoCent)}</td><td class="pfeil hk-weg"><Icon n="pfeil" groesse={16} /></td>
           </tr>
         ))}
         {!rechnungen.length && !entwuerfe.length && <tr><td colSpan={6} class="leer">{fd.index.rechnungen.length || fd.entwuerfe.length ? 'Keine Rechnungen gefunden.' : <><div class="gross">Noch keine Rechnungen</div><a href="#/rechnungen/entwurf">Erste Rechnung schreiben →</a></>}</td></tr>}

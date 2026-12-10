@@ -44,7 +44,6 @@ export function Uebersicht() {
           <h1>{begruessung()}</h1>
           <p class="unter">{fd.firma.name} · {new Date().toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p>
         </div>
-        <div class="rechts"><a class="knopf gross" href="#/rechnungen/entwurf"><Icon n="plus" groesse={18} /> Neue Rechnung</a></div>
       </div>
 
       {fehlend.length > 0 && (
@@ -89,9 +88,9 @@ export function Uebersicht() {
         <div class="kachel klickbar" onClick={() => gehe('/angebote')}><div class="lbl">Offene Angebote</div><div class="wert">{offeneAngebote.length}</div><div class="neben">{euro(offeneAngebote.reduce((s, a) => s + summen(a, fd.firma.kleinunternehmer).nettoCent, 0))} netto</div></div>
       </div>
 
-      <div class="zwei-eins">
-        <div class="karte">
-          <h2>Umsatz pro Monat {jahr}</h2>
+      <div class="karte">
+        <h2>Umsatz pro Monat {jahr}</h2>
+        {proMonat.some((w) => w > 0) ? (
           <div class="balken">
             {proMonat.map((w, i) => (
               <div class="spalte" title={`${MONATE[i]}: ${euro(w)}`}>
@@ -100,27 +99,17 @@ export function Uebersicht() {
               </div>
             ))}
           </div>
-        </div>
-        <div class="karte">
-          <h2>Schnellzugriff</h2>
-          <div class="schnell">
-            <a href="#/rechnungen/entwurf"><Icon n="rechnung" /> Rechnung schreiben</a>
-            <a href="#/angebote/entwurf"><Icon n="liste" /> Angebot schreiben</a>
-            <a href="#/kunden/neu"><Icon n="kunden" /> Kunde anlegen</a>
-            <a href="#/eingang"><Icon n="eingang" /> Rechnung empfangen</a>
-            <a href="#/archiv"><Icon n="archiv" /> Daten sichern</a>
-          </div>
-        </div>
+        ) : <p class="grau" style="margin:0 0 6px">Sobald die erste Rechnung ausgestellt ist, seht ihr hier euren Umsatz Monat für Monat.</p>}
       </div>
 
       <h2>Offene Rechnungen</h2>
       {offene.length ? (
-        <table class="liste">
+        <table class="liste handykarten">
           <tr><th>Nummer</th><th>Kunde</th><th>Fällig</th><th>Status</th><th class="r">Betrag</th><th /></tr>
           {offene.map((e) => (
             <tr class="klick" onClick={() => gehe(`/rechnungen/${e.nummer}`)}>
-              <td class="fett">{e.nummer}</td><td>{e.kundeName}</td><td>{datum(e.faelligAm)}</td>
-              <td><StatusBadge e={e} /></td><td class="r zahlen">{euro(e.bruttoCent)}</td><td class="pfeil"><Icon n="pfeil" groesse={16} /></td>
+              <td class="fett hk-titel">{e.nummer}</td><td class="hk-neben">{e.kundeName}</td><td class="hk-datum">{datum(e.faelligAm)}</td>
+              <td class="hk-status"><StatusBadge e={e} /></td><td class="r zahlen hk-betrag">{euro(e.bruttoCent)}</td><td class="pfeil hk-weg"><Icon n="pfeil" groesse={16} /></td>
             </tr>
           ))}
         </table>
@@ -131,12 +120,12 @@ export function Uebersicht() {
       {fd.entwuerfe.length > 0 && (
         <>
           <h2>Entwürfe</h2>
-          <table class="liste">
+          <table class="liste handykarten">
             <tr><th>Kunde</th><th>Betreff</th><th>Datum</th><th class="r">Betrag</th><th /></tr>
             {fd.entwuerfe.map((x) => (
               <tr class="klick" onClick={() => gehe(`/rechnungen/entwurf/${x.id}`)}>
-                <td>{kundeFuer(x, fd.kunden)?.name ?? '—'}</td><td class="grau">{x.betreff}</td><td>{datum(x.datum)}</td>
-                <td class="r zahlen">{euro(summen(x, fd.firma.kleinunternehmer).bruttoCent)}</td><td class="pfeil"><Icon n="pfeil" groesse={16} /></td>
+                <td class="fett hk-titel">{kundeFuer(x, fd.kunden)?.name ?? x.empfaenger?.name ?? '—'}</td><td class="grau hk-neben">{x.betreff}</td><td class="hk-datum">{datum(x.datum)}</td>
+                <td class="r zahlen hk-betrag">{euro(summen(x, fd.firma.kleinunternehmer).bruttoCent)}</td><td class="pfeil"><Icon n="pfeil" groesse={16} /></td>
               </tr>
             ))}
           </table>

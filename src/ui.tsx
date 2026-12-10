@@ -52,3 +52,15 @@ export function Feld(p: {
     </div>
   );
 }
+
+/** Kleine Umschalter oben auf zusammengehörenden Seiten (z. B. Ausgaben | E-Rechnungen empfangen) */
+export function Unterreiter({ eintraege }: { eintraege: [pfad: string, text: string, zahl?: number][] }) {
+  const jetzt = location.hash.slice(1).split('?')[0];
+  return (
+    <div class="unterreiter">
+      {eintraege.map(([pfad, text, zahl]) => (
+        <a href={`#${pfad}`} class={jetzt === pfad || jetzt.startsWith(pfad + '/') ? 'aktiv' : ''}>{text}{zahl ? <span class="zahl">{zahl}</span> : null}</a>
+      ))}
+    </div>
+  );
+}

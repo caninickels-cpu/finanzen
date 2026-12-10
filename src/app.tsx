@@ -63,6 +63,7 @@ export function App() {
   const [meldungen, setMeldungen] = useState<{ id: number; art: string; text: string }[]>([]);
   const [startFehler, setStartFehler] = useState<string>();
   const [menuOffen, setMenuOffen] = useState(false);
+  const [plusOffen, setPlusOffen] = useState(false);
 
   const melde: AppKontext['melde'] = (art, text) => {
     const id = Date.now() + Math.random();
@@ -171,15 +172,21 @@ export function App() {
   else if (teil0 === 'eingang') seite = <Eingang />;
   else if (teil0 === 'archiv') seite = <Archiv />;
   else if (teil0 === 'bank') seite = <Bank />;
-  else if (teil0 === 'ausgaben') seite = <Betriebsausgaben />;
+  else if (teil0 === 'ausgaben') seite = <Betriebsausgaben key={route} />;
   else if (teil0 === 'euer') seite = <Euer />;
   else seite = <div class="karte leer">Seite nicht gefunden.</div>;
 
   const pfadJetzt = '/' + (teil0 ?? '');
   const offen = fd ? fd.index.rechnungen.filter((x) => x.art === 'rechnung' && x.status === 'ausgestellt' && !x.bezahltAm).length : 0;
-  const link = (pfad: string, icon: IconName, text: string, zahl?: number) => (
-    <a href={`#${pfad}`} class={pfadJetzt === pfad ? 'aktiv' : ''} onClick={() => setMenuOffen(false)}>
+  const istAktiv = (pfad: string, auch: string[] = []) => [pfad, ...auch].includes(pfadJetzt);
+  const link = (pfad: string, icon: IconName, text: string, zahl?: number, auch?: string[]) => (
+    <a href={`#${pfad}`} class={istAktiv(pfad, auch) ? 'aktiv' : ''} onClick={() => setMenuOffen(false)}>
       <Icon n={icon} /> {text} {zahl ? <span class="zahl">{zahl}</span> : null}
+    </a>
+  );
+  const tab = (pfad: string, icon: IconName, text: string, auch?: string[]) => (
+    <a href={`#${pfad}`} class={`tab ${istAktiv(pfad, auch) && !menuOffen ? 'aktiv' : ''}`} onClick={() => { setMenuOffen(false); setPlusOffen(false); }}>
+      <Icon n={icon} groesse={24} /><span>{text}</span>
     </a>
   );
   const firmaOeffnen = (id: string) => ktx.aktion('Öffne Firma …', async () => {
@@ -198,17 +205,13 @@ export function App() {
       {daten.benutzer === 'demo' && <div class="demo-zeile">Demo-Modus – Daten nur in diesem Browser. <a onClick={() => { if (confirm('Demo beenden und Demo-Daten löschen?')) { DemoSpeicher.zuruecksetzen(); localStorage.removeItem(VERBINDUNG); location.reload(); } }}>Demo beenden</a></div>}
       {firmenSeite && fd ? (
         <>
-          <div class="mobilkopf">
-            <button onClick={() => setMenuOffen(true)} aria-label="Menü"><Icon n="liste" groesse={22} /></button>
-            <span>{fd.firma.name}</span>
-          </div>
           <div class={`schleier ${menuOffen ? 'an' : ''}`} onClick={() => setMenuOffen(false)} />
           <div class="rahmen">
             <aside class={`leiste-links ${menuOffen ? 'offen' : ''}`}>
               <div class="firmenkopf">
                 {fd.logo ? <img src={URL.createObjectURL(new Blob([fd.logo.bytes as BlobPart]))} alt="" style="width:34px;height:34px;object-fit:contain;border-radius:9px;background:#fff" />
                   : <div class="logo">{fd.firma.name.trim().charAt(0).toUpperCase()}</div>}
-                <div><b style="font-size:14.5px">{fd.firma.name}</b><div class="klein">{fd.firma.kleinunternehmer ? 'Kleinunternehmer' : 'regelbesteuert'}</div></div>
+                <b style="font-size:14.5px;flex:1;min-width:0">{fd.firma.name}</b>
               </div>
               <a class="knopf neu-knopf" href="#/rechnungen/entwurf" onClick={() => setMenuOffen(false)}><Icon n="plus" groesse={18} /> Neue Rechnung</a>
               <nav>
@@ -219,22 +222,35 @@ export function App() {
                   {link('/kunden', 'kunden', 'Kunden')}
                 </div>
                 <div class="navgruppe"><div class="titel">Ausgaben</div>
-                  {link('/ausgaben', 'beleg', 'Ausgaben & Belege')}
-                  {link('/eingang', 'eingang', 'E-Rechnungen empfangen', fd.eingang.length)}
+                  {link('/ausgaben', 'beleg', 'Ausgaben & Belege', fd.eingang.length, ['/eingang'])}
                 </div>
                 <div class="navgruppe"><div class="titel">Finanzen</div>
-                  {link('/euer', 'diagramm', 'EÜR')}
+                  {link('/euer', 'diagramm', 'Auswertung & Export', 0, ['/archiv'])}
                   {link('/bank', 'bank', 'Geschäftskonto', fd.bank.filter((u) => u.betragCent > 0 && !u.rechnung && !u.ignoriert).length)}
-                  {link('/archiv', 'archiv', 'Archiv & Export')}
                 </div>
-                <div class="navgruppe"><div class="titel">Firma</div>
-                  {link('/einstellungen', 'einstellungen', 'Firmendaten')}
-                  {link('/briefpapier', 'blatt', 'Briefpapier')}
-                </div>
+                <div class="navgruppe">{link('/einstellungen', 'einstellungen', 'Einstellungen', 0, ['/briefpapier'])}</div>
               </nav>
             </aside>
             <main>{seite}</main>
           </div>
+          <nav class="tableiste">
+            {tab('/firma', 'start', 'Übersicht')}
+            {tab('/rechnungen', 'rechnung', 'Rechnungen', ['/angebote', '/kunden'])}
+            <button class={`tab plus ${plusOffen ? 'an' : ''}`} onClick={() => setPlusOffen(!plusOffen)} aria-label="Neu"><span><Icon n="plus" groesse={24} /></span></button>
+            {tab('/ausgaben', 'beleg', 'Ausgaben', ['/eingang'])}
+            <button class={`tab ${menuOffen ? 'aktiv' : ''}`} onClick={() => setMenuOffen(true)}><Icon n="mehr" groesse={24} /><span>Mehr</span></button>
+          </nav>
+          {plusOffen && (
+            <>
+              <div class="schleier an" onClick={() => setPlusOffen(false)} />
+              <div class="plusblatt" onClick={() => setPlusOffen(false)}>
+                <a href="#/rechnungen/entwurf"><Icon n="rechnung" /> Neue Rechnung</a>
+                <a href="#/angebote/entwurf"><Icon n="liste" /> Neues Angebot</a>
+                <a href="#/ausgaben?neu=1"><Icon n="beleg" /> Ausgabe erfassen</a>
+                <a href="#/kunden/neu"><Icon n="kunden" /> Neuer Kunde</a>
+              </div>
+            </>
+          )}
         </>
       ) : (
         <main class="breit">{seite}</main>

@@ -89,6 +89,7 @@ export function FirmaFormular({ id, neu, start }: { id?: string; neu?: boolean; 
   const [bereich, setBereich] = useState<Bereich | undefined>();
   const s = (k: keyof Firma) => (v: string) => setF({ ...f, [k]: k === 'zahlungszielTage' ? Number(v) || 0 : v });
   const istErste = daten.firmen.length === 0;
+  const geaendert = !vorhanden || logo !== undefined || JSON.stringify({ ...LEER, ...vorhanden }) !== JSON.stringify(f);
   const zurueck = /^#\/(einstellungen|briefpapier)/.test(location.hash) || (vorhanden && daten.aktiv?.firma.id === vorhanden.id) ? '/firma' : '/';
 
   async function speichern(e: Event) {
@@ -120,7 +121,7 @@ export function FirmaFormular({ id, neu, start }: { id?: string; neu?: boolean; 
     localStorage.removeItem(ENTWURF);
     if (ok) {
       melde('ok', vorhanden ? 'Gespeichert. Bereits ausgestellte Rechnungen bleiben unverändert.' : `Firma „${x.name}“ angelegt.`);
-      gehe(vorhanden ? zurueck : '/firma');
+      if (!vorhanden) gehe('/firma');
     }
   }
 
@@ -152,21 +153,18 @@ export function FirmaFormular({ id, neu, start }: { id?: string; neu?: boolean; 
   return (
     <form onSubmit={speichern}>
       <div class="kopfzeile"><div>
-        <h1>{neu ? (vorname ? `${vorname} einrichten` : 'Neue Firma') : f.name || 'Firma bearbeiten'}</h1>
-        <p class="unter">{neu ? 'Zuerst die Firmendaten, dann das Briefpapier. Alles Weitere lässt sich später jederzeit ändern.' : 'Firmendaten und Aussehen eurer Rechnungen.'}</p>
-      </div>
-        <div class="rechts"><button class="knopf">Speichern</button></div>
-      </div>
+        <h1>{neu ? (vorname ? `${vorname} einrichten` : 'Neue Firma') : 'Einstellungen'}</h1>
+        <p class="unter">{neu ? 'Zuerst die Firmendaten, dann das Briefpapier. Alles Weitere lässt sich später jederzeit ändern.' : f.name}</p>
+      </div></div>
       {fehler.length > 0 && <div class="meldung fehler"><b>Noch nicht gespeichert – bitte ergänzen:</b>{'\n'}{fehler.join('\n')}</div>}
       {speicherFehler && <div class="meldung fehler"><b>Speichern hat nicht geklappt.</b> Eure Eingaben sind nicht verloren – sie bleiben in diesem Browser erhalten. Bitte nochmal auf „Speichern“ tippen.{'\n'}Technische Meldung: {speicherFehler}</div>}
       {wiederhergestellt && !speicherFehler && <div class="meldung info">Eure zuletzt eingegebenen, noch nicht gespeicherten Daten wurden wiederhergestellt. <a onClick={() => { localStorage.removeItem(ENTWURF); location.reload(); }}>Verwerfen</a></div>}
 
       <div class="reiter">
-        <button type="button" class={reiter === 'daten' ? 'aktiv' : ''} onClick={() => setReiter('daten')}><Icon n="firma" groesse={17} /> Firmendaten</button>
-        <button type="button" class={reiter === 'briefpapier' ? 'aktiv' : ''} onClick={() => setReiter('briefpapier')}><Icon n="blatt" groesse={17} /> Briefpapier & Texte</button>
-        <button type="button" class={reiter === 'rechnungen' ? 'aktiv' : ''} onClick={() => setReiter('rechnungen')}><Icon n="rechnung" groesse={17} /> Rechnungsnummern</button>
-        <button type="button" class={reiter === 'mahnen' ? 'aktiv' : ''} onClick={() => setReiter('mahnen')}><Icon n="uhr" groesse={17} /> Angebote & Mahnungen</button>
-        <button type="button" class={reiter === 'mail' ? 'aktiv' : ''} onClick={() => setReiter('mail')}><Icon n="mail" groesse={17} /> E-Mail-Versand</button>
+        <button type="button" class={reiter === 'daten' ? 'aktiv' : ''} onClick={() => setReiter('daten')}><Icon n="firma" groesse={17} /> Firma</button>
+        <button type="button" class={reiter === 'briefpapier' ? 'aktiv' : ''} onClick={() => setReiter('briefpapier')}><Icon n="blatt" groesse={17} /> Briefpapier</button>
+        <button type="button" class={reiter === 'rechnungen' || reiter === 'mahnen' ? 'aktiv' : ''} onClick={() => setReiter('rechnungen')}><Icon n="rechnung" groesse={17} /> Rechnungen</button>
+        <button type="button" class={reiter === 'mail' ? 'aktiv' : ''} onClick={() => setReiter('mail')}><Icon n="mail" groesse={17} /> E-Mail</button>
       </div>
 
       {reiter === 'daten' && <>
@@ -300,15 +298,16 @@ export function FirmaFormular({ id, neu, start }: { id?: string; neu?: boolean; 
         </div>
       )}
 
-      {reiter === 'rechnungen' && <NummernBereich f={f} setF={setF} nummernkreis={vorhanden && daten.aktiv?.firma.id === vorhanden.id ? daten.aktiv.index.nummernkreis : {}} />}
+      {(reiter === 'rechnungen' || reiter === 'mahnen') && <NummernBereich f={f} setF={setF} nummernkreis={vorhanden && daten.aktiv?.firma.id === vorhanden.id ? daten.aktiv.index.nummernkreis : {}} />}
 
-      {reiter === 'mahnen' && <MahnBereich f={f} setF={setF} />}
+      {(reiter === 'rechnungen' || reiter === 'mahnen') && <MahnBereich f={f} setF={setF} />}
 
       {reiter === 'mail' && <MailBereich f={f} setF={setF} />}
 
-      <div class="leiste">
-        <button class="knopf gross">Speichern</button>
-        {<a class="knopf zweit" href={`#${zurueck}`} onClick={() => localStorage.removeItem(ENTWURF)}>Abbrechen</a>}
+      <div class={`speicherleiste ${geaendert ? 'an' : ''}`}>
+        <span class="grau">{neu ? 'Neue Firma' : 'Ungespeicherte Änderungen'}</span>
+        <a class="knopf text" onClick={() => { localStorage.removeItem(ENTWURF); if (vorhanden) location.reload(); else gehe(zurueck); }}>Verwerfen</a>
+        <button class="knopf">Speichern</button>
       </div>
     </form>
   );

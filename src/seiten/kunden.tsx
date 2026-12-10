@@ -37,18 +37,18 @@ export function KundenListe() {
           <div class="leiste">
             <div class="suchfeld"><Icon n="suche" groesse={16} /><input type="search" placeholder="Name, Nummer, Ort …" value={suche} onInput={(e) => setSuche((e.target as HTMLInputElement).value)} /></div>
           </div>
-          <table class="liste">
+          <table class="liste handykarten">
             <tr><th>Kunde</th><th>Ort</th><th class="r">Rechnungen</th><th class="r">Umsatz</th><th class="r">Offen</th><th /></tr>
             {liste.map((k) => {
               const s = stat(k.id);
               return (
                 <tr class="klick" onClick={() => gehe(`/kunden/${k.id}`)}>
-                  <td><b>{k.name}</b><div class="klein grau">{k.kundennummer}{k.leitwegId ? ' · Behörde' : k.istUnternehmen ? '' : ' · Privat'}</div></td>
-                  <td>{k.plz} {k.ort}</td>
-                  <td class="r zahlen">{s.anzahl}</td>
-                  <td class="r zahlen">{euro(s.umsatz)}</td>
-                  <td class="r zahlen">{s.offen ? <span style="color:var(--blau);font-weight:600">{euro(s.offen)}</span> : <span class="grau">–</span>}</td>
-                  <td class="pfeil"><Icon n="pfeil" groesse={16} /></td>
+                  <td class="hk-titel"><b>{k.name}</b><div class="klein grau">{k.kundennummer}{k.leitwegId ? ' · Behörde' : k.istUnternehmen ? '' : ' · Privat'}</div></td>
+                  <td class="hk-neben">{k.plz} {k.ort}</td>
+                  <td class="r zahlen hk-weg">{s.anzahl}</td>
+                  <td class="r zahlen hk-weg">{euro(s.umsatz)}</td>
+                  <td class="r zahlen hk-betrag">{s.offen ? <span style="color:var(--blau);font-weight:600">{euro(s.offen)}</span> : <span class="grau">–</span>}</td>
+                  <td class="pfeil hk-weg"><Icon n="pfeil" groesse={16} /></td>
                 </tr>
               );
             })}

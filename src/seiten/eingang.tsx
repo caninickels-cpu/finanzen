@@ -2,7 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { useApp } from '../app';
 import { Icon } from '../icons';
 import { heute, type EingangEintrag } from '../speicher/daten';
-import { herunterladen } from '../ui';
+import { herunterladen, Unterreiter } from '../ui';
 import { liesXml, xmlAusPdf, type GeleseneRechnung } from '../kern/lesen';
 import { einheitText } from '../kern/typen';
 import { datum } from '../ui';
@@ -46,7 +46,8 @@ export function Eingang() {
   const d = r?.daten;
   return (
     <>
-      <div class="kopfzeile"><div><h1>Eingangsrechnungen</h1><p class="unter">Erhaltene E-Rechnungen lesen, prüfen und im Original archivieren</p></div></div>
+      <div class="kopfzeile"><div><h1>Ausgaben & Belege</h1><p class="unter">Erhaltene E-Rechnungen lesen, prüfen und im Original archivieren</p></div></div>
+      <Unterreiter eintraege={[['/ausgaben', 'Ausgaben'], ['/eingang', 'E-Rechnungen empfangen', fd.eingang.length]]} />
       <p class="hilfe">Seit 2025 musst du E-Rechnungen empfangen können. Zieh eine erhaltene XRechnung (.xml) oder ein ZUGFeRD-PDF hierher –
         die App zeigt sie lesbar an. Mit „Im Archiv ablegen“ wird sie im Originalformat unveränderlich gespeichert (Pflicht nach GoBD) und automatisch
         mit dem offiziellen KoSIT-Validator geprüft.</p>

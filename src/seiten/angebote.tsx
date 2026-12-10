@@ -35,12 +35,12 @@ export function AngeboteListe() {
         {(['alle', 'offen', 'entwurf', 'angenommen', 'abgelehnt'] as const).map((f) => <button type="button" class={filter === f ? 'aktiv' : ''} onClick={() => setFilter(f)}>{{ alle: 'Alle', offen: 'Offen', entwurf: 'Entwürfe', angenommen: 'Angenommen', abgelehnt: 'Abgelehnt' }[f]}</button>)}
       </div>
       {!liste.length ? <div class="karte leer"><div class="gross">Noch keine Angebote</div><p>Mit „Neues Angebot“ legst du los – später wird daraus mit einem Klick die Rechnung.</p></div> : (
-        <table class="liste">
+        <table class="liste handykarten">
           <tr><th>Nummer</th><th>Datum</th><th>Kunde</th><th>Gültig bis</th><th>Status</th><th class="r">Netto</th></tr>
           {liste.map((a) => (
             <tr class="klick" onClick={() => gehe(a.status === 'entwurf' ? `/angebote/entwurf/${a.id}` : `/angebote/${a.id}`)}>
-              <td class="fett">{a.nummer ?? '—'}</td><td>{datum(a.datum)}</td><td>{name(a)}</td><td>{datum(a.gueltigBis)}</td><td><AngebotBadge a={a} /></td>
-              <td class="r">{euro(summen(a, fd.firma.kleinunternehmer).nettoCent)}</td>
+              <td class="fett hk-titel">{a.nummer ?? 'Entwurf'}</td><td class="hk-datum">{datum(a.datum)}</td><td class="hk-neben">{name(a)}</td><td class="hk-weg">{datum(a.gueltigBis)}</td><td class="hk-status"><AngebotBadge a={a} /></td>
+              <td class="r hk-betrag">{euro(summen(a, fd.firma.kleinunternehmer).nettoCent)}</td>
             </tr>
           ))}
         </table>

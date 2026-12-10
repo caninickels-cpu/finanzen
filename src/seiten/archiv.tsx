@@ -5,7 +5,7 @@ import { euro } from '../kern/betraege';
 import { heute } from '../speicher/daten';
 import { APPS_SCRIPT, belegPaket, driveTesten, ganzesJahr, inDriveSichern, letztesQuartal, quartal, zippen } from '../kern/paket';
 import { Icon } from '../icons';
-import { Feld, herunterladen } from '../ui';
+import { Feld, herunterladen, Unterreiter } from '../ui';
 
 const zufallsSchluessel = () => [...crypto.getRandomValues(new Uint8Array(18))].map((x) => x.toString(36).padStart(2, '0')).join('').slice(0, 28);
 
@@ -40,7 +40,7 @@ export function Archiv() {
   const jahre = [...new Set([Number(h.slice(0, 4)), Number(h.slice(0, 4)) - 1, ...fd.index.rechnungen.map((e) => Number(e.datum.slice(0, 4))), ...fd.betrieb.map((x) => Number(x.datum.slice(0, 4)))])].sort((a, b) => b - a);
   const [driveUrl, setDriveUrl] = useState(daten.drive?.url ?? '');
   const [driveKey, setDriveKey] = useState(daten.drive?.schluessel ?? '');
-  const [einrichten, setEinrichten] = useState(!daten.drive);
+  const [einrichten, setEinrichten] = useState(false);
   const name = fd.firma.name.replace(/[^\p{L}\p{N} _.-]/gu, '');
 
   async function paketLaden(): Promise<Record<string, Uint8Array> | undefined> {
@@ -49,7 +49,8 @@ export function Archiv() {
 
   return (
     <>
-      <div class="kopfzeile"><div><h1>Archiv &amp; Export</h1><p class="unter">Belege herunterladen, in Google Drive sichern, Änderungsprotokoll</p></div></div>
+      <div class="kopfzeile"><div><h1>Auswertung &amp; Export</h1><p class="unter">Belege herunterladen und sichern</p></div></div>
+      <Unterreiter eintraege={[['/euer', 'EÜR'], ['/archiv', 'Archiv & Export']]} />
 
       <div class="karte">
         <h2>Zeitraum wählen</h2>
@@ -90,6 +91,11 @@ export function Archiv() {
               </table>
             ) : <p class="grau" style="margin:0">Noch keine Sicherung – oben Zeitraum wählen und „In Google Drive sichern“.</p>}
           </>
+        ) : !einrichten ? (
+          <div class="leiste" style="margin:0;align-items:center">
+            <p class="grau" style="margin:0;flex:1;min-width:220px">Optional: Quartale mit einem Klick in euer eigenes Google Drive sichern. Einmal einrichten, ca. 5 Minuten.</p>
+            <button class="knopf zweit" onClick={() => setEinrichten(true)}>Einrichten</button>
+          </div>
         ) : (
           <>
             <p style="margin-top:0">Einmal einrichten (ca. 5 Minuten), danach sichert ihr jedes Quartal oder Jahr mit einem Klick in euer eigenes Google Drive. Kostenlos, und nur ihr habt Zugriff.</p>
@@ -112,21 +118,20 @@ export function Archiv() {
                   melde('ok', `Verbunden – in eurem Google Drive gibt es jetzt den Ordner „${ordner}“.`); setEinrichten(false);
                 }
               }}>Verbindung testen &amp; speichern</button>
-              {daten.drive && <button class="knopf text" onClick={() => setEinrichten(false)}>Abbrechen</button>}
+              <button class="knopf text" onClick={() => setEinrichten(false)}>Abbrechen</button>
               {daten.drive && <button class="knopf text" onClick={async () => { if (confirm('Google-Drive-Verbindung entfernen? Bereits gesicherte Dateien bleiben in Drive.')) { await aktion('Entferne …', () => daten.driveSpeichern(null)); setDriveUrl(''); setDriveKey(''); } }}>Verbindung entfernen</button>}
             </div>
           </>
         )}
       </div>
 
-      <div class="karte">
+      <details class="karte mehr-details">
+        <summary><h2 style="margin:0">Komplett-Export &amp; Änderungsprotokoll</h2><span class="grau klein">für Betriebsprüfung oder Steuerberater</span></summary>
         <h2>Komplett-Export</h2>
         <p>Lädt <b>alle</b> Daten dieser Firma als ZIP herunter: jede ausgestellte Rechnung als ZUGFeRD-PDF, XRechnung und JSON, dazu Kunden, Firmendaten und ein
           Rechnungsausgangsbuch (CSV für Excel/Steuerberater) – z. B. für eine Betriebsprüfung.</p>
         <p class="hilfe">Alles liegt zusätzlich versioniert im privaten GitHub-Repository. Rechnungen müssen 8 Jahre aufbewahrt werden.</p>
         <button class="knopf zweit" onClick={exportieren}>Komplett-Export herunterladen</button>
-      </div>
-      <div class="karte">
         <h2>Änderungsprotokoll</h2>
         <p class="hilfe">Jede Änderung ist ein Eintrag in der Git-Historie des Daten-Repositorys – mit Zeitpunkt und Person. Ausgestellte Rechnungen werden nie
           überschrieben; Korrekturen laufen ausschließlich über Stornorechnungen.</p>
@@ -139,7 +144,7 @@ export function Archiv() {
             ))}
           </table>
         )}
-      </div>
+      </details>
     </>
   );
 }

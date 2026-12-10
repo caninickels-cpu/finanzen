@@ -23,7 +23,7 @@ export function Haushalt({ reiter }: { reiter?: string }) {
       </div>
       <div class="reiter">
         <a href="#/haushalt/einkauf" class={r === 'einkauf' ? 'aktiv' : ''}><Icon n="korb" groesse={18} /> Einkaufsliste{offen ? <span class="zahl">{offen}</span> : null}</a>
-        <a href="#/haushalt/monat" class={r === 'monat' ? 'aktiv' : ''}><Icon n="euro" groesse={18} /> Ausgaben im Monat</a>
+        <a href="#/haushalt/monat" class={r === 'monat' ? 'aktiv' : ''}><Icon n="euro" groesse={18} /> Ausgaben</a>
         <a href="#/haushalt/fix" class={r === 'fix' ? 'aktiv' : ''}><Icon n="wiederholen" groesse={18} /> Fixkosten</a>
       </div>
       {r === 'einkauf' && <Einkaufsliste />}
@@ -166,15 +166,15 @@ function Monat() {
       </form>
 
       <h2>Ausgaben im {monatsName(monat)}</h2>
-      <table class="liste">
+      <table class="liste handykarten">
         <tr><th style="width:110px">Datum</th><th>Wofür</th><th style="width:160px">Art</th><th class="r" style="width:130px">Betrag</th><th style="width:44px" /></tr>
         {imMonat.map((a) => (
           <tr>
-            <td>{datum(a.datum)}</td>
-            <td class="fett">{a.wofuer}</td>
-            <td><span class={`badge art-${a.art}`}>{AUSGABE_ARTEN.find((x) => x.wert === a.art)?.text}</span></td>
-            <td class="r zahlen">{euro(a.betragCent)}</td>
-            <td><button class="weg" title="Löschen" onClick={() => confirm(`„${a.wofuer}“ löschen?`) && aktion('Lösche …', () => daten.haushaltAusgabeLoeschen(a.id))}><Icon n="papierkorb" groesse={16} /></button></td>
+            <td class="hk-datum">{datum(a.datum)}</td>
+            <td class="fett hk-titel">{a.wofuer}</td>
+            <td class="hk-status"><span class={`badge art-${a.art}`}>{AUSGABE_ARTEN.find((x) => x.wert === a.art)?.text}</span></td>
+            <td class="r zahlen hk-betrag">{euro(a.betragCent)}</td>
+            <td class="hk-aktion"><button class="weg" title="Löschen" onClick={() => confirm(`„${a.wofuer}“ löschen?`) && aktion('Lösche …', () => daten.haushaltAusgabeLoeschen(a.id))}><Icon n="papierkorb" groesse={16} /></button></td>
           </tr>
         ))}
         {!imMonat.length && <tr><td colSpan={5} class="leer">Noch keine Ausgaben in diesem Monat.</td></tr>}
@@ -209,13 +209,13 @@ function FixkostenListe() {
         return (
           <>
             <h2>{g.text} <span class="grau klein" style="font-weight:500">· {euro(teil.reduce((s, f) => s + proMonat(f), 0))} pro Monat</span></h2>
-            <table class="liste">
+            <table class="liste handykarten ohne-kopf">
               {teil.map((f) => (
                 <tr class="klick" onClick={() => setBearb({ ...f })}>
-                  <td class="fett">{f.name}{f.notiz && <div class="klein grau" style="font-weight:400">{f.notiz}</div>}</td>
-                  <td class="grau" style="width:220px">{euro(f.betragCent)} {INTERVALLE.find((i) => i.wert === f.intervall)?.text}</td>
-                  <td class="r zahlen fett" style="width:140px">{euro(proMonat(f))}<div class="klein grau" style="font-weight:400">pro Monat</div></td>
-                  <td class="pfeil"><Icon n="stift" groesse={16} /></td>
+                  <td class="fett hk-titel">{f.name}{f.notiz && <div class="klein grau" style="font-weight:400">{f.notiz}</div>}</td>
+                  <td class="grau hk-neben" style="width:220px">{euro(f.betragCent)} {INTERVALLE.find((i) => i.wert === f.intervall)?.text}</td>
+                  <td class="r zahlen fett hk-betrag" style="width:140px">{euro(proMonat(f))}<div class="klein grau" style="font-weight:400">pro Monat</div></td>
+                  <td class="pfeil hk-weg"><Icon n="stift" groesse={16} /></td>
                 </tr>
               ))}
             </table>

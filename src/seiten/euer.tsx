@@ -4,7 +4,7 @@ import { euro, euroZuCent } from '../kern/betraege';
 import { auswertung, EUER_KATEGORIEN, nettoUndSteuer, type Betriebsbuchung, type EuerKategorie } from '../kern/euer';
 import { heute, neueId } from '../speicher/daten';
 import { Icon } from '../icons';
-import { datum, herunterladen } from '../ui';
+import { datum, herunterladen, Unterreiter } from '../ui';
 
 // ---------------------------------------------------- Betriebsausgaben ----
 export function Betriebsausgaben() {
@@ -23,30 +23,30 @@ export function Betriebsausgaben() {
   return (
     <>
       <div class="kopfzeile">
-        <div><h1>Ausgaben & Belege</h1><p class="unter">Betriebsausgaben für die Einnahmenüberschussrechnung</p></div>
+        <div><h1>Ausgaben & Belege</h1><p class="unter">Alles, was die Firma bezahlt hat</p></div>
         <div class="rechts">
-          <a class="knopf zweit" href="#/euer"><Icon n="diagramm" groesse={18} /> EÜR ansehen</a>
           <button class="knopf" onClick={() => setForm({ beschreibung: '', betrag: '', datum: heute() })}><Icon n="plus" groesse={18} /> Ausgabe erfassen</button>
         </div>
       </div>
+      <Unterreiter eintraege={[['/ausgaben', 'Ausgaben'], ['/eingang', 'E-Rechnungen empfangen', fd.eingang.length]]} />
       {form && <BuchungFormular start={form} schliessen={() => { setForm(null); history.replaceState(null, '', '#/ausgaben'); }} />}
       <div class="leiste">
         <select value={jahr} onChange={(e) => setJahr((e.target as HTMLSelectElement).value)} style="width:auto">{jahre.map((j) => <option>{j}</option>)}</select>
         <span class="grau">{liste.length} Buchungen · Ausgaben {euro(summe)} brutto</span>
       </div>
-      <table class="liste">
+      <table class="liste handykarten">
         <tr><th style="width:105px">Bezahlt am</th><th>Beschreibung</th><th>Kategorie</th><th class="r">Brutto</th><th class="r">Vorsteuer</th><th style="width:76px" /></tr>
         {liste.map((b) => {
           const k = EUER_KATEGORIEN.find((x) => x.wert === b.kategorie);
           const { steuer } = nettoUndSteuer(b, fd.firma.kleinunternehmer);
           return (
             <tr>
-              <td>{datum(b.datum)}</td>
-              <td class="fett">{b.beschreibung}{b.quelle && <div class="klein grau" style="font-weight:400">{b.quelle}</div>}</td>
-              <td class="klein">{k?.einnahme ? <span class="badge b-bezahlt">Einnahme</span> : null} {k?.text}</td>
-              <td class="r zahlen">{euro(b.bruttoCent)}</td>
-              <td class="r zahlen grau">{steuer ? euro(steuer) : '–'}</td>
-              <td class="r" style="white-space:nowrap">
+              <td class="hk-datum">{datum(b.datum)}</td>
+              <td class="fett hk-titel">{b.beschreibung}{b.quelle && <div class="klein grau" style="font-weight:400">{b.quelle}</div>}</td>
+              <td class="klein hk-neben">{k?.einnahme ? <span class="badge b-bezahlt">Einnahme</span> : null} {k?.text}</td>
+              <td class="r zahlen hk-betrag">{euro(b.bruttoCent)}</td>
+              <td class="r zahlen grau hk-weg">{steuer ? euro(steuer) : '–'}</td>
+              <td class="r hk-aktion" style="white-space:nowrap">
                 {b.beleg && <button class="weg" title={`Beleg: ${b.belegName}`} onClick={() => aktion('Lade Beleg …', async () => herunterladen(await daten.dateiBytes(b.beleg!), b.belegName ?? 'beleg', ''))}><Icon n="beleg" groesse={16} /></button>}
                 <button class="weg" title="Löschen" onClick={() => confirm(`„${b.beschreibung}“ löschen?`) && aktion('Lösche …', () => daten.betriebLoeschen(b.id))}><Icon n="papierkorb" groesse={16} /></button>
               </td>
@@ -143,13 +143,14 @@ export function Euer() {
   return (
     <>
       <div class="kopfzeile">
-        <div><h1>Einnahmenüberschussrechnung</h1><p class="unter">{fd.firma.name} · nach Zahlungseingang und -ausgang</p></div>
+        <div><h1><span class="nicht-drucken">Auswertung &amp; Export</span><span class="nur-drucken">Einnahmenüberschussrechnung {jahr} · {fd.firma.name}</span></h1><p class="unter nicht-drucken">Einnahmenüberschussrechnung – nach Zahlungseingang und -ausgang</p></div>
         <div class="rechts nicht-drucken">
           <select value={jahr} onChange={(e) => setJahr((e.target as HTMLSelectElement).value)} style="width:auto">{jahre.map((j) => <option>{j}</option>)}</select>
           <button class="knopf zweit" onClick={csv}><Icon n="download" groesse={18} /> CSV für Steuerberater</button>
           <button class="knopf zweit" onClick={() => window.print()}><Icon n="drucken" groesse={18} /> Drucken / PDF</button>
         </div>
       </div>
+      <div class="nicht-drucken"><Unterreiter eintraege={[['/euer', 'EÜR'], ['/archiv', 'Archiv & Export']]} /></div>
       <div class="kacheln" style="grid-template-columns:repeat(3,1fr)">
         <div class="kachel"><div class="lbl">Betriebseinnahmen {jahr}</div><div class="wert" style="color:var(--gruen)">{euro(a.einnahmenGesamt)}</div></div>
         <div class="kachel"><div class="lbl">Betriebsausgaben {jahr}</div><div class="wert">{euro(a.ausgabenGesamt)}</div></div>

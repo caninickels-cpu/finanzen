@@ -83,6 +83,13 @@ export function RechnungEditor({ id, angebot = false }: { id?: string; angebot?:
   const [zeitraum, setZeitraum] = useState(false);
   const [manuell, setManuell] = useState(!!vorhanden?.empfaenger);
   const [alsKunde, setAlsKunde] = useState(false);
+  const [suche, setSuche] = useState('');
+  const treffer = useMemo(() => {
+    const q = suche.trim().toLowerCase();
+    const l = q ? fd.kunden.filter((k) => [k.name, k.ort, k.kundennummer, k.email].some((x) => x?.toLowerCase().includes(q))) : fd.kunden;
+    return l.slice(0, 6);
+  }, [suche, fd.kunden]);
+  const neueAdresse = () => { setManuell(true); setR((x) => ({ ...x, kundeId: '', empfaenger: { ...(x.empfaenger ?? leer), name: suche.trim() || x.empfaenger?.name || '' } })); };
   const leer: Kunde = { id: '', kundennummer: '', name: '', strasse: '', plz: '', ort: '', land: 'DE', email: '', istUnternehmen: true };
   const empf = (k: keyof Kunde, v: string | boolean) => setR((x) => {
     const e = { ...(x.empfaenger ?? leer), [k]: v } as Kunde;
@@ -137,6 +144,29 @@ export function RechnungEditor({ id, angebot = false }: { id?: string; angebot?:
     return ok;
   }
 
+  // Automatisch speichern – kurz nach der letzten Änderung, nur wenn schon etwas drinsteht
+  const [gespeichert, setGespeichert] = useState<'' | 'speichert' | 'ok'>(vorhanden ? 'ok' : '');
+  const erster = useMemo(() => ({ wert: true }), []);
+  const offen = useMemo<{ speichern?: () => Promise<void> }>(() => ({}), []);
+  // Beim Verlassen der Seite noch nicht gespeicherte Änderungen sichern
+  useEffect(() => () => { offen.speichern?.().catch(() => undefined); }, []);
+  const inhalt = JSON.stringify([r, pos]);
+  useEffect(() => {
+    if (erster.wert) { erster.wert = false; return; }
+    const hatInhalt = pos.some((p) => p.beschreibung.trim() || p.preis.trim()) || !!r.kundeId || !!r.empfaenger?.name;
+    if (!hatInhalt || posFehler.length || rabattFehler) return;
+    setGespeichert('');
+    offen.speichern = () => (angebot ? daten.angebotSpeichern(aktuell()) : daten.entwurfSpeichern(aktuell()));
+    const t = setTimeout(async () => {
+      offen.speichern = undefined;
+      setGespeichert('speichert');
+      const ok = await aktion('', async () => { await (angebot ? daten.angebotSpeichern(aktuell()) : daten.entwurfSpeichern(aktuell())); return true; });
+      setGespeichert(ok ? 'ok' : '');
+      if (ok && !location.hash.includes(r.id)) history.replaceState(null, '', `#${basis}/entwurf/${r.id}`);
+    }, 2500);
+    return () => clearTimeout(t);
+  }, [inhalt]);
+
   async function pruefen() {
     setVorschau(undefined);
     const x = aktuell();
@@ -161,6 +191,7 @@ export function RechnungEditor({ id, angebot = false }: { id?: string; angebot?:
   }
 
   async function ausstellen() {
+    offen.speichern = undefined;
     if (angebot) {
       if (!(await speichern(true))) return;
       const a = await aktion('Erstelle Angebot …', () => daten.angebotFertigstellen(aktuell()));
@@ -178,26 +209,15 @@ export function RechnungEditor({ id, angebot = false }: { id?: string; angebot?:
 
   return (
     <>
-      <div class="kopfzeile"><div><h1>{vorhanden ? `${wort}sentwurf` : `Neues${angebot ? '' : 'e'} ${wort}`.replace('Neuese', 'Neue')}</h1><p class="unter">Entwurf – bis zum {angebot ? 'Fertigstellen' : 'Ausstellen'} frei änderbar und jederzeit speicherbar.</p></div></div>
+      <div class="kopfzeile"><div><h1>{vorhanden ? `${wort}sentwurf` : `Neues${angebot ? '' : 'e'} ${wort}`.replace('Neuese', 'Neue')}</h1><p class="unter">{gespeichert === 'speichert' ? 'Speichert …' : gespeichert === 'ok' ? 'Entwurf automatisch gespeichert' : `Entwurf – bis zum ${angebot ? 'Fertigstellen' : 'Ausstellen'} frei änderbar`}</p></div></div>
       {r.angebotNummer && <div class="meldung info">Erstellt aus Angebot {r.angebotNummer}.</div>}
-      {fd.kunden.length === 0 && <div class="meldung info">Du hast noch keine Kunden. <a onClick={async () => { gehe(`/kunden/neu?zurueck=${basis}/entwurf/${r.id}`); }}>Jetzt ersten Kunden anlegen →</a></div>}
       <div class="beleg">
         <div class="beleg-kopf">
           <div class="beleg-empfaenger">
-            <div class="empf-kopf">
-              <label class="beleg-label">Empfänger</label>
-              <div class="ust-wahl">
-                <button type="button" class={!manuell ? 'aktiv' : ''} onClick={() => { setManuell(false); setR({ ...r, empfaenger: undefined }); }}>Kunde wählen</button>
-                <button type="button" class={manuell ? 'aktiv' : ''} onClick={() => { setManuell(true); setR({ ...r, kundeId: '', empfaenger: r.empfaenger ?? { ...leer } }); }}>Adresse eingeben</button>
-              </div>
-            </div>
-            {!manuell ? <>
-              <select value={r.kundeId} onChange={(e) => waehleKunde((e.target as HTMLSelectElement).value)}>
-                <option value="">— Kunde wählen —</option>
-                {fd.kunden.map((k) => <option value={k.id}>{k.name}{k.ort ? ` (${k.ort})` : ''}</option>)}
-              </select>
-              {kunde ? (
-                <div class="anschrift">
+            <label class="beleg-label">Empfänger</label>
+            {kunde && !manuell ? (
+              <div class="anschrift gewaehlt">
+                <div style="flex:1">
                   <b>{kunde.name}</b>
                   {kunde.zusatz && <div>{kunde.zusatz}</div>}
                   <div>{kunde.strasse}</div>
@@ -205,8 +225,22 @@ export function RechnungEditor({ id, angebot = false }: { id?: string; angebot?:
                   {kunde.land && kunde.land !== 'DE' && <div>{LAENDER[kunde.land] ?? kunde.land}</div>}
                   {kunde.ustIdNr && <div class="grau">USt-IdNr. {kunde.ustIdNr}</div>}
                 </div>
-              ) : <div class="anschrift grau">{fd.kunden.length ? 'Anschrift erscheint nach Auswahl des Kunden.' : 'Noch keine Kunden – einfach „Adresse eingeben“ wählen.'}</div>}
-            </> : (
+                <button type="button" class="knopf text klein-knopf" onClick={() => { setR({ ...r, kundeId: '' }); setSuche(''); }}>Ändern</button>
+              </div>
+            ) : !manuell ? (
+              <div class="empf-suche">
+                <Icon n="suche" groesse={16} />
+                <input type="text" value={suche} autoFocus={!vorhanden} placeholder={fd.kunden.length ? 'Kunde suchen oder neuen Namen eingeben …' : 'Name oder Firma des Empfängers …'}
+                  onInput={(e) => setSuche((e.target as HTMLInputElement).value)}
+                  onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (treffer[0]) waehleKunde(treffer[0].id); else if (suche.trim()) neueAdresse(); } }} />
+                {(suche.trim() || fd.kunden.length > 0) && (
+                  <div class="empf-liste">
+                    {treffer.map((k) => <button type="button" onClick={() => waehleKunde(k.id)}><b>{k.name}</b><span class="grau">{[k.ort, k.kundennummer].filter(Boolean).join(' · ')}</span></button>)}
+                    <button type="button" class="neu" onClick={neueAdresse}><Icon n="plus" groesse={16} /> {suche.trim() ? <>„{suche.trim()}“ als neue Adresse eingeben</> : 'Neue Adresse eingeben'}</button>
+                  </div>
+                )}
+              </div>
+            ) : (
               <div class="empf-felder">
                 <input type="text" placeholder="Name / Firma *" value={r.empfaenger?.name ?? ''} onInput={(e) => empf('name', (e.target as HTMLInputElement).value)} />
                 <input type="text" placeholder="Zusatz (z. B. z. Hd. Frau …)" value={r.empfaenger?.zusatz ?? ''} onInput={(e) => empf('zusatz', (e.target as HTMLInputElement).value)} />
@@ -222,9 +256,9 @@ export function RechnungEditor({ id, angebot = false }: { id?: string; angebot?:
                 <input type="text" placeholder="USt-IdNr. (bei Firmen im EU-Ausland)" value={r.empfaenger?.ustIdNr ?? ''} onInput={(e) => empf('ustIdNr', (e.target as HTMLInputElement).value)} />
                 <label class="check"><input type="checkbox" checked={r.empfaenger?.istUnternehmen ?? true} onChange={(e) => empf('istUnternehmen', (e.target as HTMLInputElement).checked)} /><span>Unternehmen (sonst Privatperson)</span></label>
                 <label class="check"><input type="checkbox" checked={alsKunde} onChange={(e) => setAlsKunde((e.target as HTMLInputElement).checked)} /><span><b>Als Kunden speichern</b> – dann steht er beim nächsten Mal in der Liste</span></label>
+                <a class="hilfe" onClick={() => { setManuell(false); setR({ ...r, empfaenger: undefined }); setSuche(''); }}>{fd.kunden.length ? 'Doch einen gespeicherten Kunden wählen' : 'Verwerfen'}</a>
               </div>
             )}
-            {!manuell && <a class="hilfe" onClick={async () => { if (await speichern(true)) gehe(`/kunden/neu?zurueck=${basis}/entwurf/${r.id}`); }}>+ neuen Kunden anlegen</a>}
           </div>
 
           <div class="beleg-meta">
@@ -233,7 +267,7 @@ export function RechnungEditor({ id, angebot = false }: { id?: string; angebot?:
             {angebot && <div class="meta-zeile"><span>Gültig bis</span><input type="date" value={r.gueltigBis ?? ''} onInput={setze('gueltigBis')} /></div>}
             <div class="meta-zeile"><span>Leistungsdatum</span>
               <div class="von-bis">
-                <input type="date" value={r.leistungVon ?? ''} onInput={setze('leistungVon')} title="leer = wie Rechnungsdatum" />
+                <input type="date" value={r.leistungVon ?? r.datum} onInput={(e) => { const v = (e.target as HTMLInputElement).value; setR({ ...r, leistungVon: v && v !== r.datum ? v : undefined }); }} />
                 {(r.leistungBis || zeitraum) ? <><span>–</span><input type="date" value={r.leistungBis ?? ''} onInput={setze('leistungBis')} /></>
                   : <a class="hilfe" onClick={() => setZeitraum(true)}>Zeitraum</a>}
               </div></div>
@@ -333,14 +367,13 @@ export function RechnungEditor({ id, angebot = false }: { id?: string; angebot?:
       </div>
 
       <div class="leiste">
-        <button class="knopf zweit gross" onClick={() => speichern()}>Entwurf speichern</button>
         <button class="knopf zweit gross" onClick={async () => {
           setPruefung(null);
           const b = await aktion('Erzeuge Vorschau …', () => daten.vorschau(aktuell()));
           if (b) { setVorschau(b); setTimeout(() => document.querySelector('.pdf-vorschau')?.scrollIntoView({ behavior: 'smooth' }), 50); }
         }}>PDF-Vorschau</button>
         <button class="knopf gross" onClick={pruefen}>{angebot ? 'Prüfen & Angebot erstellen →' : 'Prüfen & ausstellen →'}</button>
-        {vorhanden && <button class="knopf gefahr" style="margin-left:auto" onClick={async () => {
+        {vorhanden && <button class="knopf text" style="margin-left:auto;color:var(--rot)" onClick={async () => {
           if (!confirm('Entwurf wirklich löschen?')) return;
           if (await aktion('Lösche Entwurf …', async () => { await (angebot ? daten.angebotLoeschen(r.id) : daten.entwurfLoeschen(r.id)); return true; })) gehe(basis);
         }}>Entwurf löschen</button>}

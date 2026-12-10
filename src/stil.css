@@ -427,3 +427,81 @@ a.firma-fehlt .symbol{display:grid;place-items:center;width:44px;height:44px;bor
 a.firma-fehlt b{display:block;font-size:15.5px;margin-bottom:3px}
 a.firma-fehlt .grau{display:block;font-size:13.5px;line-height:1.45}
 @media (max-width:600px){a.firma-fehlt .knopf{display:none}}
+
+/* ================= Navigation neu: Unterreiter, Tab-Leiste unten ================= */
+.unterreiter{display:inline-flex;gap:2px;padding:3px;background:rgba(196,112,94,.08);border-radius:12px;margin:0 0 20px}
+.unterreiter a{padding:7px 14px;border-radius:9px;color:var(--text2);font-weight:550;font-size:14px;text-decoration:none;display:flex;align-items:center;gap:6px;white-space:nowrap}
+.unterreiter a:hover{color:var(--text);text-decoration:none}
+.unterreiter a.aktiv{background:var(--karte);color:var(--text);box-shadow:0 1px 3px rgba(90,60,40,.12)}
+.unterreiter .zahl,.navgruppe .zahl{background:var(--blau);color:#fff;border-radius:10px;font-size:11.5px;padding:0 7px;font-weight:600;line-height:18px}
+.navgruppe .zahl{margin-left:auto}
+.nur-drucken{display:none}
+@media print{.nur-drucken{display:inline}}
+.tableiste,.plusblatt{display:none}
+@media(max-width:900px){
+  .mobilkopf{display:none!important}
+  main{padding-bottom:110px}
+  .tableiste{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;left:0;right:0;bottom:0;z-index:45;
+    background:rgba(250,244,236,.94);backdrop-filter:saturate(180%) blur(20px);-webkit-backdrop-filter:saturate(180%) blur(20px);
+    border-top:1px solid var(--linie);padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
+  .tableiste .tab{display:flex;flex-direction:column;align-items:center;gap:2px;padding:4px 0;color:var(--text3);font-size:11px;font-weight:600;text-decoration:none;background:none;border:0;font-family:inherit;cursor:pointer}
+  .tableiste .tab.aktiv{color:var(--blau-dunkel)}
+  .tableiste .tab.plus span{display:grid;place-items:center;width:50px;height:50px;margin-top:-18px;border-radius:17px;background:linear-gradient(160deg,#dc8f7c,#c4705e);color:#fff;box-shadow:0 6px 18px rgba(196,112,94,.4);transition:transform .2s}
+  .tableiste .tab.plus.an span{transform:rotate(45deg)}
+  .plusblatt{display:grid;grid-template-columns:1fr 1fr;gap:10px;position:fixed;left:12px;right:12px;bottom:calc(86px + env(safe-area-inset-bottom));z-index:46;background:var(--karte);border-radius:22px;padding:14px;box-shadow:0 10px 40px rgba(90,60,40,.25);animation:hoch .18s ease-out}
+  .plusblatt a{display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:14px;border-radius:14px;background:var(--grund);color:var(--text);font-weight:600;font-size:14.5px;text-decoration:none}
+  .plusblatt a svg{color:var(--blau)}
+  .schleier.an{z-index:44}
+  aside.leiste-links{z-index:50}
+  .meldungen{top:auto;bottom:calc(90px + env(safe-area-inset-bottom));left:12px;right:12px;max-width:none}
+  .lade{z-index:70}
+  /* Reiter als iOS-Segmente, ohne Scrollen */
+  .reiter{display:flex;flex-wrap:nowrap;overflow:visible;margin:0 0 18px;padding:3px;gap:2px;background:rgba(196,112,94,.08);border-radius:13px}
+  .reiter a,.reiter button{flex:1;justify-content:center;padding:8px 4px;box-shadow:none;background:none;font-size:13.5px;border-radius:10px;gap:5px;min-width:0}
+  .reiter a svg,.reiter button svg{display:none}
+  .reiter a.aktiv,.reiter button.aktiv{background:var(--karte);color:var(--text);box-shadow:0 1px 3px rgba(90,60,40,.12)}
+  .unterreiter{display:flex}.unterreiter a{flex:1;justify-content:center}
+}
+@keyframes hoch{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+
+/* Listen werden auf dem Handy zu Karten */
+@media(max-width:640px){
+  table.handykarten,table.handykarten tbody{display:block}
+  table.handykarten tr:first-child:has(th){display:none}
+  table.handykarten tr{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px;padding:12px 16px;border-bottom:1px solid var(--linie2)}
+  table.handykarten tr:last-child{border-bottom:0}
+  table.handykarten td{display:block;padding:0!important;border:0!important;width:auto!important}
+  table.handykarten td.hk-titel{order:1;flex:1 1 55%;min-width:0;font-weight:600}
+  table.handykarten td.hk-betrag{order:2;margin-left:auto;font-weight:650;text-align:right}
+  table.handykarten td.hk-neben{order:3;flex-basis:100%;color:var(--text2);font-size:13.5px}
+  table.handykarten td.hk-datum{order:4;color:var(--text2);font-size:13px}
+  table.handykarten td.hk-status{order:5}
+  table.handykarten td.hk-aktion{order:6;margin-left:auto}
+  table.handykarten td.hk-weg{display:none}
+  table.handykarten td.leer{flex:1 1 100%;min-width:0;white-space:normal;text-align:center;padding:18px 4px!important}
+}
+
+/* Empfänger: ein Suchfeld */
+.empf-suche{position:relative;max-width:420px}
+.empf-suche>svg{position:absolute;left:12px;top:13px;color:var(--text3)}
+.empf-suche>input{padding-left:36px;width:100%}
+.empf-liste{display:flex;flex-direction:column;margin-top:6px;border:1px solid var(--linie);border-radius:12px;background:var(--karte);overflow:hidden}
+.empf-liste button{display:flex;justify-content:space-between;align-items:baseline;gap:10px;border:0;border-bottom:1px solid var(--linie2);background:none;font:inherit;text-align:left;padding:10px 12px;cursor:pointer;color:var(--text)}
+.empf-liste button:last-child{border-bottom:0}
+.empf-liste button:hover{background:var(--blau-zart)}
+.empf-liste button .grau{font-size:13px}
+.empf-liste button.neu{justify-content:flex-start;align-items:center;gap:8px;color:var(--blau-dunkel);font-weight:600}
+.anschrift.gewaehlt{display:flex;align-items:flex-start;gap:12px;max-width:420px;background:var(--grund);border-radius:12px;padding:12px 14px;margin-top:8px}
+
+/* Speichern-Leiste erscheint, sobald etwas geändert wurde */
+.speicherleiste{position:fixed;bottom:20px;left:calc(var(--seite) + 40px);right:40px;max-width:1100px;margin:0 auto;z-index:40;display:flex;align-items:center;gap:10px;padding:10px 10px 10px 18px;border-radius:16px;
+  background:rgba(255,252,247,.96);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);box-shadow:0 8px 30px rgba(90,60,40,.18);border:1px solid var(--linie);
+  opacity:0;transform:translateY(12px);pointer-events:none;transition:opacity .2s,transform .2s}
+.speicherleiste.an{opacity:1;transform:none;pointer-events:auto}
+.speicherleiste .grau{flex:1;font-size:14px}
+main.breit .speicherleiste{left:40px}
+@media(max-width:900px){.speicherleiste{left:12px;right:12px;bottom:calc(84px + env(safe-area-inset-bottom))}main.breit .speicherleiste{left:12px;bottom:16px}}
+details.mehr-details>summary{list-style:none;cursor:pointer;display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+details.mehr-details>summary::-webkit-details-marker{display:none}
+details.mehr-details>summary::after{content:'';margin-left:auto;width:9px;height:9px;border-right:2px solid var(--text3);border-bottom:2px solid var(--text3);transform:rotate(45deg);align-self:center}
+details.mehr-details[open]>summary::after{transform:rotate(-135deg)}
