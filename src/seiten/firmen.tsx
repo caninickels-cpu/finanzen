@@ -72,7 +72,7 @@ export function FirmaFormular({ id, neu }: { id?: string; neu?: boolean }) {
     <form onSubmit={speichern}>
       <div class="kopfzeile"><div>
         <h1>{istErste ? 'Willkommen' : neu ? 'Neue Firma' : 'Firma bearbeiten'}</h1>
-        <p class="unter">{istErste ? 'Lege zuerst deine Firma an. Danach kannst du Kunden anlegen und Rechnungen schreiben. Weitere Firmen (z. B. die deiner Frau) fügst du später unter „Firmen“ hinzu.' : 'Diese Angaben stehen auf jeder Rechnung und in der E-Rechnung.'}</p>
+        <p class="unter">{istErste ? 'Nur die Grunddaten – alles Weitere kannst du später jederzeit ergänzen. Die zweite Firma legst du danach genauso über die Startseite an.' : 'Diese Angaben stehen auf jeder Rechnung und in der E-Rechnung.'}</p>
       </div></div>
       {fehler.length > 0 && <div class="meldung fehler">{fehler.join('\n')}</div>}
       <div class="karte"><h2>Stammdaten</h2><div class="raster">
@@ -131,6 +131,16 @@ export function FirmaFormular({ id, neu }: { id?: string; neu?: boolean }) {
         </div>
       </div>
 
+      <div class="karte">
+        <div class="leiste" style="margin:0"><h2 style="margin:0">Vorschau</h2>
+          <div class="rechts"><button type="button" class="knopf zweit" onClick={async () => {
+            const b = await aktion('Erzeuge Vorschau …', () => daten.musterPdf({ ...f, iban: f.iban.replace(/\s/g, '') }, logo === null ? undefined : logo ?? (vorhanden && daten.aktiv?.firma.id === vorhanden.id ? daten.aktiv.logo : undefined)));
+            if (b) setVorschau(pdfUrl(b));
+          }}><Icon n="auge" groesse={18} /> Muster-Rechnung anzeigen</button></div></div>
+        {vorschau && <iframe class="vorschau" style="margin-top:16px;height:760px" src={vorschau} />}
+      </div>
+      <details class="mehr">
+        <summary><Icon n="einstellungen" groesse={18} /> Weitere Einstellungen <span class="grau">(optional) – Fußzeile, Rechnungsnummern, E-Mail-Versand</span></summary>
       <div class="karte"><h2>Fußzeile</h2>
         <p class="hilfe" style="margin-top:-6px">Vier Spalten am unteren Rand jeder Rechnung. Leer lassen = automatisch aus Anschrift, Kontakt, Bank und Steuernummer.</p>
         <div class="raster" style="grid-template-columns:repeat(4,1fr)">
@@ -152,15 +162,8 @@ export function FirmaFormular({ id, neu }: { id?: string; neu?: boolean }) {
         <Feld label="Zusatztext unter jeder Rechnung (optional)" wert={f.fusstext} setze={s('fusstext')} breite={6} mehrzeilig />
       </div></div>
 
-      <div class="karte">
-        <div class="leiste" style="margin:0"><h2 style="margin:0">Vorschau</h2>
-          <div class="rechts"><button type="button" class="knopf zweit" onClick={async () => {
-            const b = await aktion('Erzeuge Vorschau …', () => daten.musterPdf({ ...f, iban: f.iban.replace(/\s/g, '') }, logo === null ? undefined : logo ?? (vorhanden && daten.aktiv?.firma.id === vorhanden.id ? daten.aktiv.logo : undefined)));
-            if (b) setVorschau(pdfUrl(b));
-          }}><Icon n="auge" groesse={18} /> Muster-Rechnung anzeigen</button></div></div>
-        {vorschau && <iframe class="vorschau" style="margin-top:16px;height:760px" src={vorschau} />}
-      </div>
       <MailBereich f={f} setF={setF} />
+      </details>
       <div class="leiste">
         <button class="knopf gross">Speichern</button>
         {!istErste && <a class="knopf zweit" href={location.hash.startsWith('#/einstellungen') ? '#/firma' : '#/firmen'}>Abbrechen</a>}

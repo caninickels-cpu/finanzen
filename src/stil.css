@@ -193,3 +193,8 @@ table.euer tr.summe.gross td{font-size:20px;border-top:0}
 .meldung.mit-icon,.meldungen .meldung{display:flex;gap:8px;align-items:flex-start}
 .meldung.mit-icon svg{flex:none;margin-top:1px}
 .status{display:inline-flex;align-items:center;gap:5px}.status.ok{color:var(--gruen)}.status.fehler{color:var(--rot)}
+details.mehr{margin-bottom:18px}
+details.mehr>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:10px;padding:16px 20px;background:var(--karte);border-radius:var(--radius);box-shadow:var(--schatten);font-weight:600;margin-bottom:18px}
+details.mehr>summary::-webkit-details-marker{display:none}
+details.mehr>summary .grau{font-weight:400;font-size:13.5px}
+details.mehr[open]>summary{background:var(--blau-zart)}
