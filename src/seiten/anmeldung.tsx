@@ -12,8 +12,8 @@ interface Props {
 function Kopf() {
   return (
     <div style="display:flex;align-items:center;gap:14px;margin-bottom:24px">
-      <div class="logo" style="width:52px;height:52px;font-size:24px;border-radius:14px">N</div>
-      <div><h1>Nickels</h1><p class="unter">Haushaltsbuch &amp; Rechnungen</p></div>
+      <div class="logo" style="width:52px;height:52px;border-radius:14px;font-size:18px;letter-spacing:-.02em">C&amp;D</div>
+      <div><h1>Finanzen Cani &amp; Dani</h1><p class="unter">Haushalt &amp; Firmen</p></div>
     </div>
   );
 }
@@ -101,7 +101,7 @@ function Einrichtung({ fehler, altToken, onVerbinden, onDemo }: Props) {
           <h2>So bekommst du den Token (2 Minuten)</h2>
           <ol>
             <li>Öffne <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">github.com/settings/personal-access-tokens/new</a></li>
-            <li><b>Token name:</b> z. B. <code>Nickels iPhone</code> · <b>Expiration:</b> 1 Jahr</li>
+            <li><b>Token name:</b> z. B. <code>Finanzen iPhone</code> · <b>Expiration:</b> 1 Jahr</li>
             <li><b>Repository access:</b> „Only select repositories“ → <code>rechnungen-daten</code></li>
             <li><b>Permissions:</b> <code>Contents</code>: <b>Read and write</b> · <code>Commit statuses</code>: <b>Read-only</b></li>
             <li>„Generate token“ klicken, den grünen Token kopieren und oben einfügen.</li>

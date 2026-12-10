@@ -174,7 +174,7 @@ export function App() {
   return (
     <Ktx.Provider value={ktx}>
       <header class="oben">
-        <a class="marke" href="#/"><span class="logo">N</span><span>Nickels</span></a>
+        <a class="marke" href="#/"><span class="logo" style="font-size:11.5px;letter-spacing:-.02em">C&amp;D</span><span>Finanzen Cani &amp; Dani</span></a>
         <nav class="pillen">
           <a href="#/" class={bereichAktiv === 'start' ? 'aktiv' : ''}><Icon n="start" groesse={17} /> <span>Start</span></a>
           <a href="#/haushalt/einkauf" class={bereichAktiv === 'haushalt' ? 'aktiv' : ''}><Icon n="haus" groesse={17} /> <span>Haushalt</span></a>
