@@ -7,6 +7,7 @@ import { heute, neueId } from '../speicher/daten';
 import { NUMMER_FORMATE, STANDARD_FORMAT, format as nummernFormat, kreis, mitJahr, naechsteLfd, pruefeFormat, rechnungsnummer } from '../kern/nummer';
 import { Feld, pdfUrl } from '../ui';
 import { Icon } from '../icons';
+import { bankZuIban, ibanGueltig } from '../kern/bic';
 import { fussHatSteuerangabe, standardAbsenderZeile, standardFussSpalten } from '../kern/pdf';
 
 const FARBEN = ['#1f3a5f', '#3d3d3d', '#a85a49', '#5b7f56', '#7a5c8f', '#2f6f73', '#b7863b'];
@@ -80,6 +81,24 @@ export function FirmaFormular({ id, neu, start }: { id?: string; neu?: boolean; 
     }
   }
 
+  const [ibanInfo, setIbanInfo] = useState<string | undefined>();
+  const [autoBank, setAutoBank] = useState<{ bic: string; bank: string } | undefined>();
+  async function ibanAendern(v: string) {
+    // Automatisch eingetragene Bankdaten verwerfen, sobald sich die IBAN ändert
+    setF((x) => (autoBank && x.bic === autoBank.bic ? { ...x, iban: v, bic: '', bank: '' } : { ...x, iban: v }));
+    const roh = v.replace(/\s/g, '');
+    if (roh.length < 15) return setIbanInfo(undefined);
+    if (!ibanGueltig(roh)) return setIbanInfo(roh.length >= 22 ? 'Die IBAN stimmt nicht – bitte noch einmal prüfen (Prüfziffer passt nicht).' : undefined);
+    try {
+      const b = await bankZuIban(roh);
+      if (b) {
+        setF((x) => ({ ...x, bic: b.bic, bank: b.bank }));
+        setAutoBank(b);
+        setIbanInfo(`Erkannt: ${b.bank} · BIC ${b.bic}`);
+      } else setIbanInfo(roh.startsWith('DE') ? 'IBAN gültig. Die Bank ist nicht im Verzeichnis – BIC bitte selbst eintragen.' : 'IBAN gültig. Bei ausländischen Konten BIC bitte selbst eintragen.');
+    } catch { setIbanInfo('IBAN gültig. BIC konnte gerade nicht automatisch ermittelt werden.'); }
+  }
+
   const fokus = (b: Bereich) => {
     setBereich(b);
     document.getElementById(`bereich-${b}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -128,9 +147,10 @@ export function FirmaFormular({ id, neu, start }: { id?: string; neu?: boolean; 
         </div></div>
 
         <div class="karte"><h2>Bankverbindung</h2><div class="raster">
-          <Feld label="Bank" wert={f.bank} setze={s('bank')} breite={2} platzhalter="z. B. Commerzbank" />
-          <Feld label="IBAN" wert={f.iban} setze={s('iban')} breite={3} pflicht />
-          <Feld label="BIC" wert={f.bic} setze={s('bic')} breite={1} />
+          <Feld label="IBAN" wert={f.iban} setze={ibanAendern} breite={3} pflicht platzhalter="DE.. .... .... .... .... .."
+            hilfe={ibanInfo} />
+          <Feld label="BIC" wert={f.bic} setze={s('bic')} breite={1} platzhalter="automatisch" />
+          <Feld label="Bank" wert={f.bank} setze={s('bank')} breite={2} platzhalter="automatisch" />
         </div></div>
         <div class="leiste"><button type="button" class="knopf zweit" onClick={() => { setReiter('briefpapier'); window.scrollTo(0, 0); }}>Weiter zum Briefpapier <Icon n="pfeil" groesse={16} /></button></div>
       </>}
