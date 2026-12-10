@@ -375,3 +375,10 @@ button.weg:hover{background:#f6e4de;color:var(--rot)}
 .pdf-fenster .pdf-vorschau{margin-top:0}
 .pdf-fenster .pdf-leiste{padding-right:46px}
 .pdf-zu{position:absolute;top:12px;right:12px;width:36px;height:36px;border-radius:50%;border:0;background:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 1px 4px rgba(0,0,0,.12);color:var(--text)}
+.ziel-wahl{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:2px 0 6px}
+.ziel-wahl>button{border:1px solid var(--linie);background:#fff;border-radius:999px;padding:7px 13px;font:inherit;font-size:13.5px;cursor:pointer;color:var(--text)}
+.ziel-wahl>button.aktiv{background:var(--blau-zart);border-color:var(--blau);color:var(--blau-dunkel);font-weight:600}
+.ziel-eigen{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--text2);margin-left:6px}
+.ziel-eigen input{width:70px;padding:6px 8px}
+.vorschlag-chips button.aktiv{border-color:var(--blau);background:var(--blau-zart);color:var(--blau-dunkel)}
+.karte.bereich .feld+.feld{margin-top:14px}

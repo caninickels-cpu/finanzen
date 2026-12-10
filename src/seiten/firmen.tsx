@@ -3,13 +3,13 @@ import { useApp } from '../app';
 import type { Firma, MailAnbieter, MailEinstellung } from '../kern/typen';
 import { MAIL_VORLAGEN, STANDARD_BETREFF, STANDARD_TEXT } from '../kern/typen';
 import { pruefeFirma } from '../kern/pruefung';
-import { heute, neueId } from '../speicher/daten';
+import { heute, neueId, plusTage } from '../speicher/daten';
 import { NUMMER_FORMATE, STANDARD_FORMAT, format as nummernFormat, kreis, mitJahr, naechsteLfd, pruefeFormat, rechnungsnummer } from '../kern/nummer';
 import { Feld, pdfUrl } from '../ui';
 import { Icon } from '../icons';
 import { bankZuIban, ibanGueltig } from '../kern/bic';
 import { PdfFenster } from '../pdfvorschau';
-import { PLATZHALTER, standardText, TEXT_TITEL, VORSCHLAEGE, type TextArt } from '../kern/texte';
+import { fuelle, PLATZHALTER, standardText, TEXT_TITEL, VORSCHLAEGE, ZAHLUNGSZIELE, type TextArt } from '../kern/texte';
 import { fussHatSteuerangabe, standardAbsenderZeile, standardFussSpalten } from '../kern/pdf';
 
 const FARBEN = ['#1f3a5f', '#3d3d3d', '#a85a49', '#5b7f56', '#7a5c8f', '#2f6f73', '#b7863b'];
@@ -46,8 +46,8 @@ const LEER: Firma = {
   steuernummer: '', ustIdNr: '', kleinunternehmer: false, bank: '', iban: '', bic: '', praefix: 'RE', zahlungszielTage: 14, fusstext: '',
 };
 
-type Reiter = 'daten' | 'briefpapier' | 'rechnungen' | 'texte' | 'mail';
-type Bereich = 'logo' | 'kopf' | 'absender' | 'fuss' | 'farbe' | 'schluss';
+type Reiter = 'daten' | 'briefpapier' | 'rechnungen' | 'mail';
+type Bereich = 'logo' | 'kopf' | 'absender' | 'einleitung' | 'zahlung' | 'schluss' | 'fuss' | 'farbe';
 
 const FUSS_TITEL = ['Firma & Anschrift', 'Kontakt', 'Bankverbindung', 'Steuer'];
 
@@ -152,9 +152,8 @@ export function FirmaFormular({ id, neu, start }: { id?: string; neu?: boolean; 
 
       <div class="reiter">
         <button type="button" class={reiter === 'daten' ? 'aktiv' : ''} onClick={() => setReiter('daten')}><Icon n="firma" groesse={17} /> Firmendaten</button>
-        <button type="button" class={reiter === 'briefpapier' ? 'aktiv' : ''} onClick={() => setReiter('briefpapier')}><Icon n="blatt" groesse={17} /> Briefpapier (Kopf- & Fußzeile)</button>
-        <button type="button" class={reiter === 'rechnungen' ? 'aktiv' : ''} onClick={() => setReiter('rechnungen')}><Icon n="rechnung" groesse={17} /> Rechnungsnummern & Zahlungsziel</button>
-        <button type="button" class={reiter === 'texte' ? 'aktiv' : ''} onClick={() => setReiter('texte')}><Icon n="stift" groesse={17} /> Texte</button>
+        <button type="button" class={reiter === 'briefpapier' ? 'aktiv' : ''} onClick={() => setReiter('briefpapier')}><Icon n="blatt" groesse={17} /> Briefpapier & Texte</button>
+        <button type="button" class={reiter === 'rechnungen' ? 'aktiv' : ''} onClick={() => setReiter('rechnungen')}><Icon n="rechnung" groesse={17} /> Rechnungsnummern</button>
         <button type="button" class={reiter === 'mail' ? 'aktiv' : ''} onClick={() => setReiter('mail')}><Icon n="mail" groesse={17} /> E-Mail-Versand</button>
       </div>
 
@@ -225,8 +224,30 @@ export function FirmaFormular({ id, neu, start }: { id?: string; neu?: boolean; 
                 platzhalter={standardAbsenderZeile(f)} hilfe="Erscheint im Fenster des Briefumschlags. Leer lassen = automatisch aus eurer Anschrift." />
             </div>
 
+            <div id="bereich-einleitung" class={`karte bereich ${bereich === 'einleitung' ? 'aktiv' : ''}`} onFocusIn={() => setBereich('einleitung')}>
+              <h2><span class="nr">4</span> Text über den Positionen</h2>
+              <TextStandard f={f} setF={setF} art="einleitung" hilfe="Steht direkt unter „Rechnung“, vor der Positionstabelle." />
+            </div>
+
+            <div id="bereich-zahlung" class={`karte bereich ${bereich === 'zahlung' ? 'aktiv' : ''}`} onFocusIn={() => setBereich('zahlung')}>
+              <h2><span class="nr">5</span> Zahlungsbedingungen</h2>
+              <div class="feld"><label>Zahlungsziel</label>
+                <div class="ziel-wahl">
+                  {ZAHLUNGSZIELE.map((z) => <button type="button" class={f.zahlungszielTage === z.tage ? 'aktiv' : ''} onClick={() => setF({ ...f, zahlungszielTage: z.tage })}>{z.tage === 0 ? 'Sofort nach Erhalt' : `${z.tage} Tage`}</button>)}
+                  <label class="ziel-eigen">eigene: <input type="number" min={0} max={365} value={f.zahlungszielTage} onInput={(e) => setF({ ...f, zahlungszielTage: Math.max(0, Number((e.target as HTMLInputElement).value) || 0) })} /> Tage</label>
+                </div>
+                <span class="hilfe">Gilt für neue Rechnungen – in jeder Rechnung unter „Zahlbar“ einzeln änderbar.</span>
+              </div>
+              <TextStandard f={f} setF={setF} art="zahlung" hilfe="Steht unter dem Gesamtbetrag." />
+            </div>
+
+            <div id="bereich-schluss" class={`karte bereich ${bereich === 'schluss' ? 'aktiv' : ''}`} onFocusIn={() => setBereich('schluss')}>
+              <h2><span class="nr">6</span> Schlusstext</h2>
+              <TextStandard f={f} setF={setF} art="schluss" hilfe="Steht am Ende der Rechnung, z. B. Dank und Grußformel." />
+            </div>
+
             <div id="bereich-fuss" class={`karte bereich ${bereich === 'fuss' ? 'aktiv' : ''}`} onFocusIn={() => setBereich('fuss')}>
-              <h2><span class="nr">4</span> Fußzeile</h2>
+              <h2><span class="nr">7</span> Fußzeile</h2>
               <div class="wahl">
                 <label class="check"><input type="radio" name="fuss" checked={!eigeneFuss} onChange={() => setF({ ...f, fussSpalten: undefined })} />
                   <span><b>Automatisch</b><br /><span class="hilfe">Aus Firmendaten, Bank und Steuernummer – immer aktuell.</span></span></label>
@@ -248,7 +269,7 @@ export function FirmaFormular({ id, neu, start }: { id?: string; neu?: boolean; 
             </div>
 
             <div id="bereich-farbe" class={`karte bereich ${bereich === 'farbe' ? 'aktiv' : ''}`} onFocusIn={() => setBereich('farbe')}>
-              <h2><span class="nr">5</span> Farbe</h2>
+              <h2><span class="nr">8</span> Farbe</h2>
               <p class="hilfe" style="margin:-4px 0 10px">Für den Titel „Rechnung“ und den Kopf der Positionstabelle.</p>
               <div class="farben">
                 {FARBEN.map((c) => <button type="button" class={`farbe ${(f.farbe ?? FARBEN[0]) === c ? 'aktiv' : ''}`} style={{ background: c }} onClick={() => { setBereich('farbe'); setF({ ...f, farbe: c }); }} aria-label={c} />)}
@@ -256,12 +277,16 @@ export function FirmaFormular({ id, neu, start }: { id?: string; neu?: boolean; 
               </div>
             </div>
 
-            <div id="bereich-schluss" class={`karte bereich ${bereich === 'schluss' ? 'aktiv' : ''}`} onFocusIn={() => setBereich('schluss')}>
-              <h2><span class="nr">6</span> Schlusstext</h2>
-              <div class="feld"><label>Text am Ende jeder Rechnung (Standard, optional)</label>
-                <textarea rows={3} value={standardText(f, 'schluss')} placeholder="z. B. Vielen Dank für Ihren Auftrag!" onInput={(e) => setF({ ...f, texte: { ...(f.texte ?? {}), schluss: (e.target as HTMLTextAreaElement).value } })} />
-                <span class="hilfe">Wird in jeder neuen Rechnung vorausgefüllt und lässt sich dort ändern. Alle Texte findest du unter dem Reiter „Texte“.</span></div>
-            </div>
+            {(f.textBausteine ?? []).length > 0 && <div class="karte">
+              <h2>Eigene Textvorschläge</h2>
+              <p class="hilfe" style="margin:-4px 0 10px">In Rechnungen unter „Vorschläge“ gemerkte Texte.</p>
+              <table class="liste"><tbody>
+                {(f.textBausteine ?? []).map((b, i) => (
+                  <tr><td class="grau" style="width:150px">{TEXT_TITEL[b.art]}</td><td style="white-space:pre-line">{b.text}</td>
+                    <td class="r"><button type="button" class="weg" title="Löschen" onClick={() => setF({ ...f, textBausteine: f.textBausteine!.filter((_, j) => j !== i) })}><Icon n="papierkorb" groesse={16} /></button></td></tr>
+                ))}
+              </tbody></table>
+            </div>}
           </div>
 
           <div class="brief-rechts">
@@ -276,8 +301,6 @@ export function FirmaFormular({ id, neu, start }: { id?: string; neu?: boolean; 
       )}
 
       {reiter === 'rechnungen' && <NummernBereich f={f} setF={setF} nummernkreis={vorhanden && daten.aktiv?.firma.id === vorhanden.id ? daten.aktiv.index.nummernkreis : {}} />}
-
-      {reiter === 'texte' && <TexteBereich f={f} setF={setF} />}
 
       {reiter === 'mail' && <MailBereich f={f} setF={setF} />}
 
@@ -316,19 +339,24 @@ function BriefVorschau({ f, logoUrl, aktiv, waehle }: { f: Firma; logoUrl?: stri
       <div class="platzhalter klein" style="top:calc(var(--mm)*50);left:calc(var(--mm)*122);width:calc(var(--mm)*68)">
         <div><span>Rechnungsnr.</span><b>{rechnungsnummer(f, heute(), 1)}</b></div><div><span>Rechnungsdatum</span><b>{heute().split('-').reverse().join('.')}</b></div><div><span>Leistungsdatum</span><b>{heute().split('-').reverse().join('.')}</b></div>
       </div>
-      {zone('farbe', 5, { top: 'calc(var(--mm)*92)', left: 'calc(var(--mm)*23)', width: 'calc(var(--mm)*169)' },
+      {zone('einleitung', 4, { top: 'calc(var(--mm)*90)', left: 'calc(var(--mm)*23)', width: 'calc(var(--mm)*169)', fontSize: 'calc(var(--mm)*3.2)', color: '#333', lineHeight: '1.35' },
         <>
-          <div style={{ color: farbe, fontWeight: 600, fontSize: 'calc(var(--mm)*5.3)' }}>Rechnung</div>
-          <div style={{ background: farbe, height: 'calc(var(--mm)*6)', marginTop: 'calc(var(--mm)*4)', borderRadius: '1px' }} />
-          {[0, 1, 2].map(() => <div class="zeile-grau" />)}
+          <div style={{ color: farbe, fontWeight: 600, fontSize: 'calc(var(--mm)*5.3)', marginBottom: 'calc(var(--mm)*2)' }}>Rechnung</div>
+          {standardText(f, 'einleitung') ? standardText(f, 'einleitung').split(/\r?\n/).slice(0, 3).map((z) => <div>{z.replace(/\{kunde\}/g, 'Kunde GmbH')}</div>) : <div class="leerhinweis">Text über den Positionen (optional)</div>}
+        </>)}
+      {zone('farbe', 8, { top: 'calc(var(--mm)*115)', left: 'calc(var(--mm)*23)', width: 'calc(var(--mm)*169)' },
+        <>
+          <div style={{ background: farbe, height: 'calc(var(--mm)*6)', borderRadius: '1px' }} />
+          {[0, 1].map(() => <div class="zeile-grau" />)}
           <div class="summe-grau" />
         </>)}
-      {zone('schluss', 6, { top: 'calc(var(--mm)*150)', left: 'calc(var(--mm)*23)', width: 'calc(var(--mm)*169)', fontSize: 'calc(var(--mm)*3.3)', color: '#333', lineHeight: '1.35' },
-        <>
-          <div style="color:#999">{standardText(f, 'zahlung').replace(/\{[a-z]+\}/g, '…')}</div>
-          {standardText(f, 'schluss') ? standardText(f, 'schluss').split(/\r?\n/).map((z) => <div>{z}</div>) : <div class="leerhinweis">Schlusstext (optional)</div>}
-        </>)}
-      {zone('fuss', 4, { bottom: 'calc(var(--mm)*8)', left: 'calc(var(--mm)*23)', width: 'calc(var(--mm)*169)', borderTop: '1px solid #ddd', paddingTop: 'calc(var(--mm)*2)' },
+      {zone('zahlung', 5, { top: 'calc(var(--mm)*148)', left: 'calc(var(--mm)*23)', width: 'calc(var(--mm)*169)', fontSize: 'calc(var(--mm)*3.2)', color: '#333', lineHeight: '1.35' },
+        standardText(f, 'zahlung')
+          ? <div>{fuelle(standardText(f, 'zahlung'), { r: { id: '', art: 'rechnung', status: 'entwurf', datum: heute(), faelligAm: plusTage(heute(), f.zahlungszielTage ?? 14), kundeId: '', positionen: [], nummer: rechnungsnummer(f, heute(), 1) }, firma: f, bruttoCent: 59500 })}</div>
+          : <div class="leerhinweis">Zahlungshinweis (optional)</div>)}
+      {zone('schluss', 6, { top: 'calc(var(--mm)*166)', left: 'calc(var(--mm)*23)', width: 'calc(var(--mm)*169)', fontSize: 'calc(var(--mm)*3.2)', color: '#333', lineHeight: '1.35' },
+        standardText(f, 'schluss') ? <div style="white-space:pre-line">{fuelle(standardText(f, 'schluss'), { r: { id: '', art: 'rechnung', status: 'entwurf', datum: heute(), kundeId: '', positionen: [] }, firma: f, bruttoCent: 0 })}</div> : <div class="leerhinweis">Schlusstext (optional)</div>)}
+      {zone('fuss', 7, { bottom: 'calc(var(--mm)*8)', left: 'calc(var(--mm)*23)', width: 'calc(var(--mm)*169)', borderTop: '1px solid #ddd', paddingTop: 'calc(var(--mm)*2)' },
         <div style="display:grid;grid-template-columns:24fr 21fr 33fr 22fr;gap:calc(var(--mm)*1)">
           {spalten.map((sp) => <div style="font-size:calc(var(--mm)*2.3);color:#666;line-height:1.4;white-space:pre-line;overflow:hidden">{sp.split(/\r?\n/).slice(0, 5).join('\n')}</div>)}
         </div>)}
@@ -336,33 +364,18 @@ function BriefVorschau({ f, logoUrl, aktiv, waehle }: { f: Firma; logoUrl?: stri
   );
 }
 
-function TexteBereich({ f, setF }: { f: Firma; setF: (f: Firma) => void }) {
-  const arten: TextArt[] = ['einleitung', 'zahlung', 'schluss'];
+function TextStandard({ f, setF, art, hilfe }: { f: Firma; setF: (f: Firma) => void; art: TextArt; hilfe: string }) {
+  const wert = standardText(f, art);
+  const setze = (t: string) => setF({ ...f, texte: { ...(f.texte ?? {}), [art]: t } });
+  const beispiel = fuelle(wert, { r: { id: '', art: 'rechnung', status: 'entwurf', datum: heute(), faelligAm: plusTage(heute(), f.zahlungszielTage ?? 14), kundeId: '', positionen: [], nummer: rechnungsnummer(f, heute(), 1) }, firma: f, kunde: { name: 'Café Lindenblatt' } as any, bruttoCent: 59500 });
   return (
-    <>
-      <div class="karte">
-        <h2>Standardtexte für neue Rechnungen</h2>
-        <p class="hilfe" style="margin:-4px 0 16px">Diese Texte stehen in jeder neuen Rechnung schon drin – ihr könnt sie dort jederzeit für die einzelne Rechnung ändern. Feld leer lassen = Text weglassen.</p>
-        {arten.map((art) => (
-          <div class="feld" style="margin-bottom:16px"><label>{TEXT_TITEL[art]}</label>
-            <textarea rows={3} value={standardText(f, art)} onInput={(e) => setF({ ...f, texte: { ...(f.texte ?? {}), [art]: (e.target as HTMLTextAreaElement).value } })} />
-            <div class="vorschlag-chips">{VORSCHLAEGE[art].map((t) => <button type="button" onClick={() => setF({ ...f, texte: { ...(f.texte ?? {}), [art]: t } })}>{t.split('\n')[0].slice(0, 48)}{t.length > 48 ? ' …' : ''}</button>)}</div>
-          </div>
-        ))}
-        <p class="hilfe" style="margin:0">Platzhalter werden beim Erstellen automatisch ersetzt: {PLATZHALTER.map(([p, t]) => <span><code>{p}</code> {t} · </span>)}</p>
-      </div>
-      <div class="karte">
-        <h2>Eigene Textvorschläge</h2>
-        {!(f.textBausteine ?? []).length ? <p class="hilfe" style="margin:0">Noch keine. In der Rechnung unter „Vorschläge“ → „Diesen Text als eigenen Vorschlag merken“ speichern.</p> : (
-          <table class="liste"><tbody>
-            {(f.textBausteine ?? []).map((b, i) => (
-              <tr><td class="grau" style="width:170px">{TEXT_TITEL[b.art]}</td><td style="white-space:pre-line">{b.text}</td>
-                <td class="r"><button type="button" class="weg" title="Löschen" onClick={() => setF({ ...f, textBausteine: f.textBausteine!.filter((_, j) => j !== i) })}><Icon n="papierkorb" groesse={16} /></button></td></tr>
-            ))}
-          </tbody></table>
-        )}
-      </div>
-    </>
+    <div class="feld">
+      <label>Standardtext (in jeder Rechnung änderbar · leer = weglassen)</label>
+      <textarea rows={3} value={wert} onInput={(e) => setze((e.target as HTMLTextAreaElement).value)} />
+      <div class="vorschlag-chips">{VORSCHLAEGE[art].map((t) => <button type="button" class={t === wert ? 'aktiv' : ''} onClick={() => setze(t)}>{t.split('\n')[0].replace(/\{[a-z]+\}/g, '…').slice(0, 52)}{t.length > 52 ? ' …' : ''}</button>)}</div>
+      {wert.includes('{') && <span class="hilfe">So erscheint es z. B.: „{beispiel}“</span>}
+      <span class="hilfe">{hilfe} Platzhalter: {PLATZHALTER.map(([p]) => p).join(' ')}</span>
+    </div>
   );
 }
 
@@ -434,9 +447,7 @@ function NummernBereich({ f, setF, nummernkreis }: { f: Firma; setF: (f: Firma) 
         {startWert && startWert > vergeben + 1 && <p class="hilfe" style="margin:8px 0 0">Nächste Rechnung wird <b>{beispiel(d, naechste)}</b>.</p>}
       </div>
 
-      <div class="karte"><h2>Zahlungsziel</h2><div class="raster">
-        <Feld label="Zahlungsziel in Tagen" wert={f.zahlungszielTage} setze={(v) => setF({ ...f, zahlungszielTage: Number(v) || 0 })} typ="number" breite={2} hilfe="Fälligkeit = Rechnungsdatum + diese Tage" />
-      </div></div>
+
     </>
   );
 }

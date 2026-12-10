@@ -151,7 +151,7 @@ export function baueInvoice(r: Rechnung, firma: Firma, kunde: Kunde, format: For
       ],
       'cac:PaymentTerms': istStorno
         ? { 'cbc:Note': 'Der Betrag wird verrechnet bzw. erstattet.' }
-        : { 'cbc:Note': `Zahlbar ohne Abzug bis ${datumDe(r.faelligAm!)}.` },
+        : { 'cbc:Note': !r.faelligAm || r.faelligAm <= r.datum ? 'Zahlbar sofort nach Erhalt der Rechnung ohne Abzug.' : `Zahlbar ohne Abzug bis ${datumDe(r.faelligAm)}.` },
       // Gesamtrabatt: je Steuersatz ein Abschlag (BG-20)
       'cac:AllowanceCharge': s.rabattCent ? s.gruppen.filter((g) => g.rabattCent).map((g) => ohneLeere({
         'cbc:ChargeIndicator': 'false',

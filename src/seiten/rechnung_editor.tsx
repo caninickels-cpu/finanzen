@@ -5,7 +5,7 @@ import type { Kunde, Position, Rechnung, Steuerfall } from '../kern/typen';
 import { EINHEITEN, EU_LAENDER, LAENDER, steuerfallInfo } from '../kern/typen';
 import { euro, euroZuCent, kategorieVon, summen, zeileNettoCent } from '../kern/betraege';
 import { pruefeRechnung } from '../kern/pruefung';
-import { standardText } from '../kern/texte';
+import { standardText, ZAHLUNGSZIELE, zielTage } from '../kern/texte';
 import { TextBaustein } from './textbaustein';
 import { PdfVorschau } from '../pdfvorschau';
 import { naechsteLfd, rechnungsnummer } from '../kern/nummer';
@@ -100,7 +100,7 @@ export function RechnungEditor({ id }: { id?: string }) {
     let erechnung: string | undefined;
     if (!p.fehler.length && kunde) {
       await aktion('Erzeuge Test-E-Rechnung …', async () => {
-        const probe = { ...x, nummer: rechnungsnummer(fd.firma, x.datum, naechsteLfd(fd.firma, fd.index.nummernkreis, x.datum)), faelligAm: plusTage(x.datum, fd.firma.zahlungszielTage) };
+        const probe = { ...x, nummer: rechnungsnummer(fd.firma, x.datum, naechsteLfd(fd.firma, fd.index.nummernkreis, x.datum)), faelligAm: plusTage(x.datum, zielTage(x, fd.firma)) };
         try {
           await erzeugeXRechnung(probe, fd.firma, kunde);
           erechnung = 'E-Rechnung (XRechnung + ZUGFeRD) lässt sich erzeugen. Nach dem Ausstellen prüft GitHub sie zusätzlich automatisch mit dem offiziellen KoSIT-Validator.';
@@ -157,6 +157,11 @@ export function RechnungEditor({ id }: { id?: string }) {
                 {(r.leistungBis || zeitraum) ? <><span>–</span><input type="date" value={r.leistungBis ?? ''} onInput={setze('leistungBis')} /></>
                   : <a class="hilfe" onClick={() => setZeitraum(true)}>Zeitraum</a>}
               </div></div>
+            <div class="meta-zeile"><span>Zahlbar</span>
+              <select value={String(zielTage(r, fd.firma))} onChange={(e) => setR({ ...r, zahlungszielTage: Number((e.target as HTMLSelectElement).value) })}>
+                {[...ZAHLUNGSZIELE, ...(ZAHLUNGSZIELE.some((z) => z.tage === zielTage(r, fd.firma)) ? [] : [{ tage: zielTage(r, fd.firma), text: `Innerhalb von ${zielTage(r, fd.firma)} Tagen` }])]
+                  .map((z) => <option value={String(z.tage)}>{z.text}</option>)}
+              </select></div>
             <div class="meta-zeile"><span>Ihre Referenz</span><input type="text" value={r.ihreReferenz ?? ''} onInput={setze('ihreReferenz')} placeholder="optional" /></div>
             {!klein && <div class="meta-zeile"><span>Rechnungsart</span>
               <select value={r.steuerfall ?? 'inland'} onChange={(e) => setR({ ...r, steuerfall: (e.target as HTMLSelectElement).value as Steuerfall })}>

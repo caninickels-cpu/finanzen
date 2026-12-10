@@ -18,6 +18,7 @@ import { erzeugeRechnungsPdf, type Schriften } from '../kern/pdf';
 import { erzeugeXRechnung, erzeugeZugferd } from '../kern/erechnung';
 import { pruefeRechnung } from '../kern/pruefung';
 import { kreis, naechsteLfd, rechnungsnummer } from '../kern/nummer';
+import { standardText, zielTage } from '../kern/texte';
 import { abgleich, liesKontoauszug, type Umsatz } from '../kern/bank';
 import type { EinkaufEintrag, Fixkosten, HaushaltAusgabe } from '../kern/haushalt';
 import type { Betriebsbuchung } from '../kern/euer';
@@ -303,7 +304,7 @@ export class Daten {
         ...entwurf,
         status: 'ausgestellt',
         nummer,
-        faelligAm: plusTage(entwurf.datum, firma.zahlungszielTage),
+        faelligAm: plusTage(entwurf.datum, zielTage(entwurf, firma)),
         firma,
         kunde: kunde!,
         ausgestelltAm: new Date().toISOString(),
@@ -356,7 +357,7 @@ export class Daten {
     const d = heute();
     const r: Rechnung = {
       id: 'muster', art: 'rechnung', status: 'entwurf', nummer: rechnungsnummer(firma, d, naechsteLfd(firma, {}, d)), datum: d,
-      faelligAm: plusTage(d, firma.zahlungszielTage || 14), kundeId: 'm', betreff: 'Muster', einleitung: 'Vielen Dank für Ihren Auftrag. Wir berechnen Ihnen folgende Leistungen:',
+      faelligAm: plusTage(d, zielTage({}, firma)), kundeId: 'm', betreff: 'Muster', einleitung: standardText(firma, 'einleitung'), zahlungstext: standardText(firma, 'zahlung'), schlusstext: standardText(firma, 'schluss'),
       positionen: [
         { beschreibung: 'Beispielleistung\nmit kurzer Beschreibung', menge: '3', einheit: 'HUR', einzelpreisCent: 8500, ustSatz: 19 },
         { beschreibung: 'Material', menge: '1', einheit: 'LS', einzelpreisCent: 4990, ustSatz: 19 },
@@ -370,7 +371,7 @@ export class Daten {
   async vorschau(r: Rechnung): Promise<Uint8Array> {
     const fd = this.aktiv!;
     const kunde = fd.kunden.find((k) => k.id === r.kundeId);
-    const v = { ...r, faelligAm: plusTage(r.datum, fd.firma.zahlungszielTage) };
+    const v = { ...r, faelligAm: plusTage(r.datum, zielTage(r, fd.firma)) };
     return erzeugeRechnungsPdf(v, fd.firma, kunde, await this.schriften(), {
       entwurf: true,
       ...(fd.logo ? { logo: fd.logo.bytes, logoTyp: fd.logo.typ } : {}),

@@ -19,7 +19,9 @@ export const VORSCHLAEGE: Record<TextArt, string[]> = {
     'Für die im Leistungszeitraum erbrachten Leistungen berechnen wir Ihnen:',
   ],
   zahlung: [
-    'Bitte überweisen Sie den Betrag von {betrag} bis zum {faellig} unter Angabe der Rechnungsnummer {nummer} auf das unten genannte Konto.',
+    'Bitte überweisen Sie den Betrag von {betrag} {zahlungsbedingung} unter Angabe der Rechnungsnummer {nummer} auf das unten genannte Konto.',
+    'Zahlbar {zahlungsbedingung} ohne Abzug.',
+    'Zahlbar sofort nach Erhalt der Rechnung ohne Abzug.',
     'Zahlbar innerhalb von {zahlungsziel} Tagen ohne Abzug bis zum {faellig}.',
     'Der Rechnungsbetrag ist sofort fällig. Bitte überweisen Sie {betrag} unter Angabe der Rechnungsnummer {nummer}.',
     'Der Rechnungsbetrag wurde bereits dankend erhalten.',
@@ -36,6 +38,7 @@ export const PLATZHALTER: [string, string][] = [
   ['{kunde}', 'Name des Kunden'],
   ['{betrag}', 'Gesamtbetrag'],
   ['{faellig}', 'Fälligkeitsdatum'],
+  ['{zahlungsbedingung}', '„bis zum …“ bzw. „sofort nach Erhalt der Rechnung“'],
   ['{nummer}', 'Rechnungsnummer'],
   ['{datum}', 'Rechnungsdatum'],
   ['{zahlungsziel}', 'Zahlungsziel in Tagen'],
@@ -63,8 +66,25 @@ export function fuelle(text: string, w: { r: Rechnung; firma: Firma; kunde?: Kun
     '{nummer}': w.r.nummer ?? '',
     '{datum}': de(w.r.datum),
     '{zahlungsziel}': String(tage ?? ''),
+    '{zahlungsbedingung}': zahlungsbedingung(tage ?? 0, w.r.faelligAm),
     '{inhaber}': w.firma.inhaber || w.firma.name,
     '{firma}': w.firma.name,
   };
-  return text.replace(/\{(kunde|betrag|faellig|nummer|datum|zahlungsziel|inhaber|firma)\}/g, (m) => werte[m] ?? m);
+  return text.replace(/\{(kunde|betrag|faellig|nummer|datum|zahlungsziel|zahlungsbedingung|inhaber|firma)\}/g, (m) => werte[m] ?? m);
 }
+
+export const ZAHLUNGSZIELE: { tage: number; text: string }[] = [
+  { tage: 0, text: 'Sofort nach Erhalt der Rechnung' },
+  { tage: 7, text: 'Innerhalb von 7 Tagen' },
+  { tage: 10, text: 'Innerhalb von 10 Tagen' },
+  { tage: 14, text: 'Innerhalb von 14 Tagen' },
+  { tage: 30, text: 'Innerhalb von 30 Tagen' },
+];
+
+/** "bis zum 24.12.2026" bzw. "sofort nach Erhalt der Rechnung" */
+export function zahlungsbedingung(tage: number, faelligAm?: string): string {
+  return tage <= 0 || !faelligAm ? 'sofort nach Erhalt der Rechnung' : `bis zum ${de(faelligAm)}`;
+}
+
+/** Zahlungsziel einer Rechnung in Tagen */
+export const zielTage = (r: Pick<Rechnung, 'zahlungszielTage'>, firma: Pick<Firma, 'zahlungszielTage'>) => r.zahlungszielTage ?? firma.zahlungszielTage ?? 14;

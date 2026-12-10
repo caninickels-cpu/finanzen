@@ -179,6 +179,8 @@ export interface Rechnung {
   bemerkung?: string;
   /** Zahlungshinweis unter den Summen (undefined = Standardtext) */
   zahlungstext?: string;
+  /** Zahlungsziel nur für diese Rechnung (0 = sofort nach Erhalt); leer = Standard der Firma */
+  zahlungszielTage?: number;
   /** Schlusstext (undefined = Standard der Firma) */
   schlusstext?: string;
   ihreReferenz?: string; // Bestellnummer o. ä. des Kunden (BT-10, falls keine Leitweg-ID)
