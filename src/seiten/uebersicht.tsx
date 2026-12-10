@@ -3,6 +3,7 @@ import { euro, summen } from '../kern/betraege';
 import { heute } from '../speicher/daten';
 import { Icon } from '../icons';
 import { datum, StatusBadge } from '../ui';
+import { MAHNSTUFEN, naechsteStufe } from '../kern/mahnung';
 
 const MONATE = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
 
@@ -24,6 +25,8 @@ export function Uebersicht() {
   const offen = offene.reduce((s, x) => s + x.bruttoCent, 0);
   const ueberfaellig = offene.filter((x) => x.faelligAm && x.faelligAm < heute());
   const ueber = ueberfaellig.reduce((s, x) => s + x.bruttoCent, 0);
+  const zuMahnen = offene.map((e) => ({ e, stufe: naechsteStufe(e, heute()) })).filter((x) => x.stufe !== undefined);
+  const offeneAngebote = fd.angebote.filter((a) => a.status !== 'entwurf' && a.angebotStatus === 'offen');
   const fehlend = !fd.firma.iban || !fd.firma.telefon || !fd.firma.email;
   const aktMonat = new Date().getMonth();
 
@@ -41,11 +44,30 @@ export function Uebersicht() {
         <div class="meldung warn">Für E-Rechnungen fehlen noch Firmendaten (Telefon, E-Mail oder IBAN). <a href={`#/firmen/${fd.firma.id}`}>Jetzt ergänzen →</a></div>
       )}
 
+      {zuMahnen.length > 0 && (
+        <div class="karte erinnerung">
+          <div class="erinnerung-kopf"><Icon n="uhr" groesse={20} /><div><b>{zuMahnen.length === 1 ? '1 Rechnung ist überfällig' : `${zuMahnen.length} Rechnungen sind überfällig`}</b><span class="grau"> · zusammen {euro(zuMahnen.reduce((s, x) => s + x.e.bruttoCent, 0))}</span></div></div>
+          {zuMahnen.map(({ e, stufe }) => {
+            const letzte = e.mahnungen?.[e.mahnungen.length - 1];
+            return (
+              <div class="erinnerung-zeile">
+                <div><b>{e.nummer}</b> · {e.kundeName} · {euro(e.bruttoCent)}
+                  <div class="grau klein">{letzte ? `${MAHNSTUFEN[letzte.stufe]} vom ${datum(letzte.datum)} – Frist am ${datum(letzte.frist)} abgelaufen` : `fällig seit ${datum(e.faelligAm)}`}</div></div>
+                <div class="leiste" style="margin:0">
+                  <button class="knopf zweit klein-knopf" onClick={() => gehe(`/rechnungen/${e.nummer}`)}>Bezahlt?</button>
+                  <button class="knopf klein-knopf" onClick={() => gehe(`/rechnungen/${e.nummer}?mahnen=1`)}>{MAHNSTUFEN[stufe!]} erstellen</button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
       <div class="kacheln">
         <div class="kachel"><div class="lbl">Umsatz {jahr}</div><div class="wert">{euro(umsatz)}</div><div class="neben">netto · {((n) => `${n} Rechnung${n === 1 ? '' : 'en'}`)(imJahr.filter((x) => x.art === 'rechnung').length)}</div></div>
         <div class="kachel klickbar" onClick={() => gehe('/rechnungen?filter=offen')}><div class="lbl">Offen</div><div class="wert">{euro(offen)}</div><div class="neben">{offene.length} Rechnung{offene.length === 1 ? '' : 'en'}</div></div>
         <div class={`kachel klickbar ${ueber ? 'warn' : ''}`} onClick={() => gehe('/rechnungen?filter=offen')}><div class="lbl">Überfällig</div><div class="wert">{euro(ueber)}</div><div class="neben">{ueberfaellig.length ? `${ueberfaellig.length} – bitte nachhaken` : 'alles im grünen Bereich'}</div></div>
-        <div class="kachel klickbar" onClick={() => gehe('/rechnungen?filter=entwurf')}><div class="lbl">Entwürfe</div><div class="wert">{fd.entwuerfe.length}</div><div class="neben">noch nicht ausgestellt</div></div>
+        <div class="kachel klickbar" onClick={() => gehe('/angebote')}><div class="lbl">Offene Angebote</div><div class="wert">{offeneAngebote.length}</div><div class="neben">{euro(offeneAngebote.reduce((s, a) => s + summen(a, fd.firma.kleinunternehmer).nettoCent, 0))} netto</div></div>
       </div>
 
       <div class="zwei-eins">
@@ -64,6 +86,7 @@ export function Uebersicht() {
           <h2>Schnellzugriff</h2>
           <div class="schnell">
             <a href="#/rechnungen/entwurf"><Icon n="rechnung" /> Rechnung schreiben</a>
+            <a href="#/angebote/entwurf"><Icon n="liste" /> Angebot schreiben</a>
             <a href="#/kunden/neu"><Icon n="kunden" /> Kunde anlegen</a>
             <a href="#/eingang"><Icon n="eingang" /> Rechnung empfangen</a>
             <a href="#/archiv"><Icon n="archiv" /> Daten sichern</a>

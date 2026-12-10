@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { useApp } from '../app';
 import { PdfVorschau } from '../pdfvorschau';
+import { MahnKarte } from './mahnen';
 import { euro } from '../kern/betraege';
 import { heute } from '../speicher/daten';
 import { datum, herunterladen, pdfUrl, StatusBadge } from '../ui';
@@ -88,6 +89,7 @@ export function RechnungAnsicht({ nummer }: { nummer: string }) {
           </div>
         </div>
       </div>
+      <MahnKarte e={e} />
       <MailKarte e={e} />
       {pdf && <PdfVorschau bytes={pdf.bytes} dateiname={`${e.nummer}.pdf`} />}
     </>

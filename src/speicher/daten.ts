@@ -19,6 +19,7 @@ import { erzeugeXRechnung, erzeugeZugferd } from '../kern/erechnung';
 import { pruefeRechnung } from '../kern/pruefung';
 import { kreis, naechsteLfd, rechnungsnummer } from '../kern/nummer';
 import { standardText, zielTage } from '../kern/texte';
+import { mahnBrief, type Mahnung } from '../kern/mahnung';
 import { abgleich, liesKontoauszug, type Umsatz } from '../kern/bank';
 import type { EinkaufEintrag, Fixkosten, HaushaltAusgabe } from '../kern/haushalt';
 import type { Betriebsbuchung } from '../kern/euer';
@@ -48,6 +49,7 @@ export interface IndexEintrag {
   bezahltAm?: string;
   stornoNummer?: string;
   bezugNummer?: string;
+  mahnungen?: Mahnung[];
 }
 
 export interface FirmenIndex {
@@ -90,6 +92,7 @@ export interface FirmenDaten {
   betrieb: Betriebsbuchung[];
   kunden: Kunde[];
   entwuerfe: Rechnung[];
+  angebote: Rechnung[];
   index: FirmenIndex;
   logo?: { bytes: Uint8Array; typ: 'png' | 'jpg' };
 }
@@ -175,6 +178,7 @@ export class Daten {
       ...wartend.map((p) => this.jsonLesen(p)),
     ]);
     const betrieb: Betriebsbuchung[] = (await this.jsonLesen(`${b}/betrieb.json`)) ?? [];
+    const angebote: Rechnung[] = (await this.jsonLesen(`${b}/angebote.json`)) ?? [];
     const versandListe: VersandEintrag[] = [
       ...auftraege.map((a: any) => ({ id: a.id, rechnung: a.rechnung, an: a.an, betreff: a.betreff, status: 'wartet' as const, zeit: a.erstellt })),
       ...((versand as VersandEintrag[]) ?? []),
@@ -184,7 +188,7 @@ export class Daten {
       const sha = this.dateien.get(`${b}/logo.${typ}`);
       if (sha) logo = { bytes: await this.gh.blobBytes(sha), typ };
     }
-    return { firma, kunden: kunden ?? [], entwuerfe: entwuerfe ?? [], index: index ?? structuredClone(LEER_INDEX), eingang: eingang ?? [], bank: bank ?? [], versand: versandListe, betrieb, logo };
+    return { firma, kunden: kunden ?? [], entwuerfe: entwuerfe ?? [], index: index ?? structuredClone(LEER_INDEX), eingang: eingang ?? [], bank: bank ?? [], versand: versandListe, betrieb, angebote, logo };
   }
 
   /** Führt eine Änderung als einen Commit aus; bei Konflikt mit frischem Stand bis zu 3x wiederholen. */
@@ -320,6 +324,13 @@ export class Daten {
       };
       index.nummernkreis[nk] = lfd;
       index.rechnungen.unshift(ergebnis);
+      // Angebot vermerken, aus dem diese Rechnung entstanden ist
+      let angebotsDatei: Rechnung[] | undefined;
+      if (entwurf.angebotNummer) {
+        const ang: Rechnung[] = (await lesen(`${b}/angebote.json`)) ?? [];
+        const x = ang.find((y) => y.rechnungId === entwurfId);
+        if (x) { x.rechnungNummer = nummer; angebotsDatei = ang; }
+      }
       return {
         dateien: [
           { pfad: `${pfad}.json`, inhalt: dok.json },
@@ -327,6 +338,7 @@ export class Daten {
           { pfad: `${pfad}.xml`, inhalt: dok.xml },
           { pfad: `${b}/index.json`, inhalt: json(index) },
           { pfad: `${b}/entwuerfe.json`, inhalt: json(entwuerfe.filter((x) => x.id !== entwurfId)) },
+          ...(angebotsDatei ? [{ pfad: `${b}/angebote.json`, inhalt: json(angebotsDatei) }] : []),
         ],
       };
     }).then(async (sha) => {
@@ -624,12 +636,12 @@ export class Daten {
 
   // ------------------------------------------------------------ E-Mail ----
   /** Versandauftrag ablegen – die GitHub Action im Daten-Repository verschickt ihn. */
-  async mailSenden(nummer: string, mail: { an: string; cc?: string; betreff: string; text: string; xml: boolean }): Promise<void> {
+  async mailSenden(nummer: string, mail: { an: string; cc?: string; betreff: string; text: string; xml: boolean; anhaenge?: { pfad: string; name: string }[] }): Promise<void> {
     const fd = this.aktiv!;
     const m = fd.firma.mail;
     if (!m?.adresse || !m.host) throw new Error('Für diese Firma ist noch kein E-Mail-Versand eingerichtet (Firmen → bearbeiten → E-Mail-Versand).');
     const e = fd.index.rechnungen.find((x) => x.nummer === nummer);
-    if (!e) throw new Error('Rechnung nicht gefunden.');
+    if (!e && !mail.anhaenge) throw new Error('Rechnung nicht gefunden.');
     const id = `${new Date().toISOString().replace(/[:.]/g, '-')}_${nummer}`;
     const auftrag = {
       id, rechnung: nummer, erstellt: new Date().toISOString(), von: this.benutzer,
@@ -638,11 +650,135 @@ export class Daten {
       absender: { adresse: m.adresse, name: fd.firma.name },
       antwortAn: fd.firma.email || m.adresse,
       server: { host: m.host, port: m.port, kennung: m.kennung },
-      anhaenge: [{ pfad: `${e.pfad}.pdf`, name: `${nummer}.pdf` }, ...(mail.xml ? [{ pfad: `${e.pfad}.xml`, name: `${nummer}_xrechnung.xml` }] : [])],
+      anhaenge: mail.anhaenge ?? [{ pfad: `${e!.pfad}.pdf`, name: `${nummer}.pdf` }, ...(mail.xml ? [{ pfad: `${e!.pfad}.xml`, name: `${nummer}_xrechnung.xml` }] : [])],
     };
     await this.transaktion(`E-Mail-Versand beauftragt: ${nummer} an ${mail.an}`, async () => ({
       dateien: [{ pfad: `firmen/${fd.firma.id}/postausgang/${id}.json`, inhalt: json(auftrag) }],
     }));
+  }
+
+  // ---------- Angebote ----------
+  async angebotSpeichern(a: Rechnung): Promise<void> {
+    const pfad = `firmen/${this.fid()}/angebote.json`;
+    await this.transaktion(a.nummer ? `Angebot ${a.nummer} geändert` : 'Angebotsentwurf gespeichert', async (lesen) => {
+      const liste: Rechnung[] = (await lesen(pfad)) ?? [];
+      const i = liste.findIndex((x) => x.id === a.id);
+      if (i >= 0) liste[i] = a; else liste.unshift(a);
+      return { dateien: [{ pfad, inhalt: json(liste) }] };
+    });
+  }
+
+  async angebotLoeschen(id: string): Promise<void> {
+    const pfad = `firmen/${this.fid()}/angebote.json`;
+    await this.transaktion('Angebotsentwurf gelöscht', async (lesen) => {
+      const liste: Rechnung[] = (await lesen(pfad)) ?? [];
+      const a = liste.find((x) => x.id === id);
+      if (a?.nummer) throw new Error('Fertige Angebote bleiben erhalten – bitte als „abgelehnt“ markieren.');
+      return { dateien: [{ pfad, inhalt: json(liste.filter((x) => x.id !== id)) }] };
+    });
+  }
+
+  /** Angebot fertigstellen: Nummer vergeben, PDF ablegen. */
+  async angebotFertigstellen(a: Rechnung): Promise<Rechnung> {
+    const fd = this.aktiv!;
+    const b = `firmen/${fd.firma.id}`;
+    const schriften = await this.schriften();
+    let fertig!: Rechnung;
+    await this.transaktion('Angebot erstellt', async (lesen) => {
+      const firma: Firma = await lesen(`${b}/firma.json`);
+      const liste: Rechnung[] = (await lesen(`${b}/angebote.json`)) ?? [];
+      const index: FirmenIndex = (await lesen(`${b}/index.json`)) ?? structuredClone(LEER_INDEX);
+      const kunden: Kunde[] = (await lesen(`${b}/kunden.json`)) ?? [];
+      const nf = { ...firma, praefix: firma.angebotPraefix || 'AN' };
+      const nk = 'angebot-' + kreis(nf, a.datum);
+      const lfd = Math.max((index.nummernkreis[nk] ?? 0) + 1, 1);
+      const nummer = rechnungsnummer(nf, a.datum, lfd);
+      if (liste.some((x) => x.nummer === nummer)) throw new Error(`Angebotsnummer ${nummer} ist schon vergeben.`);
+      fertig = { ...a, nummer, status: 'ausgestellt', angebotStatus: 'offen', ausgestelltAm: new Date().toISOString() };
+      const pdf = await erzeugeRechnungsPdf(fertig, firma, kunden.find((k) => k.id === a.kundeId), schriften, fd.logo ? { logo: fd.logo.bytes, logoTyp: fd.logo.typ } : {});
+      index.nummernkreis[nk] = lfd;
+      const i = liste.findIndex((x) => x.id === a.id);
+      if (i >= 0) liste[i] = fertig; else liste.unshift(fertig);
+      return {
+        dateien: [
+          { pfad: `${b}/angebote/${a.datum.slice(0, 4)}/${nummer}.pdf`, inhalt: pdf },
+          { pfad: `${b}/angebote.json`, inhalt: json(liste) },
+          { pfad: `${b}/index.json`, inhalt: json(index) },
+        ],
+      };
+    });
+    return fertig;
+  }
+
+  async angebotPdf(a: Rechnung): Promise<Uint8Array> {
+    const p = `firmen/${this.fid()}/angebote/${a.datum.slice(0, 4)}/${a.nummer}.pdf`;
+    const sha = this.dateien.get(p);
+    if (!sha) throw new Error('PDF des Angebots nicht gefunden.');
+    return this.gh.blobBytes(sha);
+  }
+
+  /** Aus einem Angebot einen Rechnungsentwurf machen. */
+  async angebotZuRechnung(a: Rechnung): Promise<string> {
+    const fd = this.aktiv!;
+    const id = neueId();
+    const de = (iso: string) => iso.split('-').reverse().join('.');
+    const r: Rechnung = {
+      id, art: 'rechnung', status: 'entwurf', datum: heute(), kundeId: a.kundeId, positionen: structuredClone(a.positionen),
+      steuerfall: a.steuerfall, rabatt: a.rabatt, betreff: a.betreff, ihreReferenz: a.ihreReferenz, angebotNummer: a.nummer,
+      einleitung: `Gemäß unserem Angebot ${a.nummer} vom ${de(a.datum)} berechnen wir Ihnen folgende Leistungen:`,
+      zahlungstext: '', schlusstext: standardText(fd.firma, 'schluss'),
+    };
+    const b = `firmen/${fd.firma.id}`;
+    await this.transaktion(`Rechnung aus Angebot ${a.nummer}`, async (lesen) => {
+      const entwuerfe: Rechnung[] = (await lesen(`${b}/entwuerfe.json`)) ?? [];
+      const liste: Rechnung[] = (await lesen(`${b}/angebote.json`)) ?? [];
+      const x = liste.find((y) => y.id === a.id);
+      if (x) { x.angebotStatus = 'angenommen'; x.rechnungId = id; }
+      return { dateien: [{ pfad: `${b}/entwuerfe.json`, inhalt: json([r, ...entwuerfe]) }, { pfad: `${b}/angebote.json`, inhalt: json(liste) }] };
+    });
+    return id;
+  }
+
+  // ---------- Mahnwesen ----------
+  async mahnungErstellen(nummer: string, o: { stufe: number; fristTage: number; gebuehrCent: number; text: string; schluss: string }): Promise<Mahnung> {
+    const fd = this.aktiv!;
+    const b = `firmen/${fd.firma.id}`;
+    const schriften = await this.schriften();
+    let neu!: Mahnung;
+    await this.transaktion(`Mahnung erstellt: ${nummer}`, async (lesen) => {
+      const index: FirmenIndex = await lesen(`${b}/index.json`);
+      const e = index.rechnungen.find((x) => x.nummer === nummer);
+      if (!e) throw new Error('Rechnung nicht gefunden.');
+      if (e.bezahltAm) throw new Error('Die Rechnung ist bereits bezahlt.');
+      const firma: Firma = await lesen(`${b}/firma.json`);
+      const kunden: Kunde[] = (await lesen(`${b}/kunden.json`)) ?? [];
+      const d = heute();
+      const frist = plusTage(d, o.fristTage);
+      const { brief } = mahnBrief({ stufe: o.stufe, e, firma, kunde: kunden.find((k) => k.id === e.kundeId), datum: d, frist, gebuehrCent: o.gebuehrCent, text: o.text, schluss: o.schluss });
+      const pdf = await erzeugeRechnungsPdf({ id: '', art: 'rechnung', status: 'ausgestellt', datum: d, kundeId: e.kundeId, positionen: [] }, firma,
+        kunden.find((k) => k.id === e.kundeId), schriften, { brief, ...(fd.logo ? { logo: fd.logo.bytes, logoTyp: fd.logo.typ } : {}) });
+      const pfad = `${b}/mahnungen/${d.slice(0, 4)}/${nummer}-stufe${o.stufe}-${d}`;
+      neu = { stufe: o.stufe, datum: d, frist, gebuehrCent: o.gebuehrCent, pfad };
+      e.mahnungen = [...(e.mahnungen ?? []), neu];
+      return { dateien: [{ pfad: `${pfad}.pdf`, inhalt: pdf }, { pfad: `${b}/index.json`, inhalt: json(index) }] };
+    });
+    return neu;
+  }
+
+  async mahnungVorschau(nummer: string, o: { stufe: number; fristTage: number; gebuehrCent: number; text: string; schluss: string }): Promise<Uint8Array> {
+    const fd = this.aktiv!;
+    const e = fd.index.rechnungen.find((x) => x.nummer === nummer)!;
+    const kunde = fd.kunden.find((k) => k.id === e.kundeId);
+    const d = heute();
+    const { brief } = mahnBrief({ stufe: o.stufe, e, firma: fd.firma, kunde, datum: d, frist: plusTage(d, o.fristTage), gebuehrCent: o.gebuehrCent, text: o.text, schluss: o.schluss });
+    return erzeugeRechnungsPdf({ id: '', art: 'rechnung', status: 'entwurf', datum: d, kundeId: e.kundeId, positionen: [] }, fd.firma, kunde, await this.schriften(),
+      { brief, entwurf: true, ...(fd.logo ? { logo: fd.logo.bytes, logoTyp: fd.logo.typ } : {}) });
+  }
+
+  async dateiPdf(pfad: string): Promise<Uint8Array> {
+    const sha = this.dateien.get(pfad);
+    if (!sha) throw new Error(`Datei ${pfad} nicht gefunden.`);
+    return this.gh.blobBytes(sha);
   }
 
   /** Archivdatei laden und gegen die beim Ausstellen gespeicherte Prüfsumme kontrollieren. */

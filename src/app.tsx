@@ -13,6 +13,7 @@ import { KundenListe, KundeFormular, KundeAkte } from './seiten/kunden';
 import { Icon, type IconName } from './icons';
 import { RechnungenListe } from './seiten/rechnungen';
 import { RechnungEditor } from './seiten/rechnung_editor';
+import { AngebotAnsicht, AngeboteListe } from './seiten/angebote';
 import { RechnungAnsicht } from './seiten/rechnung_ansicht';
 import { Eingang } from './seiten/eingang';
 import { Archiv } from './seiten/archiv';
@@ -154,7 +155,7 @@ export function App() {
 
   const fd = daten.aktiv;
   const [teil0, teil1, teil2] = route.split('?')[0].split('/').filter(Boolean);
-  const firmenSeite = ['firma', 'kunden', 'rechnungen', 'eingang', 'bank', 'archiv', 'ausgaben', 'euer', 'einstellungen', 'briefpapier'].includes(teil0 ?? '');
+  const firmenSeite = ['firma', 'kunden', 'angebote', 'rechnungen', 'eingang', 'bank', 'archiv', 'ausgaben', 'euer', 'einstellungen', 'briefpapier'].includes(teil0 ?? '');
   let seite;
   if (!teil0) seite = <Start />;
   else if (teil0 === 'haushalt') seite = <Haushalt reiter={teil1} />;
@@ -165,6 +166,7 @@ export function App() {
   else if (teil0 === 'einstellungen') seite = <FirmaFormular key="daten" id={fd!.firma.id} />;
   else if (teil0 === 'briefpapier') seite = <FirmaFormular key="brief" id={fd!.firma.id} start="briefpapier" />;
   else if (teil0 === 'kunden') seite = !teil1 ? <KundenListe /> : teil1 === 'neu' ? <KundeFormular /> : teil2 === 'bearbeiten' ? <KundeFormular id={teil1} /> : <KundeAkte id={teil1} />;
+  else if (teil0 === 'angebote') seite = !teil1 ? <AngeboteListe /> : teil1 === 'entwurf' ? <RechnungEditor key={teil2 ?? 'neu'} id={teil2} angebot /> : <AngebotAnsicht id={teil1} />;
   else if (teil0 === 'rechnungen') seite = !teil1 ? <RechnungenListe /> : teil1 === 'entwurf' ? <RechnungEditor id={teil2} /> : <RechnungAnsicht nummer={teil1} />;
   else if (teil0 === 'eingang') seite = <Eingang />;
   else if (teil0 === 'archiv') seite = <Archiv />;
@@ -218,6 +220,7 @@ export function App() {
               <nav>
                 <div class="navgruppe">{link('/firma', 'start', 'Übersicht')}</div>
                 <div class="navgruppe"><div class="titel">Einnahmen</div>
+                  {link('/angebote', 'liste', 'Angebote')}
                   {link('/rechnungen', 'rechnung', 'Rechnungen', offen)}
                   {link('/kunden', 'kunden', 'Kunden')}
                 </div>

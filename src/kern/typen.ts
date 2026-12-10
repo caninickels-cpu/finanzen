@@ -28,7 +28,11 @@ export interface Firma {
   zahlungszielTage: number;
   fusstext?: string;
   /** Standardtexte für neue Rechnungen (leer = Text weglassen) */
-  texte?: { einleitung?: string; zahlung?: string; schluss?: string };
+  texte?: { einleitung?: string; zahlung?: string; schluss?: string; angebotEinleitung?: string; angebotSchluss?: string };
+  /** Mahnwesen: Texte je Stufe, Gebühren (Cent), Frist in Tagen */
+  mahnwesen?: { texte?: string[]; schluss?: string; gebuehrenCent?: number[]; fristTage?: number };
+  /** Kürzel für Angebotsnummern (Standard "AN") */
+  angebotPraefix?: string;
   /** Eigene gespeicherte Textbausteine */
   textBausteine?: { art: 'einleitung' | 'zahlung' | 'schluss'; text: string }[];
   mail?: MailEinstellung;
@@ -162,7 +166,7 @@ export interface Gesamtrabatt {
   text?: string;
 }
 
-export type RechnungsArt = 'rechnung' | 'storno';
+export type RechnungsArt = 'rechnung' | 'storno' | 'angebot';
 export type RechnungsStatus = 'entwurf' | 'ausgestellt' | 'storniert';
 
 export interface Rechnung {
@@ -179,6 +183,15 @@ export interface Rechnung {
   bemerkung?: string;
   /** Zahlungshinweis unter den Summen (undefined = Standardtext) */
   zahlungstext?: string;
+  /** Angebot: gültig bis */
+  gueltigBis?: string;
+  /** Angebot: Stand beim Kunden */
+  angebotStatus?: 'offen' | 'angenommen' | 'abgelehnt';
+  /** Angebot: daraus erstellte Rechnung (Entwurf-ID bzw. Nummer) */
+  rechnungId?: string;
+  rechnungNummer?: string;
+  /** Rechnung: zugrunde liegendes Angebot */
+  angebotNummer?: string;
   /** Zahlungsziel nur für diese Rechnung (0 = sofort nach Erhalt); leer = Standard der Firma */
   zahlungszielTage?: number;
   /** Schlusstext (undefined = Standard der Firma) */

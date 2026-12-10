@@ -9,6 +9,9 @@ import { Feld, pdfUrl } from '../ui';
 import { Icon } from '../icons';
 import { bankZuIban, ibanGueltig } from '../kern/bic';
 import { PdfFenster } from '../pdfvorschau';
+import { MAHNSTUFEN, mahnEinstellungen } from '../kern/mahnung';
+import { ANGEBOT_EINLEITUNG, ANGEBOT_SCHLUSS } from './rechnung_editor';
+import { euro, euroZuCent } from '../kern/betraege';
 import { fuelle, PLATZHALTER, standardText, TEXT_TITEL, VORSCHLAEGE, type TextArt } from '../kern/texte';
 import { fussHatSteuerangabe, standardAbsenderZeile, standardFussSpalten } from '../kern/pdf';
 
@@ -46,7 +49,7 @@ const LEER: Firma = {
   steuernummer: '', ustIdNr: '', kleinunternehmer: false, bank: '', iban: '', bic: '', praefix: 'RE', zahlungszielTage: 14, fusstext: '',
 };
 
-type Reiter = 'daten' | 'briefpapier' | 'rechnungen' | 'mail';
+type Reiter = 'daten' | 'briefpapier' | 'rechnungen' | 'mahnen' | 'mail';
 type Bereich = 'logo' | 'kopf' | 'absender' | 'einleitung' | 'schluss' | 'fuss' | 'farbe';
 
 const FUSS_TITEL = ['Firma & Anschrift', 'Kontakt', 'Bankverbindung', 'Steuer'];
@@ -154,6 +157,7 @@ export function FirmaFormular({ id, neu, start }: { id?: string; neu?: boolean; 
         <button type="button" class={reiter === 'daten' ? 'aktiv' : ''} onClick={() => setReiter('daten')}><Icon n="firma" groesse={17} /> Firmendaten</button>
         <button type="button" class={reiter === 'briefpapier' ? 'aktiv' : ''} onClick={() => setReiter('briefpapier')}><Icon n="blatt" groesse={17} /> Briefpapier & Texte</button>
         <button type="button" class={reiter === 'rechnungen' ? 'aktiv' : ''} onClick={() => setReiter('rechnungen')}><Icon n="rechnung" groesse={17} /> Rechnungsnummern</button>
+        <button type="button" class={reiter === 'mahnen' ? 'aktiv' : ''} onClick={() => setReiter('mahnen')}><Icon n="uhr" groesse={17} /> Angebote & Mahnungen</button>
         <button type="button" class={reiter === 'mail' ? 'aktiv' : ''} onClick={() => setReiter('mail')}><Icon n="mail" groesse={17} /> E-Mail-Versand</button>
       </div>
 
@@ -290,6 +294,8 @@ export function FirmaFormular({ id, neu, start }: { id?: string; neu?: boolean; 
 
       {reiter === 'rechnungen' && <NummernBereich f={f} setF={setF} nummernkreis={vorhanden && daten.aktiv?.firma.id === vorhanden.id ? daten.aktiv.index.nummernkreis : {}} />}
 
+      {reiter === 'mahnen' && <MahnBereich f={f} setF={setF} />}
+
       {reiter === 'mail' && <MailBereich f={f} setF={setF} />}
 
       <div class="leiste">
@@ -360,6 +366,45 @@ function TextStandard({ f, setF, art, hilfe }: { f: Firma; setF: (f: Firma) => v
       {wert.includes('{') && <span class="hilfe">So erscheint es z. B.: „{beispiel}“</span>}
       <span class="hilfe">{hilfe} Platzhalter: {PLATZHALTER.map(([p]) => p).join(' ')}</span>
     </div>
+  );
+}
+
+function MahnBereich({ f, setF }: { f: Firma; setF: (f: Firma) => void }) {
+  const me = mahnEinstellungen(f);
+  const setM = (x: Partial<NonNullable<Firma['mahnwesen']>>) => setF({ ...f, mahnwesen: { ...(f.mahnwesen ?? {}), ...x } });
+  return (
+    <>
+      <div class="karte">
+        <h2>Angebote</h2>
+        <div class="raster">
+          <Feld label="Kürzel für Angebotsnummern" wert={f.angebotPraefix ?? 'AN'} setze={(v) => setF({ ...f, angebotPraefix: v.replace(/[^A-Za-z0-9]/g, '').toUpperCase() || undefined })} breite={2}
+            hilfe={`z. B. ${rechnungsnummer({ ...f, praefix: f.angebotPraefix || 'AN' }, heute(), 1)} – gleicher Aufbau wie die Rechnungsnummer, eigene Zählung.`} />
+          <div class="feld s6"><label>Standardtext über den Positionen</label>
+            <textarea rows={2} value={f.texte?.angebotEinleitung ?? ANGEBOT_EINLEITUNG} onInput={(e) => setF({ ...f, texte: { ...(f.texte ?? {}), angebotEinleitung: (e.target as HTMLTextAreaElement).value } })} /></div>
+          <div class="feld s6"><label>Standard-Schlusstext</label>
+            <textarea rows={4} value={f.texte?.angebotSchluss ?? ANGEBOT_SCHLUSS} onInput={(e) => setF({ ...f, texte: { ...(f.texte ?? {}), angebotSchluss: (e.target as HTMLTextAreaElement).value } })} />
+            <span class="hilfe">{'{gueltig}'} wird durch das „Gültig bis“-Datum ersetzt.</span></div>
+        </div>
+      </div>
+      <div class="karte">
+        <h2>Zahlungserinnerung & Mahnungen</h2>
+        <p class="hilfe" style="margin:-4px 0 14px">So läuft es: Ist eine Rechnung nach der eingestellten Zeit (Reiter „Rechnungsnummern“: {me.ueberfaelligNachTagen} Tage) nicht bezahlt, erscheint sie in der Übersicht mit „Zahlungserinnerung erstellen“. Ist deren Frist abgelaufen, schlägt die App die nächste Mahnstufe vor.</p>
+        <div class="raster">
+          <Feld label="Neue Zahlungsfrist je Schreiben (Tage)" wert={me.fristTage} setze={(v) => setM({ fristTage: Math.max(1, Number(v) || 7) })} typ="number" breite={3} />
+        </div>
+        {MAHNSTUFEN.map((titel, i) => (
+          <div class="mahn-stufe">
+            <div class="mahn-stufe-kopf"><b>{titel}</b>
+              <label class="ziel-eigen">Gebühr <input type="text" inputMode="decimal" style="width:80px" value={euro(me.gebuehrenCent[i], false)}
+                onChange={(e) => { const g = [...me.gebuehrenCent]; try { g[i] = euroZuCent((e.target as HTMLInputElement).value || '0'); } catch { /* egal */ } setM({ gebuehrenCent: g }); }} /> €</label></div>
+            <textarea rows={5} value={me.texte[i]} onInput={(e) => { const t = [...me.texte]; t[i] = (e.target as HTMLTextAreaElement).value; setM({ texte: t }); }} />
+          </div>
+        ))}
+        <div class="feld" style="margin-top:12px"><label>Schluss (alle Stufen)</label>
+          <textarea rows={2} value={me.schluss} onInput={(e) => setM({ schluss: (e.target as HTMLTextAreaElement).value })} /></div>
+        <p class="hilfe" style="margin:10px 0 0">Platzhalter: {'{frist}'} · {'{offen}'} · {'{gebuehr}'} · {'{nummer}'} · {'{rechnungsdatum}'} · {'{kunde}'} · {'{inhaber}'}. Mahngebühren dürfen nur tatsächliche Kosten abdecken (Porto, Material) – Pauschalen über ca. 2,50–5 € werden von Gerichten oft gekürzt.</p>
+      </div>
+    </>
   );
 }
 

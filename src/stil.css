@@ -382,3 +382,11 @@ button.weg:hover{background:#f6e4de;color:var(--rot)}
 .ziel-eigen input{width:70px;padding:6px 8px}
 .vorschlag-chips button.aktiv{border-color:var(--blau);background:var(--blau-zart);color:var(--blau-dunkel)}
 .karte.bereich .feld+.feld{margin-top:14px}
+/* Erinnerung überfälliger Rechnungen */
+.karte.erinnerung{border:1.5px solid #f0c7bb;background:#fff8f4}
+.erinnerung-kopf{display:flex;gap:10px;align-items:center;color:var(--rot);margin-bottom:8px}
+.erinnerung-kopf b{color:var(--text)}
+.erinnerung-zeile{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 0;border-top:1px solid #f3e2da}
+.mahn-form{background:#faf5ee;border-radius:14px;padding:14px 16px}
+.mahn-stufe{margin-top:14px}
+.mahn-stufe-kopf{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}

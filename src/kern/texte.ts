@@ -71,10 +71,11 @@ export function fuelle(text: string, w: { r: Rechnung; firma: Firma; kunde?: Kun
     '{datum}': de(w.r.datum),
     '{zahlungsziel}': String(tage ?? ''),
     '{zahlungsbedingung}': zahlungsbedingung(tage ?? 0, w.r.faelligAm),
+    '{gueltig}': de(w.r.gueltigBis),
     '{inhaber}': w.firma.inhaber || w.firma.name,
     '{firma}': w.firma.name,
   };
-  return text.replace(/\{(kunde|betrag|faellig|nummer|datum|zahlungsziel|zahlungsbedingung|inhaber|firma)\}/g, (m) => werte[m] ?? m);
+  return text.replace(/\{(kunde|betrag|faellig|nummer|datum|zahlungsziel|zahlungsbedingung|gueltig|inhaber|firma)\}/g, (m) => werte[m] ?? m);
 }
 
 export const ZAHLUNGSZIELE: { tage: number; text: string }[] = [

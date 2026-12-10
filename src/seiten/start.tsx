@@ -49,12 +49,13 @@ export function Start() {
           );
           const geladen = daten.aktiv?.firma.id === f.id ? daten.aktiv : undefined;
           const offen = geladen?.index.rechnungen.filter((r) => r.art === 'rechnung' && r.status === 'ausgestellt' && !r.bezahltAm) ?? [];
+          const ueber = offen.filter((r) => r.faelligAm && r.faelligAm < new Date().toISOString().slice(0, 10)).length;
           return (
             <a class="startkachel" onClick={() => oeffnen(f.id)}>
               <span class="symbol"><Icon n="firma" groesse={30} /></span>
               <b>{f.name}</b>
               <span class="grau">Rechnungen, Kunden, Ausgaben, EÜR</span>
-              <span class="info">{geladen ? (offen.length ? `${offen.length} offene Rechnung${offen.length === 1 ? '' : 'en'} · ${euro(offen.reduce((s, r) => s + r.bruttoCent, 0))}` : 'keine offenen Rechnungen') : 'Firma öffnen'}</span>
+              <span class="info">{geladen ? (ueber ? `${ueber} überfällig – bitte mahnen` : offen.length ? `${offen.length} offene Rechnung${offen.length === 1 ? '' : 'en'} · ${euro(offen.reduce((s, r) => s + r.bruttoCent, 0))}` : 'keine offenen Rechnungen') : 'Firma öffnen'}</span>
             </a>
           );
         })}

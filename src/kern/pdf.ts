@@ -80,13 +80,14 @@ export async function erzeugeRechnungsPdf(
   firma: Firma,
   kunde: Kunde | undefined,
   schriften: Schriften,
-  optionen: { entwurf?: boolean; logo?: Uint8Array; logoTyp?: 'png' | 'jpg' } = {},
+  optionen: { entwurf?: boolean; logo?: Uint8Array; logoTyp?: 'png' | 'jpg'; brief?: Brief } = {},
 ): Promise<Uint8Array> {
+  const istAngebot = r.art === 'angebot';
   const doc = await PDFDocument.create();
   doc.registerFontkit(fontkit);
   const n = await doc.embedFont(schriften.normal, { subset: true });
   const f = await doc.embedFont(schriften.fett, { subset: true });
-  const titelText = r.art === 'storno' ? `Stornorechnung ${r.nummer ?? ''}` : `Rechnung ${r.nummer ?? '(Entwurf)'}`;
+  const titelText = optionen.brief ? optionen.brief.titel : r.art === 'storno' ? `Stornorechnung ${r.nummer ?? ''}` : istAngebot ? `Angebot ${r.nummer ?? '(Entwurf)'}` : `Rechnung ${r.nummer ?? '(Entwurf)'}`;
   doc.setTitle(titelText);
   doc.setAuthor(firma.name);
   doc.setLanguage('de-DE');
@@ -155,12 +156,17 @@ export async function erzeugeRechnungsPdf(
   }
 
   // Infoblock rechts
-  const info: [string, string][] = [
+  const info: [string, string][] = optionen.brief ? [...optionen.brief.info] : istAngebot ? [
+    ['Angebotsnr.', r.nummer ?? '— (beim Fertigstellen)'],
+    ['Angebotsdatum', datumDe(r.datum)],
+    ...(r.gueltigBis ? [['Gültig bis', datumDe(r.gueltigBis)] as [string, string]] : []),
+  ] : [
     ['Rechnungsnr.', r.nummer ?? '— (beim Ausstellen)'],
     ['Rechnungsdatum', datumDe(r.datum)],
   ];
   const bis = r.leistungBis || r.leistungVon;
-  if (r.leistungVon && bis !== r.leistungVon) info.push(['Leistungszeitraum', `${datumDe(r.leistungVon)} – ${datumDe(bis!)}`]);
+  if (optionen.brief || istAngebot) { if (r.leistungVon) info.push(['Leistungszeitraum', bis && bis !== r.leistungVon ? `${datumDe(r.leistungVon)} – ${datumDe(bis)}` : datumDe(r.leistungVon)]); }
+  else if (r.leistungVon && bis !== r.leistungVon) info.push(['Leistungszeitraum', `${datumDe(r.leistungVon)} – ${datumDe(bis!)}`]);
   else info.push(['Leistungsdatum', datumDe(r.leistungVon || r.datum)]);
   if (k0.kundennummer) info.push(['Kundennr.', k0.kundennummer]);
   if (r.ihreReferenz) info.push(['Ihre Referenz', r.ihreReferenz]);
@@ -170,20 +176,53 @@ export async function erzeugeRechnungsPdf(
   y = A4.h - 52 * MM;
   for (const [a, b] of info) {
     seite.drawText(a, { x: xl, y, size: 8.5, font: n, color: GRAU });
-    rechtsbuendig(seite, b, A4.b - RECHTS, y, a === 'Rechnungsnr.' ? f : n, 8.5);
+    rechtsbuendig(seite, b, A4.b - RECHTS, y, /nr\.$/.test(a) && !a.includes('Kunden') ? f : n, 8.5);
     y -= 4.4 * MM;
   }
 
   // Titel
   k.y = A4.h - 100 * MM;
   let titel: string;
-  if (r.art === 'storno') titel = `Stornorechnung zu Rechnung ${r.bezug?.nummer ?? ''}`;
-  else titel = r.betreff ? `Rechnung – ${r.betreff}` : 'Rechnung';
+  if (optionen.brief) titel = optionen.brief.titel;
+  else if (r.art === 'storno') titel = `Stornorechnung zu Rechnung ${r.bezug?.nummer ?? ''}`;
+  else { const wort = istAngebot ? 'Angebot' : 'Rechnung'; titel = r.betreff ? `${wort} – ${r.betreff}` : wort; }
   for (const z of umbrechen(titel, f, 15, INHALT_B)) {
     seite.drawText(z, { x: LINKS, y: k.y, size: 15, font: f, color: AKZENT });
     k.y -= 19;
   }
   k.y -= 6;
+  if (optionen.brief) {
+    const b = optionen.brief;
+    const absatz = (t: string) => {
+      for (const z of umbrechen(t, n, 9.5, INHALT_B)) { platz(k, 13); k.seite.drawText(z, { x: LINKS, y: k.y, size: 9.5, font: n, color: SCHWARZ }); k.y -= 13; }
+      k.y -= 6;
+    };
+    if (b.vorText.trim()) absatz(b.vorText);
+    k.y -= 4;
+    platz(k, 22);
+    k.seite.drawRectangle({ x: LINKS, y: k.y - 5, width: INHALT_B, height: 17, color: AKZENT });
+    k.seite.drawText('Beschreibung', { x: LINKS + 4, y: k.y, size: 8.5, font: f, color: rgb(1, 1, 1) });
+    rechtsbuendig(k.seite, 'Betrag', LINKS + INHALT_B - 4, k.y, f, 8.5, rgb(1, 1, 1));
+    k.y -= 20;
+    for (const [a, w] of b.zeilen) {
+      platz(k, 16);
+      k.seite.drawText(a, { x: LINKS + 4, y: k.y, size: 9.5, font: n, color: SCHWARZ, maxWidth: INHALT_B - 40 * MM });
+      rechtsbuendig(k.seite, w, LINKS + INHALT_B - 4, k.y, n, 9.5);
+      k.y -= 8;
+      k.seite.drawLine({ start: { x: LINKS, y: k.y + 3 }, end: { x: LINKS + INHALT_B, y: k.y + 3 }, thickness: 0.3, color: LINIE });
+      k.y -= 10;
+    }
+    const xs = LINKS + INHALT_B - 95 * MM;
+    k.seite.drawLine({ start: { x: xs, y: k.y + 8 }, end: { x: LINKS + INHALT_B, y: k.y + 8 }, thickness: 0.8, color: AKZENT });
+    k.y -= 6;
+    k.seite.drawText(b.summe[0], { x: xs, y: k.y, size: 10.5, font: f, color: SCHWARZ });
+    rechtsbuendig(k.seite, b.summe[1], LINKS + INHALT_B - 4, k.y, f, 10.5);
+    k.y -= 28;
+    if (b.nachText.trim()) absatz(b.nachText);
+    const gesamtB = k.seiten.length;
+    k.seiten.forEach((s, i) => rechtsbuendig(s, `Seite ${i + 1} von ${gesamtB}`, A4.b - RECHTS, 8 * MM, n, 7, GRAU));
+    return await doc.save({ useObjectStreams: false });
+  }
   const tw = { r, firma, kunde: k0, bruttoCent: summen(r, firma.kleinunternehmer).bruttoCent };
   if (r.einleitung?.trim()) {
     for (const z of umbrechen(fuelle(r.einleitung, tw), n, 9.5, INHALT_B)) {
@@ -272,7 +311,8 @@ export async function erzeugeRechnungsPdf(
     if (kat === 'AE' || kat === 'K')
       hinweise.push(`USt-IdNr. Leistungsempfänger: ${k0.ustIdNr ?? '—'} · Unsere USt-IdNr.: ${firma.ustIdNr ?? '—'}`);
   }
-  if (r.art === 'storno') hinweise.push(`Diese Stornorechnung hebt die Rechnung ${r.bezug?.nummer ?? ''} vom ${r.bezug ? datumDe(r.bezug.datum) : ''} vollständig auf.`);
+  if (istAngebot) { /* Angebot: keine Zahlungshinweise */ }
+  else if (r.art === 'storno') hinweise.push(`Diese Stornorechnung hebt die Rechnung ${r.bezug?.nummer ?? ''} vom ${r.bezug ? datumDe(r.bezug.datum) : ''} vollständig auf.`);
   else if (sm.bruttoCent > 0) {
     const zt = r.zahlungstext ?? '';
     if (zt.trim()) hinweise.push(fuelle(zt, tw));
@@ -294,6 +334,16 @@ export async function erzeugeRechnungsPdf(
   k.seiten.forEach((s, i) => rechtsbuendig(s, `Seite ${i + 1} von ${gesamt}`, A4.b - RECHTS, 8 * MM, n, 7, GRAU));
 
   return await doc.save({ useObjectStreams: false });
+}
+
+/** Einfacher Brief mit Briefpapier (z. B. Zahlungserinnerung / Mahnung) */
+export interface Brief {
+  titel: string;
+  info: [string, string][];
+  vorText: string;
+  zeilen: [string, string][];
+  summe: [string, string];
+  nachText: string;
 }
 
 /** Fußzeile automatisch aus den Firmendaten (4 Spalten, Zeilen mit \n getrennt). */
