@@ -8,6 +8,7 @@ import { InvoiceService } from '@e-invoice-eu/core';
 import type { Invoice } from '@e-invoice-eu/core';
 import type { Firma, Kunde, Rechnung } from './typen';
 import { steuerfallInfo } from './typen';
+import { fuelle, standardText } from './texte';
 import { betragXml, kategorieVon, mengeText, prozentSkaliert, prozentXml, satzVon, summen, zeileBruttoCent, zeileNettoCent, zeileRabattCent } from './betraege';
 
 export const KLEINUNTERNEHMER_HINWEIS = 'Gemäß § 19 UStG wird keine Umsatzsteuer berechnet (Kleinunternehmerregelung).';
@@ -88,7 +89,7 @@ export function baueInvoice(r: Rechnung, firma: Firma, kunde: Kunde, format: For
       'cbc:ProfileID': 'urn:fdc:peppol.eu:2017:poacc:billing:01:1.0',
       'cbc:ID': r.nummer,
       'cbc:IssueDate': r.datum,
-      'cbc:DueDate': istStorno ? undefined : r.faelligAm,
+      // Kein festes Fälligkeitsdatum: die Zahlungsbedingung steht im Text (BT-20)
       // 380 = Rechnung, 384 = Korrekturrechnung (Storno)
       'cbc:InvoiceTypeCode': istStorno ? '384' : '380',
       'cbc:Note': notizen.length ? notizen : undefined,
@@ -151,7 +152,7 @@ export function baueInvoice(r: Rechnung, firma: Firma, kunde: Kunde, format: For
       ],
       'cac:PaymentTerms': istStorno
         ? { 'cbc:Note': 'Der Betrag wird verrechnet bzw. erstattet.' }
-        : { 'cbc:Note': !r.faelligAm || r.faelligAm <= r.datum ? 'Zahlbar sofort nach Erhalt der Rechnung ohne Abzug.' : `Zahlbar ohne Abzug bis ${datumDe(r.faelligAm)}.` },
+        : { 'cbc:Note': zahlungsbedingungAusText(r, firma, kunde, s.bruttoCent) },
       // Gesamtrabatt: je Steuersatz ein Abschlag (BG-20)
       'cac:AllowanceCharge': s.rabattCent ? s.gruppen.filter((g) => g.rabattCent).map((g) => ohneLeere({
         'cbc:ChargeIndicator': 'false',
@@ -257,4 +258,14 @@ export async function erzeugeZugferd(r: Rechnung, firma: Firma, kunde: Kunde, si
     pdf: { buffer: sichtPdf, filename: `${r.nummer}.pdf`, mimetype: 'application/pdf' },
   } as any);
   return out as Uint8Array;
+}
+
+/** Zahlungsbedingung für die E-Rechnung (BT-20) aus den selbst geschriebenen Texten ableiten. */
+export function zahlungsbedingungAusText(r: Rechnung, firma: Firma, kunde: Kunde, bruttoCent: number): string {
+  const texte = [r.zahlungstext, r.schlusstext ?? standardText(firma, 'schluss'), r.einleitung].filter(Boolean) as string[];
+  for (const t of texte) {
+    const absatz = fuelle(t, { r, firma, kunde, bruttoCent }).split(/\n\s*\n|\n/).find((z) => /zahl|überweis|fällig|erhalten|begleich/i.test(z));
+    if (absatz) return absatz.trim().slice(0, 500);
+  }
+  return 'Zahlbar ohne Abzug.';
 }

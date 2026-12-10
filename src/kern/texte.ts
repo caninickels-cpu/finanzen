@@ -27,6 +27,10 @@ export const VORSCHLAEGE: Record<TextArt, string[]> = {
     'Der Rechnungsbetrag wurde bereits dankend erhalten.',
   ],
   schluss: [
+    'Bitte überweisen Sie den Rechnungsbetrag innerhalb von 14 Tagen nach Erhalt der Rechnung auf das unten genannte Konto.\n\nVielen Dank für Ihren Auftrag!\n\nMit freundlichen Grüßen\n{inhaber}',
+    'Bitte überweisen Sie den Rechnungsbetrag sofort nach Erhalt der Rechnung auf das unten genannte Konto.\n\nMit freundlichen Grüßen\n{inhaber}',
+    'Zahlbar innerhalb von 7 Tagen ohne Abzug.\n\nVielen Dank für Ihr Vertrauen!',
+    'Der Rechnungsbetrag wurde bereits dankend erhalten.\n\nMit freundlichen Grüßen\n{inhaber}',
     'Vielen Dank für Ihren Auftrag! Wir freuen uns auf die weitere Zusammenarbeit.',
     'Bei Fragen zu dieser Rechnung sind wir gern für Sie da.',
     'Mit freundlichen Grüßen\n{inhaber}',
@@ -50,8 +54,8 @@ export const PLATZHALTER: [string, string][] = [
 export function standardText(firma: Firma, art: TextArt): string {
   const eigen = firma.texte?.[art];
   if (eigen !== undefined) return eigen;
-  if (art === 'schluss') return firma.fusstext ?? '';
-  if (art === 'zahlung') return VORSCHLAEGE.zahlung[0];
+  if (art === 'schluss') return firma.fusstext || VORSCHLAEGE.schluss[0];
+  if (art === 'zahlung') return ''; // kein automatischer Zahlungshinweis – steht im Schlusstext
   return VORSCHLAEGE.einleitung[0];
 }
 

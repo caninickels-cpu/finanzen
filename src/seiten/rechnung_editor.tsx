@@ -5,7 +5,7 @@ import type { Kunde, Position, Rechnung, Steuerfall } from '../kern/typen';
 import { EINHEITEN, EU_LAENDER, LAENDER, steuerfallInfo } from '../kern/typen';
 import { euro, euroZuCent, kategorieVon, summen, zeileNettoCent } from '../kern/betraege';
 import { pruefeRechnung } from '../kern/pruefung';
-import { standardText, ZAHLUNGSZIELE, zielTage } from '../kern/texte';
+import { standardText, zielTage } from '../kern/texte';
 import { TextBaustein } from './textbaustein';
 import { PdfVorschau } from '../pdfvorschau';
 import { naechsteLfd, rechnungsnummer } from '../kern/nummer';
@@ -157,11 +157,6 @@ export function RechnungEditor({ id }: { id?: string }) {
                 {(r.leistungBis || zeitraum) ? <><span>–</span><input type="date" value={r.leistungBis ?? ''} onInput={setze('leistungBis')} /></>
                   : <a class="hilfe" onClick={() => setZeitraum(true)}>Zeitraum</a>}
               </div></div>
-            <div class="meta-zeile"><span>Zahlbar</span>
-              <select value={String(zielTage(r, fd.firma))} onChange={(e) => setR({ ...r, zahlungszielTage: Number((e.target as HTMLSelectElement).value) })}>
-                {[...ZAHLUNGSZIELE, ...(ZAHLUNGSZIELE.some((z) => z.tage === zielTage(r, fd.firma)) ? [] : [{ tage: zielTage(r, fd.firma), text: `Innerhalb von ${zielTage(r, fd.firma)} Tagen` }])]
-                  .map((z) => <option value={String(z.tage)}>{z.text}</option>)}
-              </select></div>
             <div class="meta-zeile"><span>Ihre Referenz</span><input type="text" value={r.ihreReferenz ?? ''} onInput={setze('ihreReferenz')} placeholder="optional" /></div>
             {!klein && <div class="meta-zeile"><span>Rechnungsart</span>
               <select value={r.steuerfall ?? 'inland'} onChange={(e) => setR({ ...r, steuerfall: (e.target as HTMLSelectElement).value as Steuerfall })}>
@@ -242,7 +237,7 @@ export function RechnungEditor({ id }: { id?: string }) {
         </div>
 
         <>
-          <TextBaustein art="zahlung" firma={fd.firma} wert={r.zahlungstext ?? standardText(fd.firma, 'zahlung')} setze={(t) => setR((x) => ({ ...x, zahlungstext: t }))} />
+          {!!r.zahlungstext && <TextBaustein art="zahlung" firma={fd.firma} wert={r.zahlungstext} setze={(t) => setR((x) => ({ ...x, zahlungstext: t }))} />}
           {r.bemerkung && <div class="textfeld"><div class="textfeld-kopf"><span>Bemerkung</span></div>
             <textarea class="beleg-text" rows={2} value={r.bemerkung} onInput={setze('bemerkung')} /></div>}
           <TextBaustein art="schluss" firma={fd.firma} wert={r.schlusstext ?? standardText(fd.firma, 'schluss')} setze={(t) => setR((x) => ({ ...x, schlusstext: t }))} />

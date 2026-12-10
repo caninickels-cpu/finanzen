@@ -40,7 +40,7 @@ export function RechnungAnsicht({ nummer }: { nummer: string }) {
           <dl class="daten">
             <dt>Kunde</dt><dd><b>{e.kundeName}</b></dd>
             <dt>Rechnungsdatum</dt><dd>{datum(e.datum)}</dd>
-            {e.faelligAm && <><dt>Fällig</dt><dd>{e.faelligAm <= e.datum ? 'sofort nach Erhalt' : datum(e.faelligAm)}</dd></>}
+            {e.faelligAm && <><dt>Überfällig ab</dt><dd>{datum(e.faelligAm)}</dd></>}
             <dt>Betrag</dt><dd><b>{euro(e.bruttoCent)}</b> <span class="grau klein">(netto {euro(e.nettoCent)})</span></dd>
             <dt>Ausgestellt</dt><dd>{new Date(e.ausgestelltAm).toLocaleString('de-DE')} von {e.ausgestelltVon}</dd>
             {bezug && <><dt>Storniert</dt><dd>Rechnung <a href={`#/rechnungen/${bezug.nummer}`}>{bezug.nummer}</a></dd></>}

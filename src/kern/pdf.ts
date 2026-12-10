@@ -8,7 +8,7 @@ import type { Firma, Kunde, Rechnung } from './typen';
 import { einheitText } from './typen';
 import { euro, kategorieVon, mengeDe, prozentSkaliert, summen, zeileNettoCent, zeileRabattCent } from './betraege';
 import { LAENDER, steuerfallInfo } from './typen';
-import { fuelle, VORSCHLAEGE } from './texte';
+import { fuelle } from './texte';
 import { datumDe, KLEINUNTERNEHMER_HINWEIS } from './erechnung';
 
 export interface Schriften {
@@ -274,7 +274,7 @@ export async function erzeugeRechnungsPdf(
   }
   if (r.art === 'storno') hinweise.push(`Diese Stornorechnung hebt die Rechnung ${r.bezug?.nummer ?? ''} vom ${r.bezug ? datumDe(r.bezug.datum) : ''} vollständig auf.`);
   else if (sm.bruttoCent > 0) {
-    const zt = r.zahlungstext ?? (r.faelligAm ? VORSCHLAEGE.zahlung[0] : '');
+    const zt = r.zahlungstext ?? '';
     if (zt.trim()) hinweise.push(fuelle(zt, tw));
   }
   if (r.bemerkung?.trim()) hinweise.push(fuelle(r.bemerkung, tw));

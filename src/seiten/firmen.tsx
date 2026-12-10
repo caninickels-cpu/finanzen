@@ -9,7 +9,7 @@ import { Feld, pdfUrl } from '../ui';
 import { Icon } from '../icons';
 import { bankZuIban, ibanGueltig } from '../kern/bic';
 import { PdfFenster } from '../pdfvorschau';
-import { fuelle, PLATZHALTER, standardText, TEXT_TITEL, VORSCHLAEGE, ZAHLUNGSZIELE, type TextArt } from '../kern/texte';
+import { fuelle, PLATZHALTER, standardText, TEXT_TITEL, VORSCHLAEGE, type TextArt } from '../kern/texte';
 import { fussHatSteuerangabe, standardAbsenderZeile, standardFussSpalten } from '../kern/pdf';
 
 const FARBEN = ['#1f3a5f', '#3d3d3d', '#a85a49', '#5b7f56', '#7a5c8f', '#2f6f73', '#b7863b'];
@@ -47,7 +47,7 @@ const LEER: Firma = {
 };
 
 type Reiter = 'daten' | 'briefpapier' | 'rechnungen' | 'mail';
-type Bereich = 'logo' | 'kopf' | 'absender' | 'einleitung' | 'zahlung' | 'schluss' | 'fuss' | 'farbe';
+type Bereich = 'logo' | 'kopf' | 'absender' | 'einleitung' | 'schluss' | 'fuss' | 'farbe';
 
 const FUSS_TITEL = ['Firma & Anschrift', 'Kontakt', 'Bankverbindung', 'Steuer'];
 
@@ -229,25 +229,13 @@ export function FirmaFormular({ id, neu, start }: { id?: string; neu?: boolean; 
               <TextStandard f={f} setF={setF} art="einleitung" hilfe="Steht direkt unter „Rechnung“, vor der Positionstabelle." />
             </div>
 
-            <div id="bereich-zahlung" class={`karte bereich ${bereich === 'zahlung' ? 'aktiv' : ''}`} onFocusIn={() => setBereich('zahlung')}>
-              <h2><span class="nr">5</span> Zahlungsbedingungen</h2>
-              <div class="feld"><label>Zahlungsziel</label>
-                <div class="ziel-wahl">
-                  {ZAHLUNGSZIELE.map((z) => <button type="button" class={f.zahlungszielTage === z.tage ? 'aktiv' : ''} onClick={() => setF({ ...f, zahlungszielTage: z.tage })}>{z.tage === 0 ? 'Sofort nach Erhalt' : `${z.tage} Tage`}</button>)}
-                  <label class="ziel-eigen">eigene: <input type="number" min={0} max={365} value={f.zahlungszielTage} onInput={(e) => setF({ ...f, zahlungszielTage: Math.max(0, Number((e.target as HTMLInputElement).value) || 0) })} /> Tage</label>
-                </div>
-                <span class="hilfe">Gilt für neue Rechnungen – in jeder Rechnung unter „Zahlbar“ einzeln änderbar.</span>
-              </div>
-              <TextStandard f={f} setF={setF} art="zahlung" hilfe="Steht unter dem Gesamtbetrag." />
-            </div>
-
             <div id="bereich-schluss" class={`karte bereich ${bereich === 'schluss' ? 'aktiv' : ''}`} onFocusIn={() => setBereich('schluss')}>
-              <h2><span class="nr">6</span> Schlusstext</h2>
-              <TextStandard f={f} setF={setF} art="schluss" hilfe="Steht am Ende der Rechnung, z. B. Dank und Grußformel." />
+              <h2><span class="nr">5</span> Schlusstext</h2>
+              <TextStandard f={f} setF={setF} art="schluss" hilfe="Steht unter dem Gesamtbetrag – hier schreibt ihr selbst, wann und wie bezahlt werden soll, z. B. „innerhalb von 14 Tagen“ oder „sofort nach Erhalt“." />
             </div>
 
             <div id="bereich-fuss" class={`karte bereich ${bereich === 'fuss' ? 'aktiv' : ''}`} onFocusIn={() => setBereich('fuss')}>
-              <h2><span class="nr">7</span> Fußzeile</h2>
+              <h2><span class="nr">6</span> Fußzeile</h2>
               <div class="wahl">
                 <label class="check"><input type="radio" name="fuss" checked={!eigeneFuss} onChange={() => setF({ ...f, fussSpalten: undefined })} />
                   <span><b>Automatisch</b><br /><span class="hilfe">Aus Firmendaten, Bank und Steuernummer – immer aktuell.</span></span></label>
@@ -269,7 +257,7 @@ export function FirmaFormular({ id, neu, start }: { id?: string; neu?: boolean; 
             </div>
 
             <div id="bereich-farbe" class={`karte bereich ${bereich === 'farbe' ? 'aktiv' : ''}`} onFocusIn={() => setBereich('farbe')}>
-              <h2><span class="nr">8</span> Farbe</h2>
+              <h2><span class="nr">7</span> Farbe</h2>
               <p class="hilfe" style="margin:-4px 0 10px">Für den Titel „Rechnung“ und den Kopf der Positionstabelle.</p>
               <div class="farben">
                 {FARBEN.map((c) => <button type="button" class={`farbe ${(f.farbe ?? FARBEN[0]) === c ? 'aktiv' : ''}`} style={{ background: c }} onClick={() => { setBereich('farbe'); setF({ ...f, farbe: c }); }} aria-label={c} />)}
@@ -344,19 +332,15 @@ function BriefVorschau({ f, logoUrl, aktiv, waehle }: { f: Firma; logoUrl?: stri
           <div style={{ color: farbe, fontWeight: 600, fontSize: 'calc(var(--mm)*5.3)', marginBottom: 'calc(var(--mm)*2)' }}>Rechnung</div>
           {standardText(f, 'einleitung') ? standardText(f, 'einleitung').split(/\r?\n/).slice(0, 3).map((z) => <div>{z.replace(/\{kunde\}/g, 'Kunde GmbH')}</div>) : <div class="leerhinweis">Text über den Positionen (optional)</div>}
         </>)}
-      {zone('farbe', 8, { top: 'calc(var(--mm)*115)', left: 'calc(var(--mm)*23)', width: 'calc(var(--mm)*169)' },
+      {zone('farbe', 7, { top: 'calc(var(--mm)*115)', left: 'calc(var(--mm)*23)', width: 'calc(var(--mm)*169)' },
         <>
           <div style={{ background: farbe, height: 'calc(var(--mm)*6)', borderRadius: '1px' }} />
           {[0, 1].map(() => <div class="zeile-grau" />)}
           <div class="summe-grau" />
         </>)}
-      {zone('zahlung', 5, { top: 'calc(var(--mm)*148)', left: 'calc(var(--mm)*23)', width: 'calc(var(--mm)*169)', fontSize: 'calc(var(--mm)*3.2)', color: '#333', lineHeight: '1.35' },
-        standardText(f, 'zahlung')
-          ? <div>{fuelle(standardText(f, 'zahlung'), { r: { id: '', art: 'rechnung', status: 'entwurf', datum: heute(), faelligAm: plusTage(heute(), f.zahlungszielTage ?? 14), kundeId: '', positionen: [], nummer: rechnungsnummer(f, heute(), 1) }, firma: f, bruttoCent: 59500 })}</div>
-          : <div class="leerhinweis">Zahlungshinweis (optional)</div>)}
-      {zone('schluss', 6, { top: 'calc(var(--mm)*166)', left: 'calc(var(--mm)*23)', width: 'calc(var(--mm)*169)', fontSize: 'calc(var(--mm)*3.2)', color: '#333', lineHeight: '1.35' },
+      {zone('schluss', 5, { top: 'calc(var(--mm)*148)', left: 'calc(var(--mm)*23)', width: 'calc(var(--mm)*169)', fontSize: 'calc(var(--mm)*3.2)', color: '#333', lineHeight: '1.35' },
         standardText(f, 'schluss') ? <div style="white-space:pre-line">{fuelle(standardText(f, 'schluss'), { r: { id: '', art: 'rechnung', status: 'entwurf', datum: heute(), kundeId: '', positionen: [] }, firma: f, bruttoCent: 0 })}</div> : <div class="leerhinweis">Schlusstext (optional)</div>)}
-      {zone('fuss', 7, { bottom: 'calc(var(--mm)*8)', left: 'calc(var(--mm)*23)', width: 'calc(var(--mm)*169)', borderTop: '1px solid #ddd', paddingTop: 'calc(var(--mm)*2)' },
+      {zone('fuss', 6, { bottom: 'calc(var(--mm)*8)', left: 'calc(var(--mm)*23)', width: 'calc(var(--mm)*169)', borderTop: '1px solid #ddd', paddingTop: 'calc(var(--mm)*2)' },
         <div style="display:grid;grid-template-columns:24fr 21fr 33fr 22fr;gap:calc(var(--mm)*1)">
           {spalten.map((sp) => <div style="font-size:calc(var(--mm)*2.3);color:#666;line-height:1.4;white-space:pre-line;overflow:hidden">{sp.split(/\r?\n/).slice(0, 5).join('\n')}</div>)}
         </div>)}
@@ -436,6 +420,11 @@ function NummernBereich({ f, setF, nummernkreis }: { f: Firma; setF: (f: Firma) 
           {fmtFehler && <div class="s3 meldung fehler" style="margin:24px 0 0">{fmtFehler}</div>}
         </div>}
       </div>
+
+      <div class="karte"><h2>Offene Rechnungen</h2><div class="raster">
+        <Feld label="Als überfällig markieren nach … Tagen" wert={f.zahlungszielTage} setze={(v) => setF({ ...f, zahlungszielTage: Math.max(0, Number(v) || 0) })} typ="number" breite={3}
+          hilfe="Nur für eure Übersicht offener Rechnungen – auf der Rechnung steht, was ihr im Schlusstext schreibt." />
+      </div></div>
 
       <div class="karte">
         <h2>Umstieg von einem anderen Programm</h2>
