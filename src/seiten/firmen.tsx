@@ -52,12 +52,27 @@ const FUSS_TITEL = ['Firma & Anschrift', 'Kontakt', 'Bankverbindung', 'Steuer'];
 export function FirmaFormular({ id, neu, start }: { id?: string; neu?: boolean; start?: Reiter }) {
   const { daten, aktion, gehe, melde } = useApp();
   const vorhanden = id ? daten.firmen.find((f) => f.id === id) : undefined;
-  const [f, setF] = useState<Firma>(vorhanden ? { ...LEER, ...vorhanden } : { ...LEER, id: neueId() });
+  // Ungespeicherte Eingaben im Browser zwischenspeichern, damit nichts verloren geht
+  const ENTWURF = `rechnungen.firmaEntwurf.${id ?? 'neu'}`;
+  const [f, setFRoh] = useState<Firma>(() => {
+    try {
+      const e = JSON.parse(localStorage.getItem(ENTWURF) ?? 'null');
+      if (e && e.firma && (!vorhanden || e.firma.id === vorhanden.id)) return { ...LEER, ...(vorhanden ?? {}), ...e.firma };
+    } catch { /* egal */ }
+    return vorhanden ? { ...LEER, ...vorhanden } : { ...LEER, id: neueId() };
+  });
+  const [wiederhergestellt] = useState(() => !!localStorage.getItem(ENTWURF));
+  const setF = (x: Firma | ((a: Firma) => Firma)) => setFRoh((alt) => {
+    const neuF = typeof x === 'function' ? x(alt) : x;
+    try { localStorage.setItem(ENTWURF, JSON.stringify({ firma: neuF, zeit: Date.now() })); } catch { /* voll */ }
+    return neuF;
+  });
   const [logo, setLogo] = useState<{ bytes: Uint8Array; typ: 'png' | 'jpg' } | null | undefined>(undefined);
   const altesLogo = vorhanden && daten.aktiv?.firma.id === vorhanden.id ? daten.aktiv.logo : undefined;
   const logoQuelle = logo === null ? undefined : logo ?? altesLogo;
   const logoUrl = useMemo(() => (logoQuelle ? URL.createObjectURL(new Blob([logoQuelle.bytes as BlobPart], { type: logoQuelle.typ === 'png' ? 'image/png' : 'image/jpeg' })) : undefined), [logoQuelle]);
   const [fehler, setFehler] = useState<string[]>([]);
+  const [speicherFehler, setSpeicherFehler] = useState<string>();
   const [reiter, setReiter] = useState<Reiter>(start ?? 'daten');
   const [bereich, setBereich] = useState<Bereich | undefined>();
   const s = (k: keyof Firma) => (v: string) => setF({ ...f, [k]: k === 'zahlungszielTage' ? Number(v) || 0 : v });
@@ -73,8 +88,21 @@ export function FirmaFormular({ id, neu, start }: { id?: string; neu?: boolean; 
     if (fmtFehler) fe.push(`Rechnungsnummer: ${fmtFehler}`);
     if (!fussHatSteuerangabe(x)) fe.push('Fußzeile: Die Steuernummer oder USt-IdNr. muss auf jeder Rechnung stehen – bitte in die Fußzeile (Spalte „Steuer“) schreiben.');
     setFehler(fe);
-    if (fe.length) return window.scrollTo(0, 0);
-    const ok = await aktion('Speichere Firma …', async () => { await daten.firmaSpeichern(x, logo); return true; });
+    if (fe.length) {
+      // Zum Reiter springen, in dem etwas fehlt
+      if (fe.some((x) => !/^(Fußzeile|Rechnungsnummer|E-Mail-Versand)/.test(x))) setReiter('daten');
+      else if (fe.some((x) => x.startsWith('Fußzeile'))) setReiter('briefpapier');
+      else if (fe.some((x) => x.startsWith('Rechnungsnummer'))) setReiter('rechnungen');
+      else setReiter('mail');
+      return window.scrollTo(0, 0);
+    }
+    setSpeicherFehler(undefined);
+    let fehlerText: string | undefined;
+    const ok = await aktion('Speichere Firma …', async () => {
+      try { await daten.firmaSpeichern(x, logo); return true; } catch (err) { fehlerText = (err as Error).message; throw err; }
+    });
+    if (!ok) { setSpeicherFehler(fehlerText ?? 'Unbekannter Fehler'); window.scrollTo(0, 0); return; }
+    localStorage.removeItem(ENTWURF);
     if (ok) {
       melde('ok', vorhanden ? 'Gespeichert. Bereits ausgestellte Rechnungen bleiben unverändert.' : `Firma „${x.name}“ angelegt.`);
       gehe(zurueck);
@@ -114,7 +142,9 @@ export function FirmaFormular({ id, neu, start }: { id?: string; neu?: boolean; 
       </div>
         <div class="rechts"><button class="knopf">Speichern</button></div>
       </div>
-      {fehler.length > 0 && <div class="meldung fehler">{fehler.join('\n')}</div>}
+      {fehler.length > 0 && <div class="meldung fehler"><b>Noch nicht gespeichert – bitte ergänzen:</b>{'\n'}{fehler.join('\n')}</div>}
+      {speicherFehler && <div class="meldung fehler"><b>Speichern hat nicht geklappt.</b> Eure Eingaben sind nicht verloren – sie bleiben in diesem Browser erhalten. Bitte nochmal auf „Speichern“ tippen.{'\n'}Technische Meldung: {speicherFehler}</div>}
+      {wiederhergestellt && !speicherFehler && <div class="meldung info">Eure zuletzt eingegebenen, noch nicht gespeicherten Daten wurden wiederhergestellt. <a onClick={() => { localStorage.removeItem(ENTWURF); location.reload(); }}>Verwerfen</a></div>}
 
       <div class="reiter">
         <button type="button" class={reiter === 'daten' ? 'aktiv' : ''} onClick={() => setReiter('daten')}><Icon n="firma" groesse={17} /> Firmendaten</button>
@@ -244,7 +274,7 @@ export function FirmaFormular({ id, neu, start }: { id?: string; neu?: boolean; 
 
       <div class="leiste">
         <button class="knopf gross">Speichern</button>
-        {!istErste && <a class="knopf zweit" href={`#${zurueck}`}>Abbrechen</a>}
+        {!istErste && <a class="knopf zweit" href={`#${zurueck}`} onClick={() => localStorage.removeItem(ENTWURF)}>Abbrechen</a>}
       </div>
     </form>
   );
