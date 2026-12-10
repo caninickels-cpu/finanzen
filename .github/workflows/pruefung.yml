@@ -36,10 +36,9 @@ jobs:
         run: |
           mkdir -p kosit/validator kosit/conf && cd kosit
           gh release view -R itplr-kosit/validator --json tagName,assets --jq '.tagName, .assets[].name'
-          gh release download -R itplr-kosit/validator -D validator
-          for z in validator/*.zip; do [ -e "$z" ] && unzip -q -o "$z" -d validator; done
+          gh release download -R itplr-kosit/validator --pattern '*standalone*.jar' -D validator
           gh release view -R itplr-kosit/validator-configuration-xrechnung --json tagName,assets --jq '.tagName, .assets[].name'
-          gh release download -R itplr-kosit/validator-configuration-xrechnung -D conf
+          gh release download -R itplr-kosit/validator-configuration-xrechnung --pattern '*.zip' -D conf
           for z in conf/*.zip; do [ -e "$z" ] && unzip -q -o "$z" -d conf; done
           JAR=$(find "$PWD/validator" -name '*.jar' | grep -iE 'standalone|validator' | grep -viE 'sources|javadoc' | head -1)
           SCEN=$(find "$PWD/conf" -name 'scenarios.xml' | head -1)
