@@ -1,0 +1,193 @@
+import { useState } from 'preact/hooks';
+import { useApp } from '../app';
+import { euro, euroZuCent } from '../kern/betraege';
+import { auswertung, EUER_KATEGORIEN, nettoUndSteuer, type Betriebsbuchung, type EuerKategorie } from '../kern/euer';
+import { heute, neueId } from '../speicher/daten';
+import { Icon } from '../icons';
+import { datum, herunterladen } from '../ui';
+
+// ---------------------------------------------------- Betriebsausgaben ----
+export function Betriebsausgaben() {
+  const { daten, aktion } = useApp();
+  const fd = daten.aktiv!;
+  const p = new URLSearchParams(location.hash.split('?')[1] ?? '');
+  const vorbelegt = p.get('neu') ? {
+    beschreibung: p.get('text') ?? '', betrag: p.get('betrag') ?? '', datum: p.get('datum') ?? heute(), quelle: p.get('quelle') ?? undefined,
+  } : null;
+  const [form, setForm] = useState<typeof vorbelegt | { beschreibung: string; betrag: string; datum: string; quelle?: string }>(vorbelegt);
+  const [jahr, setJahr] = useState(heute().slice(0, 4));
+  const liste = fd.betrieb.filter((b) => b.datum.startsWith(jahr));
+  const jahre = [...new Set([heute().slice(0, 4), ...fd.betrieb.map((b) => b.datum.slice(0, 4))])].sort().reverse();
+  const summe = liste.filter((b) => !EUER_KATEGORIEN.find((k) => k.wert === b.kategorie)?.einnahme).reduce((s, b) => s + b.bruttoCent, 0);
+
+  return (
+    <>
+      <div class="kopfzeile">
+        <div><h1>Ausgaben & Belege</h1><p class="unter">Betriebsausgaben für die Einnahmenüberschussrechnung</p></div>
+        <div class="rechts">
+          <a class="knopf zweit" href="#/euer"><Icon n="diagramm" groesse={18} /> EÜR ansehen</a>
+          <button class="knopf" onClick={() => setForm({ beschreibung: '', betrag: '', datum: heute() })}><Icon n="plus" groesse={18} /> Ausgabe erfassen</button>
+        </div>
+      </div>
+      {form && <BuchungFormular start={form} schliessen={() => { setForm(null); history.replaceState(null, '', '#/ausgaben'); }} />}
+      <div class="leiste">
+        <select value={jahr} onChange={(e) => setJahr((e.target as HTMLSelectElement).value)} style="width:auto">{jahre.map((j) => <option>{j}</option>)}</select>
+        <span class="grau">{liste.length} Buchungen · Ausgaben {euro(summe)} brutto</span>
+      </div>
+      <table class="liste">
+        <tr><th style="width:105px">Bezahlt am</th><th>Beschreibung</th><th>Kategorie</th><th class="r">Brutto</th><th class="r">Vorsteuer</th><th style="width:76px" /></tr>
+        {liste.map((b) => {
+          const k = EUER_KATEGORIEN.find((x) => x.wert === b.kategorie);
+          const { steuer } = nettoUndSteuer(b, fd.firma.kleinunternehmer);
+          return (
+            <tr>
+              <td>{datum(b.datum)}</td>
+              <td class="fett">{b.beschreibung}{b.quelle && <div class="klein grau" style="font-weight:400">{b.quelle}</div>}</td>
+              <td class="klein">{k?.einnahme ? <span class="badge b-bezahlt">Einnahme</span> : null} {k?.text}</td>
+              <td class="r zahlen">{euro(b.bruttoCent)}</td>
+              <td class="r zahlen grau">{steuer ? euro(steuer) : '–'}</td>
+              <td class="r" style="white-space:nowrap">
+                {b.beleg && <button class="weg" title={`Beleg: ${b.belegName}`} onClick={() => aktion('Lade Beleg …', async () => herunterladen(await daten.dateiBytes(b.beleg!), b.belegName ?? 'beleg', ''))}><Icon n="beleg" groesse={16} /></button>}
+                <button class="weg" title="Löschen" onClick={() => confirm(`„${b.beschreibung}“ löschen?`) && aktion('Lösche …', () => daten.betriebLoeschen(b.id))}><Icon n="papierkorb" groesse={16} /></button>
+              </td>
+            </tr>
+          );
+        })}
+        {!liste.length && <tr><td colSpan={6} class="leer"><div class="gross">Noch keine Ausgaben {jahr}</div>
+          Erfasse hier alles, was die Firma bezahlt hat – mit Beleg-Foto oder PDF. Aus Eingangsrechnungen und dem Geschäftskonto kannst du Ausgaben mit einem Klick übernehmen.</td></tr>}
+      </table>
+    </>
+  );
+}
+
+function BuchungFormular({ start, schliessen }: { start: { beschreibung: string; betrag: string; datum: string; quelle?: string }; schliessen: () => void }) {
+  const { daten, aktion, melde } = useApp();
+  const klein = daten.aktiv!.firma.kleinunternehmer;
+  const [beschreibung, setBeschreibung] = useState(start.beschreibung);
+  const [betrag, setBetrag] = useState(start.betrag);
+  const [tag, setTag] = useState(start.datum);
+  const [kategorie, setKategorie] = useState<EuerKategorie>('sonstige');
+  const [ust, setUst] = useState<0 | 7 | 19>(klein ? 0 : 19);
+  const [beleg, setBeleg] = useState<File | null>(null);
+  const kat = EUER_KATEGORIEN.find((k) => k.wert === kategorie)!;
+  let vorschau = '';
+  try { const c = Math.abs(euroZuCent(betrag)); if (c && !klein && ust && !kat.ohneUst) { const n = nettoUndSteuer({ bruttoCent: c, ustSatz: ust }, false); vorschau = `netto ${euro(n.netto)} + Vorsteuer ${euro(n.steuer)}`; } } catch { /* egal */ }
+
+  return (
+    <form class="karte" onSubmit={async (e) => {
+      e.preventDefault();
+      let cent: number;
+      try { cent = Math.abs(euroZuCent(betrag)); } catch (x) { return melde('fehler', (x as Error).message); }
+      if (!cent || !beschreibung.trim()) return melde('fehler', 'Bitte Beschreibung und Betrag angeben.');
+      if (beleg && beleg.size > 15_000_000) return melde('fehler', 'Der Beleg ist zu groß (max. 15 MB).');
+      const b: Betriebsbuchung = { id: neueId(), datum: tag, beschreibung: beschreibung.trim(), kategorie, bruttoCent: cent, ustSatz: kat.ohneUst || klein ? 0 : ust, quelle: start.quelle };
+      const ok = await aktion('Speichere …', async () => {
+        await daten.betriebSpeichern(b, beleg ? { name: beleg.name, bytes: new Uint8Array(await beleg.arrayBuffer()) } : undefined);
+        return true;
+      });
+      if (ok) { melde('ok', 'Gespeichert.'); schliessen(); }
+    }}>
+      <div class="leiste"><h2 style="margin:0">Ausgabe / Einnahme erfassen</h2>
+        <div class="rechts"><button type="button" class="weg" onClick={schliessen} aria-label="Schließen"><Icon n="kreuz" groesse={18} /></button></div></div>
+      {start.quelle && <div class="meldung info">Übernommen aus: {start.quelle}</div>}
+      <div class="raster">
+        <div class="feld s3"><label>Beschreibung</label><input type="text" value={beschreibung} onInput={(e) => setBeschreibung((e.target as HTMLInputElement).value)} placeholder="z. B. Druckerpapier, Adobe-Abo" required /></div>
+        <div class="feld s1"><label>Betrag brutto (€)</label><input type="text" inputMode="decimal" value={betrag} onInput={(e) => setBetrag((e.target as HTMLInputElement).value)} placeholder="0,00" required /></div>
+        <div class="feld s2"><label>Bezahlt am</label><input type="date" value={tag} onInput={(e) => setTag((e.target as HTMLInputElement).value || heute())} /></div>
+        <div class="feld s3"><label>Kategorie</label>
+          <select value={kategorie} onChange={(e) => setKategorie((e.target as HTMLSelectElement).value as EuerKategorie)}>
+            <optgroup label="Ausgaben">{EUER_KATEGORIEN.filter((k) => !k.einnahme).map((k) => <option value={k.wert}>{k.text}</option>)}</optgroup>
+            <optgroup label="Einnahmen (ohne Rechnung)">{EUER_KATEGORIEN.filter((k) => k.einnahme).map((k) => <option value={k.wert}>{k.text}</option>)}</optgroup>
+          </select></div>
+        {!klein && !kat.ohneUst && <div class="feld s1"><label>Enthaltene USt.</label>
+          <select value={String(ust)} onChange={(e) => setUst(Number((e.target as HTMLSelectElement).value) as 0 | 7 | 19)}>
+            <option value="19">19 %</option><option value="7">7 %</option><option value="0">keine</option></select></div>}
+        <div class="feld s2"><label>Beleg (Foto oder PDF)</label><input type="file" accept="image/*,.pdf" onChange={(e) => setBeleg((e.target as HTMLInputElement).files?.[0] ?? null)} /></div>
+        {vorschau && <div class="s6 hilfe">{vorschau}</div>}
+      </div>
+      <div class="leiste" style="margin:14px 0 0"><button class="knopf">Speichern</button></div>
+    </form>
+  );
+}
+
+// ------------------------------------------------------------------ EÜR ----
+export function Euer() {
+  const { daten } = useApp();
+  const fd = daten.aktiv!;
+  const [jahr, setJahr] = useState(heute().slice(0, 4));
+  const jahre = [...new Set([heute().slice(0, 4), ...fd.betrieb.map((b) => b.datum.slice(0, 4)), ...fd.index.rechnungen.filter((r) => r.bezahltAm).map((r) => r.bezahltAm!.slice(0, 4))])].sort().reverse();
+  const a = auswertung(jahr, fd.index.rechnungen, fd.betrieb, fd.firma.kleinunternehmer);
+  const offenNichtGezahlt = fd.index.rechnungen.filter((r) => r.art === 'rechnung' && r.status === 'ausgestellt' && !r.bezahltAm && r.datum.startsWith(jahr));
+  const zeile = (text: string, wert: number, fett = false, einzug = false) => (
+    <tr class={fett ? 'summe' : ''}><td style={einzug ? 'padding-left:32px' : ''}>{text}</td><td class="r zahlen">{euro(wert)}</td></tr>
+  );
+
+  function csv() {
+    const z = [['Bereich', 'Position', 'Betrag'].join(';')];
+    const add = (b: string, p: string, c: number) => z.push([b, `"${p}"`, euro(c, false)].join(';'));
+    add('Einnahmen', a.kleinunternehmer ? 'Umsatzerlöse (Kleinunternehmer)' : 'Umsatzerlöse netto', a.umsatzNetto);
+    if (!a.kleinunternehmer) add('Einnahmen', 'Vereinnahmte Umsatzsteuer', a.umsatzsteuer);
+    add('Einnahmen', 'Sonstige Betriebseinnahmen', a.sonstigeEinnahmen);
+    add('Einnahmen', 'Erstattete Umsatzsteuer', a.ustErstattung);
+    for (const x of a.ausgaben) add('Ausgaben', x.text, x.netto);
+    if (!a.kleinunternehmer) add('Ausgaben', 'Gezahlte Vorsteuer', a.vorsteuer);
+    add('Ausgaben', 'An das Finanzamt gezahlte Umsatzsteuer', a.ustZahlungen);
+    add('Ergebnis', 'Gewinn / Verlust', a.ergebnis);
+    z.push('', ['Rechnung', 'Bezahlt am', 'Kunde', 'Netto', 'USt'].join(';'));
+    for (const r of a.rechnungen) z.push([r.nummer, r.datum, `"${r.kunde}"`, euro(r.netto, false), euro(r.ust, false)].join(';'));
+    z.push('', ['Ausgabe', 'Bezahlt am', 'Kategorie', 'Brutto', 'USt-Satz', 'Beleg'].join(';'));
+    for (const b of fd.betrieb.filter((x) => x.datum.startsWith(jahr))) z.push([`"${b.beschreibung}"`, b.datum, EUER_KATEGORIEN.find((k) => k.wert === b.kategorie)?.text, euro(b.bruttoCent, false), b.ustSatz, b.belegName ?? ''].join(';'));
+    herunterladen('﻿' + z.join('\r\n'), `EÜR ${jahr} ${fd.firma.name}.csv`, 'text/csv');
+  }
+
+  return (
+    <>
+      <div class="kopfzeile">
+        <div><h1>Einnahmenüberschussrechnung</h1><p class="unter">{fd.firma.name} · nach Zahlungseingang und -ausgang</p></div>
+        <div class="rechts nicht-drucken">
+          <select value={jahr} onChange={(e) => setJahr((e.target as HTMLSelectElement).value)} style="width:auto">{jahre.map((j) => <option>{j}</option>)}</select>
+          <button class="knopf zweit" onClick={csv}><Icon n="download" groesse={18} /> CSV für Steuerberater</button>
+          <button class="knopf zweit" onClick={() => window.print()}><Icon n="drucken" groesse={18} /> Drucken / PDF</button>
+        </div>
+      </div>
+      <div class="kacheln" style="grid-template-columns:repeat(3,1fr)">
+        <div class="kachel"><div class="lbl">Betriebseinnahmen {jahr}</div><div class="wert" style="color:var(--gruen)">{euro(a.einnahmenGesamt)}</div></div>
+        <div class="kachel"><div class="lbl">Betriebsausgaben {jahr}</div><div class="wert">{euro(a.ausgabenGesamt)}</div></div>
+        <div class={`kachel betont ${a.ergebnis < 0 ? 'warn' : ''}`}><div class="lbl">{a.ergebnis < 0 ? 'Verlust' : 'Gewinn'}</div><div class="wert">{euro(a.ergebnis)}</div></div>
+      </div>
+      {offenNichtGezahlt.length > 0 && <div class="meldung info nicht-drucken">{offenNichtGezahlt.length} Rechnung(en) aus {jahr} sind noch nicht als bezahlt markiert und zählen deshalb noch nicht als Einnahme ({euro(offenNichtGezahlt.reduce((s, r) => s + r.bruttoCent, 0))}).</div>}
+      <div class="zwei">
+        <div class="karte">
+          <h2>Betriebseinnahmen</h2>
+          <table class="euer">
+            {zeile(a.kleinunternehmer ? 'Umsatzerlöse (Kleinunternehmer, § 19 UStG)' : 'Umsatzerlöse (netto)', a.umsatzNetto)}
+            {!a.kleinunternehmer && zeile('Vereinnahmte Umsatzsteuer', a.umsatzsteuer)}
+            {a.sonstigeEinnahmen > 0 && zeile('Sonstige Betriebseinnahmen', a.sonstigeEinnahmen)}
+            {a.ustErstattung > 0 && zeile('Vom Finanzamt erstattete Umsatzsteuer', a.ustErstattung)}
+            {zeile('Summe Betriebseinnahmen', a.einnahmenGesamt, true)}
+          </table>
+        </div>
+        <div class="karte">
+          <h2>Betriebsausgaben</h2>
+          <table class="euer">
+            {a.ausgaben.map((x) => zeile(x.text, x.netto))}
+            {!a.kleinunternehmer && a.vorsteuer > 0 && zeile('Gezahlte Vorsteuer', a.vorsteuer)}
+            {a.ustZahlungen > 0 && zeile('An das Finanzamt gezahlte Umsatzsteuer', a.ustZahlungen)}
+            {!a.ausgaben.length && !a.vorsteuer && !a.ustZahlungen && <tr><td class="grau">Noch keine Ausgaben erfasst. <a href="#/ausgaben">Ausgaben erfassen</a></td><td /></tr>}
+            {zeile('Summe Betriebsausgaben', a.ausgabenGesamt, true)}
+          </table>
+        </div>
+      </div>
+      <div class="karte">
+        <table class="euer"><tr class="summe gross"><td>{a.ergebnis < 0 ? 'Verlust' : 'Gewinn'} {jahr}</td><td class="r zahlen">{euro(a.ergebnis)}</td></tr></table>
+        <p class="hilfe" style="margin:10px 0 0">Gegliedert in Anlehnung an die Anlage EÜR. Abschreibungen (AfA) für Anschaffungen über 800 € netto, private Kfz-Nutzung, Homeoffice-Pauschale u. ä. sind hier nicht enthalten – das ergänzt ihr bzw. euer Steuerberater in ELSTER.</p>
+      </div>
+      <h2>Bezahlte Rechnungen {jahr}</h2>
+      <table class="liste">
+        <tr><th>Rechnung</th><th>Kunde</th><th>Bezahlt am</th><th class="r">Netto</th>{!a.kleinunternehmer && <th class="r">USt.</th>}</tr>
+        {a.rechnungen.map((r) => <tr><td class="fett">{r.nummer}</td><td>{r.kunde}</td><td>{datum(r.datum)}</td><td class="r zahlen">{euro(r.netto)}</td>{!a.kleinunternehmer && <td class="r zahlen">{euro(r.ust)}</td>}</tr>)}
+        {!a.rechnungen.length && <tr><td colSpan={5} class="leer">Keine bezahlten Rechnungen in {jahr}.</td></tr>}
+      </table>
+    </>
+  );
+}

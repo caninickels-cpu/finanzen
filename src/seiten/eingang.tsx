@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { useApp } from '../app';
+import { Icon } from '../icons';
 import { heute, type EingangEintrag } from '../speicher/daten';
 import { herunterladen } from '../ui';
 import { liesXml, xmlAusPdf, type GeleseneRechnung } from '../kern/lesen';
@@ -114,7 +115,7 @@ function EingangListe({ liste }: { liste: EingangEintrag[] }) {
   }, [version, liste.length]);
   if (!liste.length) return null;
   const zeichen: Record<string, any> = {
-    ok: <span style="color:var(--ok)">✓ gültig</span>, fehler: <span style="color:var(--fehler)">✗ fehlerhaft</span>,
+    ok: <span class="status ok"><Icon n="haken" groesse={15} /> gültig</span>, fehler: <span class="status fehler"><Icon n="kreuz" groesse={15} /> fehlerhaft</span>,
     laeuft: <span class="grau">läuft …</span>, unbekannt: <span class="grau">–</span>,
   };
   return (
@@ -128,7 +129,8 @@ function EingangListe({ liste }: { liste: EingangEintrag[] }) {
             <td class="klein">{zeichen[status[e.id] ?? 'unbekannt']}</td>
             <td class="klein">{e.bezahltAm ? <a title="zurücksetzen" onClick={() => aktion('Speichere …', () => daten.eingangBezahlt(e.id, null))}>{datum(e.bezahltAm)}</a>
               : <a onClick={() => aktion('Speichere …', () => daten.eingangBezahlt(e.id, heute()))}>heute bezahlt</a>}</td>
-            <td class="r klein"><a onClick={() => aktion('Lade …', async () => herunterladen(await daten.dateiBytes(e.pfad), e.originalName, e.pfad.endsWith('.pdf') ? 'application/pdf' : 'application/xml'))}>Original</a></td>
+            <td class="r klein" style="white-space:nowrap"><a onClick={() => aktion('Lade …', async () => herunterladen(await daten.dateiBytes(e.pfad), e.originalName, e.pfad.endsWith('.pdf') ? 'application/pdf' : 'application/xml'))}>Original</a> ·{' '}
+              <a href={`#/ausgaben?neu=1&text=${encodeURIComponent(`${e.absender} ${e.nummer}`)}&betrag=${encodeURIComponent(e.betrag.replace('.', ','))}&datum=${e.bezahltAm ?? heute()}&quelle=${encodeURIComponent(`E-Rechnung ${e.nummer} von ${e.absender}`)}`}>als Ausgabe</a></td>
           </tr>
         ))}
       </table>

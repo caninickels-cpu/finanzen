@@ -17,8 +17,10 @@ Die App läuft komplett im Browser; die Daten liegen in einem **privaten** GitHu
 - [x] Bank: Kontoauszug-Import (Commerzbank-/Deutsche-Bank-CSV, CAMT) mit automatischem Zahlungsabgleich
 - [x] E-Mail-Versand mit ZUGFeRD-Anhang über das eigene Postfach (Gmail, GMX, iCloud, SMTP)
 
-- [x] Haushaltsbuch: Kontoauszug-Import mit automatischen Kategorien, eigene Einträge, Monatsbudgets, gemeinsame Einkaufsliste
-- [x] Anmeldung mit Passwort pro Gerät (GitHub-Token AES-verschlüsselt im Browser)
+- [x] Haushalt: gemeinsame Einkaufsliste, Monatsausgaben, Fixkosten
+- [x] Firmen getrennt, gemeinsames Login (Passwort pro Gerät, Token AES-verschlüsselt)
+- [x] EÜR je Firma: Betriebsausgaben mit Belegen und Vorsteuer, Jahresauswertung, CSV
+- [x] Briefkopf: Logo, Kopfzeile, Akzentfarbe, eigene Fußzeile, Muster-Vorschau
 
 ## Benutzung
 

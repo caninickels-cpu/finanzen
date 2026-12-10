@@ -21,6 +21,12 @@ export interface Firma {
   zahlungszielTage: number;
   fusstext?: string;
   mail?: MailEinstellung;
+  /** Briefkopf: Zeile unter dem Logo/Namen oben rechts, z. B. "Fotografie · Bildbearbeitung" */
+  kopfzeile?: string;
+  /** Akzentfarbe für Überschrift und Tabellenkopf im PDF (#rrggbb) */
+  farbe?: string;
+  /** Fußzeile: bis zu 4 Spalten, jeweils mehrzeilig. Leer = automatisch aus den Firmendaten */
+  fussSpalten?: string[];
 }
 
 export type MailAnbieter = 'gmail' | 'gmx' | 'icloud' | 'andere';

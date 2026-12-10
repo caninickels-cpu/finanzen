@@ -18,11 +18,12 @@ import { erzeugeRechnungsPdf, type Schriften } from '../kern/pdf';
 import { erzeugeXRechnung, erzeugeZugferd } from '../kern/erechnung';
 import { pruefeRechnung } from '../kern/pruefung';
 import { abgleich, liesKontoauszug, type Umsatz } from '../kern/bank';
-import { ausUmsatz, STANDARD_KATEGORIEN, type Buchung, type EinkaufEintrag, type Kategorie } from '../kern/haushalt';
+import type { EinkaufEintrag, Fixkosten, HaushaltAusgabe } from '../kern/haushalt';
+import type { Betriebsbuchung } from '../kern/euer';
 
 export interface HaushaltDaten {
-  buchungen: Buchung[];
-  kategorien: Kategorie[];
+  fixkosten: Fixkosten[];
+  ausgaben: HaushaltAusgabe[];
   einkauf: EinkaufEintrag[];
 }
 
@@ -84,6 +85,7 @@ export interface FirmenDaten {
   eingang: EingangEintrag[];
   bank: Umsatz[];
   versand: VersandEintrag[];
+  betrieb: Betriebsbuchung[];
   kunden: Kunde[];
   entwuerfe: Rechnung[];
   index: FirmenIndex;
@@ -125,7 +127,7 @@ type Aenderung = { dateien: { pfad: string; inhalt: string | Uint8Array }[]; loe
 export class Daten {
   firmen: Firma[] = [];
   aktiv?: FirmenDaten;
-  haushalt: HaushaltDaten = { buchungen: [], kategorien: STANDARD_KATEGORIEN, einkauf: [] };
+  haushalt: HaushaltDaten = { fixkosten: [], ausgaben: [], einkauf: [] };
   private dateien = new Map<string, string>();
   kopf = '';
   person = '';
@@ -147,14 +149,14 @@ export class Daten {
     this.firmen = (await Promise.all(pfade.map((p) => this.jsonLesen(p)))).sort((a, b) => a.name.localeCompare(b.name, 'de'));
     const id = firmaId ?? this.aktiv?.firma.id ?? merkzettel.get('rechnungen.firma') ?? this.firmen[0]?.id;
     const firma = this.firmen.find((f) => f.id === id) ?? this.firmen[0];
-    const [aktiv, buchungen, kategorien, einkauf] = await Promise.all([
+    const [aktiv, fixkosten, ausgaben, einkauf] = await Promise.all([
       firma ? this.firmaLaden(firma) : Promise.resolve(undefined),
-      this.jsonLesen('haushalt/buchungen.json'),
-      this.jsonLesen('haushalt/kategorien.json'),
+      this.jsonLesen('haushalt/fixkosten.json'),
+      this.jsonLesen('haushalt/ausgaben.json'),
       this.jsonLesen('haushalt/einkauf.json'),
     ]);
     this.aktiv = aktiv;
-    this.haushalt = { buchungen: buchungen ?? [], kategorien: kategorien ?? STANDARD_KATEGORIEN, einkauf: einkauf ?? [] };
+    this.haushalt = { fixkosten: fixkosten ?? [], ausgaben: ausgaben ?? [], einkauf: einkauf ?? [] };
     if (firma) merkzettel.set('rechnungen.firma', firma.id);
   }
 
@@ -170,6 +172,7 @@ export class Daten {
       this.jsonLesen(`${b}/versand.json`),
       ...wartend.map((p) => this.jsonLesen(p)),
     ]);
+    const betrieb: Betriebsbuchung[] = (await this.jsonLesen(`${b}/betrieb.json`)) ?? [];
     const versandListe: VersandEintrag[] = [
       ...auftraege.map((a: any) => ({ id: a.id, rechnung: a.rechnung, an: a.an, betreff: a.betreff, status: 'wartet' as const, zeit: a.erstellt })),
       ...((versand as VersandEintrag[]) ?? []),
@@ -179,7 +182,7 @@ export class Daten {
       const sha = this.dateien.get(`${b}/logo.${typ}`);
       if (sha) logo = { bytes: await this.gh.blobBytes(sha), typ };
     }
-    return { firma, kunden: kunden ?? [], entwuerfe: entwuerfe ?? [], index: index ?? structuredClone(LEER_INDEX), eingang: eingang ?? [], bank: bank ?? [], versand: versandListe, logo };
+    return { firma, kunden: kunden ?? [], entwuerfe: entwuerfe ?? [], index: index ?? structuredClone(LEER_INDEX), eingang: eingang ?? [], bank: bank ?? [], versand: versandListe, betrieb, logo };
   }
 
   /** Führt eine Änderung als einen Commit aus; bei Konflikt mit frischem Stand bis zu 3x wiederholen. */
@@ -345,6 +348,21 @@ export class Daten {
     };
   }
 
+  /** Muster-Rechnung mit (noch nicht gespeicherten) Firmendaten – für die Briefkopf-Vorschau. */
+  async musterPdf(firma: Firma, logo?: { bytes: Uint8Array; typ: 'png' | 'jpg' }): Promise<Uint8Array> {
+    const d = heute();
+    const r: Rechnung = {
+      id: 'muster', art: 'rechnung', status: 'entwurf', nummer: `${firma.praefix || 'RE'}-${d.slice(0, 4)}-0001`, datum: d,
+      faelligAm: plusTage(d, firma.zahlungszielTage || 14), kundeId: 'm', betreff: 'Muster', einleitung: 'Vielen Dank für Ihren Auftrag. Wir berechnen Ihnen folgende Leistungen:',
+      positionen: [
+        { beschreibung: 'Beispielleistung\nmit kurzer Beschreibung', menge: '3', einheit: 'HUR', einzelpreisCent: 8500, ustSatz: 19 },
+        { beschreibung: 'Material', menge: '1', einheit: 'LS', einzelpreisCent: 4990, ustSatz: 19 },
+      ],
+    };
+    const kunde: Kunde = { id: 'm', kundennummer: 'K0001', name: 'Musterkunde GmbH', zusatz: 'z. Hd. Frau Beispiel', strasse: 'Musterstraße 1', plz: '12345', ort: 'Musterstadt', land: 'DE', istUnternehmen: true };
+    return erzeugeRechnungsPdf(r, firma, kunde, await this.schriften(), logo ? { logo: logo.bytes, logoTyp: logo.typ } : {});
+  }
+
   /** Vorschau-PDF (mit ENTWURF-Wasserzeichen), ohne etwas zu speichern. */
   async vorschau(r: Rechnung): Promise<Uint8Array> {
     const fd = this.aktiv!;
@@ -468,74 +486,66 @@ export class Daten {
   }
 
   // ---------------------------------------------------------- Haushalt ----
-  private async haushaltAendern(nachricht: string, fn: (h: HaushaltDaten) => void | Promise<void>, dateien: ('buchungen' | 'kategorien' | 'einkauf')[], extra: { pfad: string; inhalt: string | Uint8Array }[] = []): Promise<void> {
+  private async haushaltAendern<K extends keyof HaushaltDaten>(nachricht: string, datei: K, fn: (liste: HaushaltDaten[K]) => HaushaltDaten[K]): Promise<void> {
     await this.transaktion(nachricht, async (lesen) => {
-      const h: HaushaltDaten = {
-        buchungen: (await lesen('haushalt/buchungen.json')) ?? [],
-        kategorien: (await lesen('haushalt/kategorien.json')) ?? structuredClone(STANDARD_KATEGORIEN),
-        einkauf: (await lesen('haushalt/einkauf.json')) ?? [],
-      };
-      await fn(h);
-      return { dateien: [...dateien.map((d) => ({ pfad: `haushalt/${d}.json`, inhalt: json(h[d]) })), ...extra] };
+      const liste = ((await lesen(`haushalt/${datei}.json`)) ?? []) as HaushaltDaten[K];
+      return { dateien: [{ pfad: `haushalt/${datei}.json`, inhalt: json(fn(liste)) }] };
     });
   }
 
-  async haushaltImportieren(datei: { name: string; bytes: Uint8Array }): Promise<{ neu: number; doppelt: number; ohneKategorie: number; format: string }> {
-    const e = liesKontoauszug(datei.bytes, datei.name);
-    if (!e.umsaetze.length) throw new Error('In der Datei wurden keine Umsätze gefunden.');
-    let info!: { neu: number; doppelt: number; ohneKategorie: number; format: string };
-    const sauber = datei.name.replace(/[^\p{L}\p{N}._-]+/gu, '_');
-    await this.haushaltAendern(`Haushalt: Kontoauszug importiert (${datei.name})`, (h) => {
-      const vorhanden = new Set(h.buchungen.map((b) => b.id));
-      const neue = e.umsaetze.filter((u) => !vorhanden.has(u.id)).map((u) => ausUmsatz(u, h.kategorien));
-      h.buchungen = [...neue, ...h.buchungen].sort((a, b) => b.datum.localeCompare(a.datum));
-      info = { neu: neue.length, doppelt: e.umsaetze.length - neue.length, ohneKategorie: neue.filter((b) => !b.kategorie).length, format: e.format };
-    }, ['buchungen'], [{ pfad: `haushalt/importe/${heute()}_${Date.now()}_${sauber}`, inhalt: datei.bytes }]);
-    return info;
+  async fixkostenSpeichern(f: Fixkosten): Promise<void> {
+    await this.haushaltAendern(`Fixkosten: ${f.name}`, 'fixkosten', (l) => {
+      const i = l.findIndex((x) => x.id === f.id);
+      const neu = i >= 0 ? l.map((x) => (x.id === f.id ? f : x)) : [...l, f];
+      return neu.sort((a, b) => a.gruppe.localeCompare(b.gruppe) || a.name.localeCompare(b.name, 'de'));
+    });
   }
 
-  async buchungSpeichern(b: Buchung): Promise<void> {
-    await this.haushaltAendern(`Haushalt: ${b.quelle === 'manuell' ? 'Ausgabe eingetragen' : 'Buchung geändert'}`, (h) => {
-      const i = h.buchungen.findIndex((x) => x.id === b.id);
-      if (i >= 0) h.buchungen[i] = b;
-      else h.buchungen.unshift(b);
-      h.buchungen.sort((a, c) => c.datum.localeCompare(a.datum));
-    }, ['buchungen']);
+  async fixkostenLoeschen(id: string): Promise<void> {
+    await this.haushaltAendern('Fixkosten gelöscht', 'fixkosten', (l) => l.filter((x) => x.id !== id));
   }
 
-  async buchungLoeschen(id: string): Promise<void> {
-    await this.haushaltAendern('Haushalt: Eintrag gelöscht', (h) => {
-      const b = h.buchungen.find((x) => x.id === id);
-      if (b?.quelle === 'konto') throw new Error('Kontobuchungen können nicht gelöscht werden – nur umkategorisiert.');
-      h.buchungen = h.buchungen.filter((x) => x.id !== id);
-    }, ['buchungen']);
+  async haushaltAusgabeSpeichern(a: HaushaltAusgabe): Promise<void> {
+    await this.haushaltAendern(`Ausgabe: ${a.wofuer}`, 'ausgaben', (l) => {
+      const i = l.findIndex((x) => x.id === a.id);
+      const neu = i >= 0 ? l.map((x) => (x.id === a.id ? a : x)) : [a, ...l];
+      return neu.sort((x, y) => y.datum.localeCompare(x.datum));
+    });
   }
 
-  /** Kategorie setzen – optional als Regel merken und auf alle passenden, noch unkategorisierten Buchungen anwenden. */
-  async kategorieSetzen(buchungId: string, kategorie: string, regel?: string): Promise<number> {
-    let angewendet = 0;
-    await this.haushaltAendern('Haushalt: Kategorie zugeordnet', (h) => {
-      const b = h.buchungen.find((x) => x.id === buchungId);
-      if (!b) throw new Error('Buchung nicht gefunden.');
-      b.kategorie = kategorie;
-      if (regel?.trim()) {
-        const k = h.kategorien.find((x) => x.id === kategorie)!;
-        const r = regel.trim().toLowerCase();
-        if (!k.regeln.includes(r)) k.regeln.push(r);
-        for (const x of h.buchungen) {
-          if (!x.kategorie && ` ${x.name} ${x.zweck} `.toLowerCase().includes(r)) { x.kategorie = kategorie; angewendet++; }
-        }
-      }
-    }, regel ? ['buchungen', 'kategorien'] : ['buchungen']);
-    return angewendet;
-  }
-
-  async kategorienSpeichern(kategorien: Kategorie[]): Promise<void> {
-    await this.haushaltAendern('Haushalt: Kategorien/Budgets geändert', (h) => { h.kategorien = kategorien; }, ['kategorien']);
+  async haushaltAusgabeLoeschen(id: string): Promise<void> {
+    await this.haushaltAendern('Ausgabe gelöscht', 'ausgaben', (l) => l.filter((x) => x.id !== id));
   }
 
   async einkaufAendern(nachricht: string, fn: (liste: EinkaufEintrag[]) => EinkaufEintrag[]): Promise<void> {
-    await this.haushaltAendern(`Einkaufsliste: ${nachricht}`, (h) => { h.einkauf = fn(h.einkauf); }, ['einkauf']);
+    await this.haushaltAendern(`Einkaufsliste: ${nachricht}`, 'einkauf', fn);
+  }
+
+  // ------------------------------------------------- EÜR / Betrieb ----
+  async betriebSpeichern(b: Betriebsbuchung, beleg?: { name: string; bytes: Uint8Array }): Promise<void> {
+    const f = `firmen/${this.fid()}`;
+    await this.transaktion(`EÜR: ${b.beschreibung}`, async (lesen) => {
+      const liste: Betriebsbuchung[] = (await lesen(`${f}/betrieb.json`)) ?? [];
+      const dateien: { pfad: string; inhalt: string | Uint8Array }[] = [];
+      if (beleg) {
+        const endung = (beleg.name.match(/\.([a-z0-9]{2,5})$/i)?.[1] ?? 'pdf').toLowerCase();
+        b.beleg = `${f}/belege/${b.datum.slice(0, 4)}/${b.datum}_${b.id}.${endung}`;
+        b.belegName = beleg.name;
+        dateien.push({ pfad: b.beleg, inhalt: beleg.bytes });
+      }
+      const i = liste.findIndex((x) => x.id === b.id);
+      const neu = (i >= 0 ? liste.map((x) => (x.id === b.id ? b : x)) : [b, ...liste]).sort((x, y) => y.datum.localeCompare(x.datum));
+      dateien.push({ pfad: `${f}/betrieb.json`, inhalt: json(neu) });
+      return { dateien };
+    });
+  }
+
+  async betriebLoeschen(id: string): Promise<void> {
+    const f = `firmen/${this.fid()}`;
+    await this.transaktion('EÜR: Buchung gelöscht', async (lesen) => {
+      const liste: Betriebsbuchung[] = (await lesen(`${f}/betrieb.json`)) ?? [];
+      return { dateien: [{ pfad: `${f}/betrieb.json`, inhalt: json(liste.filter((x) => x.id !== id)) }] };
+    });
   }
 
   // -------------------------------------------------------------- Bank ----

@@ -20,7 +20,7 @@ const LINKS = 25 * MM;
 const RECHTS = 20 * MM;
 const INHALT_B = A4.b - LINKS - RECHTS;
 const UNTEN = 32 * MM;
-const AKZENT = rgb(0.122, 0.227, 0.373);
+const AKZENT_STANDARD = rgb(0.122, 0.227, 0.373);
 const GRAU = rgb(0.4, 0.4, 0.4);
 const LINIE = rgb(0.85, 0.85, 0.85);
 const SCHWARZ = rgb(0.1, 0.1, 0.1);
@@ -90,6 +90,8 @@ export async function erzeugeRechnungsPdf(
   doc.setLanguage('de-DE');
   doc.setCreator('rechnungen-app');
 
+  const hex = /^#?([0-9a-f]{6})$/i.exec(firma.farbe ?? '')?.[1];
+  const AKZENT = hex ? rgb(parseInt(hex.slice(0, 2), 16) / 255, parseInt(hex.slice(2, 4), 16) / 255, parseInt(hex.slice(4, 6), 16) / 255) : AKZENT_STANDARD;
   const logo = optionen.logo
     ? optionen.logoTyp === 'jpg' ? await doc.embedJpg(optionen.logo) : await doc.embedPng(optionen.logo)
     : undefined;
@@ -102,18 +104,21 @@ export async function erzeugeRechnungsPdf(
       const max = { b: 60 * MM, h: 22 * MM };
       const fkt = Math.min(max.b / logo.width, max.h / logo.height);
       s.drawImage(logo, { x: A4.b - RECHTS - logo.width * fkt, y: A4.h - 12 * MM - logo.height * fkt, width: logo.width * fkt, height: logo.height * fkt });
+      if (erste && firma.kopfzeile) {
+        firma.kopfzeile.split(/\r?\n/).slice(0, 3).forEach((z, i) => rechtsbuendig(s, z, A4.b - RECHTS, A4.h - 12 * MM - logo.height * fkt - 4.5 * MM - i * 3.8 * MM, n, 8, GRAU));
+      }
     } else if (erste) {
       rechtsbuendig(s, firma.name, A4.b - RECHTS, A4.h - 22 * MM, f, 14, AKZENT);
+      (firma.kopfzeile ?? '').split(/\r?\n/).filter(Boolean).slice(0, 3).forEach((z, i) => rechtsbuendig(s, z, A4.b - RECHTS, A4.h - 27.5 * MM - i * 3.8 * MM, n, 8, GRAU));
     }
     // Fußzeile mit Pflichtangaben
     s.drawLine({ start: { x: LINKS, y: 27 * MM }, end: { x: A4.b - RECHTS, y: 27 * MM }, thickness: 0.4, color: LINIE });
     const iban = firma.iban ? 'IBAN ' + firma.iban.replace(/\s/g, '').replace(/(.{4})/g, '$1 ').trim() : '';
-    const spalten = [
-      [firma.name, firma.inhaber ? `Inh. ${firma.inhaber}` : '', firma.strasse, `${firma.plz} ${firma.ort}`],
-      [firma.telefon ? `Tel. ${firma.telefon}` : '', firma.email, firma.web ?? ''],
-      [firma.bank ?? '', iban, firma.bic ? `BIC ${firma.bic}` : ''],
-      [firma.steuernummer ? `St.-Nr. ${firma.steuernummer}` : '', firma.ustIdNr ? `USt-IdNr. ${firma.ustIdNr}` : ''],
-    ];
+    const eigene = (firma.fussSpalten ?? []).some((x) => x?.trim());
+    const spalten = eigene
+      ? [0, 1, 2, 3].map((i) => (firma.fussSpalten?.[i] ?? '').split(/\r?\n/).slice(0, 5))
+      : standardFussSpalten(firma).map((x) => x.split('\n'));
+    void iban;
     const anteile = [0.24, 0.21, 0.33, 0.22];
     let x = LINKS;
     spalten.forEach((sp, i) => {
@@ -268,4 +273,15 @@ export async function erzeugeRechnungsPdf(
   k.seiten.forEach((s, i) => rechtsbuendig(s, `Seite ${i + 1} von ${gesamt}`, A4.b - RECHTS, 8 * MM, n, 7, GRAU));
 
   return await doc.save({ useObjectStreams: false });
+}
+
+/** Fußzeile automatisch aus den Firmendaten (4 Spalten, Zeilen mit \n getrennt). */
+export function standardFussSpalten(firma: Firma): string[] {
+  const iban = firma.iban ? 'IBAN ' + firma.iban.replace(/\s/g, '').replace(/(.{4})/g, '$1 ').trim() : '';
+  return [
+    [firma.name, firma.inhaber ? `Inh. ${firma.inhaber}` : '', firma.strasse, `${firma.plz} ${firma.ort}`],
+    [firma.telefon ? `Tel. ${firma.telefon}` : '', firma.email, firma.web ?? ''],
+    [firma.bank ?? '', iban, firma.bic ? `BIC ${firma.bic}` : ''],
+    [firma.steuernummer ? `St.-Nr. ${firma.steuernummer}` : '', firma.ustIdNr ? `USt-IdNr. ${firma.ustIdNr}` : ''],
+  ].map((sp) => sp.filter(Boolean).join('\n'));
 }

@@ -45,11 +45,11 @@ export function RechnungAnsicht({ nummer }: { nummer: string }) {
             {bezug && <><dt>Storniert</dt><dd>Rechnung <a href={`#/rechnungen/${bezug.nummer}`}>{bezug.nummer}</a></dd></>}
             {e.stornoNummer && <><dt>Storno</dt><dd><a href={`#/rechnungen/${e.stornoNummer}`}>{e.stornoNummer}</a></dd></>}
             <dt>Archiv</dt><dd>{!pdf ? 'wird geladen …' : pdf.unveraendert
-              ? <span style="color:var(--ok)">✓ unverändert (SHA-256 geprüft)</span>
-              : <span style="color:var(--fehler)">✗ Archivdatei wurde verändert!</span>}</dd>
+              ? <span class="status ok"><Icon n="haken" groesse={15} /> unverändert (SHA-256 geprüft)</span>
+              : <span class="status fehler"><Icon n="kreuz" groesse={15} /> Archivdatei wurde verändert!</span>}</dd>
             <dt>E-Rechnung</dt><dd>{{
-              ok: <span style="color:var(--ok)">✓ offiziell geprüft (KoSIT-Validator + Mustang)</span>,
-              fehler: <span style="color:var(--fehler)">✗ offizielle Prüfung fehlgeschlagen – siehe GitHub Actions im Daten-Repository</span>,
+              ok: <span class="status ok"><Icon n="haken" groesse={15} /> offiziell geprüft (KoSIT-Validator + Mustang)</span>,
+              fehler: <span class="status fehler"><Icon n="kreuz" groesse={15} /> offizielle Prüfung fehlgeschlagen – siehe GitHub Actions im Daten-Repository</span>,
               laeuft: <span class="grau">Prüfung läuft …</span>,
               unbekannt: <span class="grau">noch keine offizielle Prüfung</span>,
             }[pruef]}</dd>
@@ -122,7 +122,7 @@ function MailKarte({ e }: { e: IndexEintrag }) {
       </div>
       {verlauf.map((v) => (
         <div class={`meldung ${v.status === 'gesendet' ? 'ok' : v.status === 'fehler' ? 'fehler' : 'info'}`}>
-          {v.status === 'gesendet' ? '✓ Gesendet' : v.status === 'fehler' ? '✗ Fehlgeschlagen' : '⏳ Wird versendet (ca. 1 Minute) …'} an {v.an} · {new Date(v.zeit).toLocaleString('de-DE')}
+          <Icon n={v.status === 'gesendet' ? 'haken' : v.status === 'fehler' ? 'kreuz' : 'uhr'} groesse={16} /> {v.status === 'gesendet' ? 'Gesendet' : v.status === 'fehler' ? 'Fehlgeschlagen' : 'Wird versendet (ca. 1 Minute) …'} an {v.an} · {new Date(v.zeit).toLocaleString('de-DE')}
           {v.fehler && <div class="klein">{v.fehler}</div>}
         </div>
       ))}

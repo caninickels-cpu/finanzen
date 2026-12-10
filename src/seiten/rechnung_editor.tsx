@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { useApp } from '../app';
+import { Icon } from '../icons';
 import type { Position, Rechnung } from '../kern/typen';
 import { EINHEITEN } from '../kern/typen';
 import { euro, euroZuCent, summen, zeileNettoCent } from '../kern/betraege';
@@ -168,10 +169,10 @@ export function RechnungEditor({ id }: { id?: string }) {
       {pruefung && (
         <div class="karte">
           <h2>Prüfung vor dem Ausstellen</h2>
-          {pruefung.fehler.map((x) => <div class="meldung fehler">✗ {x}</div>)}
-          {pruefung.hinweise.map((x) => <div class="meldung warn">! {x}</div>)}
-          {!pruefung.fehler.length && <div class="meldung ok">✓ Alle Pflichtangaben nach § 14 UStG sind vorhanden.</div>}
-          {pruefung.erechnung && <div class="meldung ok">✓ {pruefung.erechnung}</div>}
+          {pruefung.fehler.map((x) => <div class="meldung fehler mit-icon"><Icon n="kreuz" groesse={16} /> {x}</div>)}
+          {pruefung.hinweise.map((x) => <div class="meldung warn mit-icon"><Icon n="hinweis" groesse={16} /> {x}</div>)}
+          {!pruefung.fehler.length && <div class="meldung ok mit-icon"><Icon n="haken" groesse={16} /> Alle Pflichtangaben nach § 14 UStG sind vorhanden.</div>}
+          {pruefung.erechnung && <div class="meldung ok mit-icon"><Icon n="haken" groesse={16} /> {pruefung.erechnung}</div>}
           <p class="hilfe">Beim Ausstellen wird die nächste fortlaufende Rechnungsnummer vergeben. Es entstehen ein <b>ZUGFeRD-PDF</b> (PDF mit
             eingebetteter E-Rechnung – zum Versand an Firmen) und eine <b>XRechnung</b> (XML – für Behörden). Beides wird unveränderlich archiviert.</p>
           <button class="knopf gross" disabled={pruefung.fehler.length > 0} onClick={ausstellen}>Jetzt verbindlich ausstellen</button>

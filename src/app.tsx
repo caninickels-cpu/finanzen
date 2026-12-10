@@ -15,7 +15,9 @@ import { RechnungAnsicht } from './seiten/rechnung_ansicht';
 import { Eingang } from './seiten/eingang';
 import { Archiv } from './seiten/archiv';
 import { Bank } from './seiten/bank';
-import { HaushaltUebersicht, HaushaltAusgaben, HaushaltBudget, Einkaufsliste } from './seiten/haushalt';
+import { Haushalt } from './seiten/haushalt';
+import { Betriebsausgaben, Euer } from './seiten/euer';
+import { Start } from './seiten/start';
 
 const VERBINDUNG = 'rechnungen.verbindung';
 
@@ -138,83 +140,91 @@ export function App() {
 
   const fd = daten.aktiv;
   const [teil0, teil1, teil2] = route.split('?')[0].split('/').filter(Boolean);
-  const firmenSeite = ['firma', 'kunden', 'rechnungen', 'eingang', 'bank', 'archiv'].includes(teil0 ?? '');
+  const firmenSeite = ['firma', 'kunden', 'rechnungen', 'eingang', 'bank', 'archiv', 'ausgaben', 'euer', 'einstellungen'].includes(teil0 ?? '');
   let seite;
-  if (!teil0) seite = <HaushaltUebersicht />;
-  else if (teil0 === 'haushalt') seite = teil1 === 'ausgaben' ? <HaushaltAusgaben /> : teil1 === 'budget' ? <HaushaltBudget /> : teil1 === 'einkauf' ? <Einkaufsliste /> : <HaushaltUebersicht />;
+  if (!teil0) seite = <Start />;
+  else if (teil0 === 'haushalt') seite = <Haushalt reiter={teil1} />;
   else if (teil0 === 'firmen') seite = teil1 === 'neu' ? <FirmaFormular neu /> : teil1 ? <FirmaFormular id={teil1} /> : <FirmenListe />;
   else if (firmenSeite && !fd) seite = <FirmaFormular neu />;
   else if (teil0 === 'firma') seite = <Uebersicht />;
+  else if (teil0 === 'einstellungen') seite = <FirmaFormular id={fd!.firma.id} />;
   else if (teil0 === 'kunden') seite = !teil1 ? <KundenListe /> : teil1 === 'neu' ? <KundeFormular /> : teil2 === 'bearbeiten' ? <KundeFormular id={teil1} /> : <KundeAkte id={teil1} />;
   else if (teil0 === 'rechnungen') seite = !teil1 ? <RechnungenListe /> : teil1 === 'entwurf' ? <RechnungEditor id={teil2} /> : <RechnungAnsicht nummer={teil1} />;
   else if (teil0 === 'eingang') seite = <Eingang />;
   else if (teil0 === 'archiv') seite = <Archiv />;
   else if (teil0 === 'bank') seite = <Bank />;
+  else if (teil0 === 'ausgaben') seite = <Betriebsausgaben />;
+  else if (teil0 === 'euer') seite = <Euer />;
   else seite = <div class="karte leer">Seite nicht gefunden.</div>;
 
-  const pfadJetzt = '/' + [teil0, teil0 === 'haushalt' ? teil1 : undefined].filter(Boolean).join('/');
+  const pfadJetzt = '/' + (teil0 ?? '');
   const offen = fd ? fd.index.rechnungen.filter((x) => x.art === 'rechnung' && x.status === 'ausgestellt' && !x.bezahltAm).length : 0;
-  const link = (pfad: string, icon: IconName | string, text: string, zahl?: number, aus = false) => (
-    <a href={`#${pfad}`} class={`${pfadJetzt === pfad ? 'aktiv' : ''} ${aus ? 'aus' : ''}`} onClick={() => setMenuOffen(false)}>
-      {icon.length > 2 ? <Icon n={icon as IconName} /> : <span style="width:20px;text-align:center">{icon}</span>} {text} {zahl ? <span class="zahl">{zahl}</span> : null}
+  const link = (pfad: string, icon: IconName, text: string, zahl?: number) => (
+    <a href={`#${pfad}`} class={pfadJetzt === pfad ? 'aktiv' : ''} onClick={() => setMenuOffen(false)}>
+      <Icon n={icon} /> {text} {zahl ? <span class="zahl">{zahl}</span> : null}
     </a>
   );
-  const h = daten.haushalt;
-  const einkaufOffen = h.einkauf.filter((e) => !e.erledigt).length;
-  const ohneKat = h.buchungen.filter((b) => !b.kategorie).length;
+  const firmaOeffnen = (id: string) => ktx.aktion('Öffne Firma …', async () => {
+    if (daten.aktiv?.firma.id !== id) await daten.laden(id);
+    gehe('/firma');
+  });
+  const bereichAktiv = !teil0 ? 'start' : teil0 === 'haushalt' ? 'haushalt' : firmenSeite ? fd?.firma.id : teil0;
 
   return (
     <Ktx.Provider value={ktx}>
-      <div class="mobilkopf">
-        <button onClick={() => setMenuOffen(true)} aria-label="Menü">☰</button>
-        <span>{firmenSeite && fd ? fd.firma.name : 'Haushalt'}</span>
-      </div>
-      <div class={`schleier ${menuOffen ? 'an' : ''}`} onClick={() => setMenuOffen(false)} />
-      <div class="rahmen">
-        <aside class={`leiste-links ${menuOffen ? 'offen' : ''}`}>
-          <div class="firmenkopf">
-            <div class="logo">N</div>
-            <div><b style="font-size:15px">Familie Nickels</b><div class="klein">{daten.person ? `Hallo ${daten.person}` : 'Haushalt & Firmen'}</div></div>
+      <header class="oben">
+        <a class="marke" href="#/"><span class="logo">N</span><span>Nickels</span></a>
+        <nav class="pillen">
+          <a href="#/" class={bereichAktiv === 'start' ? 'aktiv' : ''}><Icon n="start" groesse={17} /> <span>Start</span></a>
+          <a href="#/haushalt/einkauf" class={bereichAktiv === 'haushalt' ? 'aktiv' : ''}><Icon n="haus" groesse={17} /> <span>Haushalt</span></a>
+          {daten.firmen.map((f) => (
+            <a class={bereichAktiv === f.id ? 'aktiv' : ''} onClick={() => firmaOeffnen(f.id)}><Icon n="firma" groesse={17} /> <span>{f.name}</span></a>
+          ))}
+        </nav>
+        <a class="abmelden" onClick={() => location.reload()} title="Abmelden"><Icon n="schloss" groesse={17} /> <span>Abmelden</span></a>
+      </header>
+      {daten.benutzer === 'demo' && <div class="demo-zeile">Demo-Modus – Daten nur in diesem Browser. <a onClick={() => { if (confirm('Demo beenden und Demo-Daten löschen?')) { DemoSpeicher.zuruecksetzen(); localStorage.removeItem(VERBINDUNG); location.reload(); } }}>Demo beenden</a></div>}
+      {firmenSeite && fd ? (
+        <>
+          <div class="mobilkopf">
+            <button onClick={() => setMenuOffen(true)} aria-label="Menü"><Icon n="liste" groesse={22} /></button>
+            <span>{fd.firma.name}</span>
           </div>
-          <nav>
-            <div class="navgruppe"><div class="titel">Haushalt</div>
-              {link('/', 'start', 'Übersicht')}
-              {link('/haushalt/ausgaben', 'bank', 'Ausgaben & Konto', ohneKat)}
-              {link('/haushalt/budget', '🎯', 'Budget')}
-              {link('/haushalt/einkauf', '🧺', 'Einkaufsliste', einkaufOffen)}
-            </div>
-            <div class="navgruppe"><div class="titel">Firma</div>
-              {daten.firmen.length > 0 ? (
-                <div class="firmenkopf" style="padding:2px 10px 8px">
-                  <select value={fd?.firma.id} title="Firma wechseln" style="background-color:var(--blau-zart);border-radius:10px;padding:7px 26px 7px 10px;background-position:right 10px center"
-                    onChange={(e) => ktx.aktion('Lade Firma …', async () => {
-                      await daten.laden((e.target as HTMLSelectElement).value);
-                      gehe('/firma');
-                    })}>
-                    {daten.firmen.map((f) => <option value={f.id}>{f.name}</option>)}
-                  </select>
+          <div class={`schleier ${menuOffen ? 'an' : ''}`} onClick={() => setMenuOffen(false)} />
+          <div class="rahmen">
+            <aside class={`leiste-links ${menuOffen ? 'offen' : ''}`}>
+              <div class="firmenkopf">
+                {fd.logo ? <img src={URL.createObjectURL(new Blob([fd.logo.bytes as BlobPart]))} alt="" style="width:34px;height:34px;object-fit:contain;border-radius:9px;background:#fff" />
+                  : <div class="logo">{fd.firma.name.trim().charAt(0).toUpperCase()}</div>}
+                <div><b style="font-size:14.5px">{fd.firma.name}</b><div class="klein">{fd.firma.kleinunternehmer ? 'Kleinunternehmer' : 'regelbesteuert'}</div></div>
+              </div>
+              <a class="knopf neu-knopf" href="#/rechnungen/entwurf" onClick={() => setMenuOffen(false)}><Icon n="plus" groesse={18} /> Neue Rechnung</a>
+              <nav>
+                <div class="navgruppe">{link('/firma', 'start', 'Übersicht')}</div>
+                <div class="navgruppe"><div class="titel">Einnahmen</div>
+                  {link('/rechnungen', 'rechnung', 'Rechnungen', offen)}
+                  {link('/kunden', 'kunden', 'Kunden')}
                 </div>
-              ) : <a href="#/firmen/neu" onClick={() => setMenuOffen(false)}><Icon n="plus" /> Firma anlegen</a>}
-              {fd && <>
-                {link('/firma', 'firma', 'Übersicht')}
-                {link('/rechnungen', 'rechnung', 'Rechnungen', offen)}
-                {link('/kunden', 'kunden', 'Kunden', fd.kunden.length)}
-                {link('/eingang', 'eingang', 'Eingangsrechnungen', fd.eingang.length)}
-                {link('/bank', 'bank', 'Geschäftskonto', fd.bank.filter((u) => u.betragCent > 0 && !u.rechnung && !u.ignoriert).length)}
-                {link('/archiv', 'archiv', 'Archiv & Export')}
-              </>}
-            </div>
-            <div class="navgruppe"><div class="titel">Einstellungen</div>
-              {link('/firmen', 'firma', 'Firmen verwalten')}
-            </div>
-          </nav>
-          <div class="fuss-links">
-            {daten.benutzer === 'demo' && <div class="demo-band"><b>Demo-Modus</b> – Daten nur in diesem Browser.<br /><a onClick={() => { if (confirm('Alle Demo-Daten löschen?')) { DemoSpeicher.zuruecksetzen(); localStorage.removeItem(VERBINDUNG); location.reload(); } }}>Demo beenden</a></div>}
-            <a onClick={() => location.reload()}>🔒 Abmelden</a>
+                <div class="navgruppe"><div class="titel">Ausgaben</div>
+                  {link('/ausgaben', 'beleg', 'Ausgaben & Belege')}
+                  {link('/eingang', 'eingang', 'E-Rechnungen empfangen', fd.eingang.length)}
+                </div>
+                <div class="navgruppe"><div class="titel">Finanzen</div>
+                  {link('/euer', 'diagramm', 'EÜR')}
+                  {link('/bank', 'bank', 'Geschäftskonto', fd.bank.filter((u) => u.betragCent > 0 && !u.rechnung && !u.ignoriert).length)}
+                  {link('/archiv', 'archiv', 'Archiv & Export')}
+                </div>
+                <div class="navgruppe"><div class="titel">Firma</div>
+                  {link('/einstellungen', 'einstellungen', 'Firmendaten & Briefkopf')}
+                </div>
+              </nav>
+            </aside>
+            <main>{seite}</main>
           </div>
-        </aside>
-        <main>{seite}</main>
-      </div>
+        </>
+      ) : (
+        <main class="breit">{seite}</main>
+      )}
       <div class="meldungen">
         {meldungen.map((m) => (
           <div class={`meldung ${m.art}`} key={m.id} onClick={() => setMeldungen((x) => x.filter((y) => y.id !== m.id))}>{m.text}</div>

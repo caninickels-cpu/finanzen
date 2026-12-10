@@ -1,10 +1,14 @@
-import { useState } from 'preact/hooks';
+import { useMemo, useState } from 'preact/hooks';
 import { useApp } from '../app';
 import type { Firma, MailAnbieter, MailEinstellung } from '../kern/typen';
 import { MAIL_VORLAGEN, STANDARD_BETREFF, STANDARD_TEXT } from '../kern/typen';
 import { pruefeFirma } from '../kern/pruefung';
 import { neueId } from '../speicher/daten';
-import { Feld } from '../ui';
+import { Feld, pdfUrl } from '../ui';
+import { Icon } from '../icons';
+import { standardFussSpalten } from '../kern/pdf';
+
+const FARBEN = ['#1f3a5f', '#3d3d3d', '#a85a49', '#5b7f56', '#7a5c8f', '#2f6f73', '#b7863b'];
 
 export function FirmenListe() {
   const { daten, aktion, gehe } = useApp();
@@ -43,6 +47,10 @@ export function FirmaFormular({ id, neu }: { id?: string; neu?: boolean }) {
   const vorhanden = id ? daten.firmen.find((f) => f.id === id) : undefined;
   const [f, setF] = useState<Firma>(vorhanden ? { ...LEER, ...vorhanden } : { ...LEER, id: neueId() });
   const [logo, setLogo] = useState<{ bytes: Uint8Array; typ: 'png' | 'jpg' } | null | undefined>(undefined);
+  const [vorschau, setVorschau] = useState<string>();
+  const altesLogo = vorhanden && daten.aktiv?.firma.id === vorhanden.id ? daten.aktiv.logo : undefined;
+  const logoQuelle = logo === null ? undefined : logo ?? altesLogo;
+  const logoUrl = useMemo(() => (logoQuelle ? URL.createObjectURL(new Blob([logoQuelle.bytes as BlobPart], { type: logoQuelle.typ === 'png' ? 'image/png' : 'image/jpeg' })) : undefined), [logoQuelle]);
   const [fehler, setFehler] = useState<string[]>([]);
   const s = (k: keyof Firma) => (v: string) => setF({ ...f, [k]: k === 'zahlungszielTage' ? Number(v) || 0 : v });
   const istErste = daten.firmen.length === 0;
@@ -56,14 +64,14 @@ export function FirmaFormular({ id, neu }: { id?: string; neu?: boolean }) {
     const ok = await aktion('Speichere Firma …', async () => { await daten.firmaSpeichern(x, logo); return true; });
     if (ok) {
       melde('ok', vorhanden ? 'Firmendaten gespeichert. Bereits ausgestellte Rechnungen bleiben unverändert.' : `Firma „${x.name}“ angelegt.`);
-      gehe(vorhanden ? '/firmen' : '/firma');
+      gehe(location.hash.startsWith('#/einstellungen') ? '/firma' : vorhanden ? '/firmen' : '/firma');
     }
   }
 
   return (
     <form onSubmit={speichern}>
       <div class="kopfzeile"><div>
-        <h1>{istErste ? 'Willkommen! 👋' : neu ? 'Neue Firma' : 'Firma bearbeiten'}</h1>
+        <h1>{istErste ? 'Willkommen' : neu ? 'Neue Firma' : 'Firma bearbeiten'}</h1>
         <p class="unter">{istErste ? 'Lege zuerst deine Firma an. Danach kannst du Kunden anlegen und Rechnungen schreiben. Weitere Firmen (z. B. die deiner Frau) fügst du später unter „Firmen“ hinzu.' : 'Diese Angaben stehen auf jeder Rechnung und in der E-Rechnung.'}</p>
       </div></div>
       {fehler.length > 0 && <div class="meldung fehler">{fehler.join('\n')}</div>}
@@ -88,30 +96,74 @@ export function FirmaFormular({ id, neu }: { id?: string; neu?: boolean }) {
         </label>
       </div></div>
 
-      <div class="karte"><h2>Bank &amp; Rechnung</h2><div class="raster">
-        <Feld label="Bank" wert={f.bank} setze={s('bank')} />
+      <div class="karte"><h2>Bankverbindung</h2><div class="raster">
+        <Feld label="Bank" wert={f.bank} setze={s('bank')} breite={2} />
         <Feld label="IBAN" wert={f.iban} setze={s('iban')} breite={3} pflicht />
         <Feld label="BIC" wert={f.bic} setze={s('bic')} breite={1} />
+      </div></div>
+
+      <div class="karte"><h2>Briefkopf</h2>
+        <p class="hilfe" style="margin-top:-6px">So sieht der obere Teil jeder Rechnung aus.</p>
+        <div class="raster">
+          <div class="feld s2">
+            <label>Logo (PNG oder JPG)</label>
+            <div class="logo-feld">
+              {logoUrl ? <img src={logoUrl} alt="Logo" /> : <div class="logo-leer"><Icon n="bild" groesse={26} /></div>}
+              <div style="display:flex;flex-direction:column;gap:6px">
+                <label class="knopf zweit klein-knopf" style="cursor:pointer">{logoUrl ? 'Anderes Logo' : 'Logo hochladen'}
+                  <input type="file" accept=".png,.jpg,.jpeg" style="display:none" onChange={async (e) => {
+                    const datei = (e.target as HTMLInputElement).files?.[0];
+                    if (!datei) return;
+                    if (datei.size > 1_000_000) return melde('fehler', 'Logo bitte kleiner als 1 MB.');
+                    setLogo({ bytes: new Uint8Array(await datei.arrayBuffer()), typ: /\.png$/i.test(datei.name) ? 'png' : 'jpg' });
+                  }} /></label>
+                {logoUrl && <a class="hilfe" onClick={() => setLogo(null)}>Logo entfernen</a>}
+              </div>
+            </div>
+          </div>
+          <Feld label="Kopfzeile (unter dem Logo, bis zu 3 Zeilen)" wert={f.kopfzeile} setze={s('kopfzeile')} breite={4} mehrzeilig platzhalter={'z. B. Fotografie · Bildbearbeitung\nwww.anna-mueller.de'} />
+          <div class="feld s6"><label>Akzentfarbe (Überschrift & Tabellenkopf)</label>
+            <div class="farben">
+              {FARBEN.map((c) => <button type="button" class={`farbe ${(f.farbe ?? FARBEN[0]) === c ? 'aktiv' : ''}`} style={{ background: c }} onClick={() => setF({ ...f, farbe: c })} aria-label={c} />)}
+              <input type="color" value={f.farbe ?? FARBEN[0]} onInput={(e) => setF({ ...f, farbe: (e.target as HTMLInputElement).value })} title="Eigene Farbe" />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="karte"><h2>Fußzeile</h2>
+        <p class="hilfe" style="margin-top:-6px">Vier Spalten am unteren Rand jeder Rechnung. Leer lassen = automatisch aus Anschrift, Kontakt, Bank und Steuernummer.</p>
+        <div class="raster" style="grid-template-columns:repeat(4,1fr)">
+          {[0, 1, 2, 3].map((i) => (
+            <div class="feld"><label>Spalte {i + 1}</label>
+              <textarea style="min-height:96px;font-size:13px" value={f.fussSpalten?.[i] ?? ''} placeholder={standardFussSpalten(f)[i]}
+                onInput={(e) => { const neu = [...(f.fussSpalten ?? ['', '', '', ''])]; neu[i] = (e.target as HTMLTextAreaElement).value; setF({ ...f, fussSpalten: neu }); }} /></div>
+          ))}
+        </div>
+        <div class="leiste" style="margin:12px 0 0">
+          <button type="button" class="knopf zweit klein-knopf" onClick={() => setF({ ...f, fussSpalten: standardFussSpalten(f) })}>Aus Firmendaten übernehmen und anpassen</button>
+          {(f.fussSpalten ?? []).some((x) => x?.trim()) && <button type="button" class="knopf zweit klein-knopf" onClick={() => setF({ ...f, fussSpalten: undefined })}>Wieder automatisch</button>}
+        </div>
+      </div>
+
+      <div class="karte"><h2>Rechnungen</h2><div class="raster">
         <Feld label="Präfix Rechnungsnummer" wert={f.praefix} setze={s('praefix')} hilfe={`ergibt ${f.praefix || 'RE'}-2026-0001`} />
         <Feld label="Zahlungsziel (Tage)" wert={f.zahlungszielTage} setze={s('zahlungszielTage')} typ="number" />
-        <div class="feld s2">
-          <label>Logo (PNG/JPG)</label>
-          <input type="file" accept=".png,.jpg,.jpeg" onChange={async (e) => {
-            const datei = (e.target as HTMLInputElement).files?.[0];
-            if (!datei) return;
-            if (datei.size > 1_000_000) return melde('fehler', 'Logo bitte kleiner als 1 MB.');
-            setLogo({ bytes: new Uint8Array(await datei.arrayBuffer()), typ: /\.png$/i.test(datei.name) ? 'png' : 'jpg' });
-          }} />
-          {vorhanden && daten.aktiv?.firma.id === vorhanden.id && daten.aktiv.logo && logo === undefined && (
-            <a class="hilfe" onClick={() => setLogo(null)}>vorhandenes Logo entfernen</a>
-          )}
-        </div>
         <Feld label="Zusatztext unter jeder Rechnung (optional)" wert={f.fusstext} setze={s('fusstext')} breite={6} mehrzeilig />
       </div></div>
+
+      <div class="karte">
+        <div class="leiste" style="margin:0"><h2 style="margin:0">Vorschau</h2>
+          <div class="rechts"><button type="button" class="knopf zweit" onClick={async () => {
+            const b = await aktion('Erzeuge Vorschau …', () => daten.musterPdf({ ...f, iban: f.iban.replace(/\s/g, '') }, logo === null ? undefined : logo ?? (vorhanden && daten.aktiv?.firma.id === vorhanden.id ? daten.aktiv.logo : undefined)));
+            if (b) setVorschau(pdfUrl(b));
+          }}><Icon n="auge" groesse={18} /> Muster-Rechnung anzeigen</button></div></div>
+        {vorschau && <iframe class="vorschau" style="margin-top:16px;height:760px" src={vorschau} />}
+      </div>
       <MailBereich f={f} setF={setF} />
       <div class="leiste">
         <button class="knopf gross">Speichern</button>
-        {!istErste && <a class="knopf zweit" href="#/firmen">Abbrechen</a>}
+        {!istErste && <a class="knopf zweit" href={location.hash.startsWith('#/einstellungen') ? '#/firma' : '#/firmen'}>Abbrechen</a>}
       </div>
     </form>
   );

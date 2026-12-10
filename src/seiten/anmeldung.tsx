@@ -38,7 +38,7 @@ export function Anmeldung({ fehler, altToken, onVerbinden, onDemo }: Props) {
           } catch (x) { setFehlerLokal((x as Error).message); }
           setWarte(false);
         }}>
-          <h2 style="margin-top:0">Willkommen zurück{geraet.person ? `, ${geraet.person}` : ''} 🌿</h2>
+          <h2 style="margin-top:0">Willkommen zurück</h2>
           {(fehlerLokal || fehler) && <div class="meldung fehler">{fehlerLokal || fehler}</div>}
           <div class="feld"><label>Passwort</label>
             <input type="password" value={passwort} onInput={(e) => setPasswort((e.target as HTMLInputElement).value)} autoFocus autoComplete="current-password" required /></div>
@@ -55,7 +55,6 @@ export function Anmeldung({ fehler, altToken, onVerbinden, onDemo }: Props) {
 
 function Einrichtung({ fehler, altToken, onVerbinden, onDemo }: Props) {
   const [v, setV] = useState<Verbindung>({ token: altToken ?? '', owner: 'caninickels-cpu', repo: 'rechnungen-daten', branch: 'main' });
-  const [person, setPerson] = useState('');
   const [pw1, setPw1] = useState('');
   const [pw2, setPw2] = useState('');
   const [fehlerLokal, setFehlerLokal] = useState<string>();
@@ -68,29 +67,24 @@ function Einrichtung({ fehler, altToken, onVerbinden, onDemo }: Props) {
       <form class="karte" onSubmit={async (e) => {
         e.preventDefault();
         setFehlerLokal(undefined);
-        if (!person) return setFehlerLokal('Bitte auswählen, wer dieses Gerät benutzt.');
         if (pw1.length < 8) return setFehlerLokal('Das Passwort sollte mindestens 8 Zeichen haben.');
         if (pw1 !== pw2) return setFehlerLokal('Die beiden Passwörter stimmen nicht überein.');
         setWarte(true);
         // Erst speichern (verschlüsselt), dann verbinden – schlägt das Verbinden fehl, wird zurückgesetzt
-        await einrichten(v, pw1, person);
-        const ok = await onVerbinden(v, person);
+        await einrichten(v, pw1, '');
+        const ok = await onVerbinden(v, '');
         if (!ok) geraetZuruecksetzen();
         setWarte(false);
       }}>
         <h2 style="margin-top:0">{altToken ? 'Neu: Anmeldung mit Passwort' : 'Dieses Gerät einrichten'}</h2>
         <p style="margin-top:0">{altToken
-          ? 'Ab jetzt meldest du dich mit einem eigenen Passwort an. Lege es einmal fest – der GitHub-Token bleibt verschlüsselt auf diesem Gerät.'
-          : 'Einmalig pro Gerät: GitHub-Token eintragen und ein Passwort festlegen. Danach meldest du dich nur noch mit dem Passwort an.'}</p>
+          ? 'Ab jetzt meldet ihr euch mit einem gemeinsamen Passwort an. Legt es einmal fest – auf dem zweiten Gerät nehmt ihr einfach dasselbe.'
+          : 'Einmalig pro Gerät: GitHub-Token eintragen und euer gemeinsames Passwort festlegen. Danach reicht das Passwort.'}</p>
         {(fehlerLokal || fehler) && <div class="meldung fehler">{fehlerLokal || fehler}</div>}
         <div class="raster">
-          <div class="feld s6"><label>Wer benutzt dieses Gerät?</label>
-            <div class="segment" style="width:max-content">
-              {['Carsten', 'Daniela'].map((n) => <a class={person === n ? 'aktiv' : ''} onClick={() => setPerson(n)}>{n}</a>)}
-            </div></div>
           {!altToken && <div class="feld s6"><label>GitHub-Token *</label>
             <input type="password" value={v.token} onInput={setze('token')} placeholder="github_pat_…" autoComplete="off" required /></div>}
-          <div class="feld s3"><label>Neues Passwort *</label><input type="password" value={pw1} onInput={(e) => setPw1((e.target as HTMLInputElement).value)} autoComplete="new-password" required /></div>
+          <div class="feld s3"><label>Gemeinsames Passwort *</label><input type="password" value={pw1} onInput={(e) => setPw1((e.target as HTMLInputElement).value)} autoComplete="new-password" required /></div>
           <div class="feld s3"><label>Passwort wiederholen *</label><input type="password" value={pw2} onInput={(e) => setPw2((e.target as HTMLInputElement).value)} autoComplete="new-password" required /></div>
           {!altToken && <>
             <div class="feld s3"><label>GitHub-Konto</label><input type="text" value={v.owner} onInput={setze('owner')} /></div>
@@ -107,7 +101,7 @@ function Einrichtung({ fehler, altToken, onVerbinden, onDemo }: Props) {
           <h2>So bekommst du den Token (2 Minuten)</h2>
           <ol>
             <li>Öffne <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">github.com/settings/personal-access-tokens/new</a></li>
-            <li><b>Token name:</b> z. B. <code>Nickels iPhone Daniela</code> · <b>Expiration:</b> 1 Jahr</li>
+            <li><b>Token name:</b> z. B. <code>Nickels iPhone</code> · <b>Expiration:</b> 1 Jahr</li>
             <li><b>Repository access:</b> „Only select repositories“ → <code>rechnungen-daten</code></li>
             <li><b>Permissions:</b> <code>Contents</code>: <b>Read and write</b> · <code>Commit statuses</code>: <b>Read-only</b></li>
             <li>„Generate token“ klicken, den grünen Token kopieren und oben einfügen.</li>

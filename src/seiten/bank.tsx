@@ -37,7 +37,7 @@ export function Bank() {
     if (r) {
       setHilfe(false);
       melde('ok', `${r.format}: ${r.neu} neue Umsätze${r.doppelt ? `, ${r.doppelt} bereits vorhanden` : ''}.` +
-        (r.zugeordnet.length ? `\n✓ Automatisch als bezahlt markiert: ${r.zugeordnet.join(', ')}` : ''));
+        (r.zugeordnet.length ? `\nAutomatisch als bezahlt markiert: ${r.zugeordnet.join(', ')}` : ''));
     }
   }
 
@@ -113,7 +113,7 @@ function Zeile({ u, op }: { u: Umsatz; op: { nummer: string; bruttoCent: number;
       <td class="r zahlen fett" style={u.betragCent > 0 ? 'color:var(--gruen)' : ''}>{u.betragCent > 0 ? '+' : ''}{euro(u.betragCent)}</td>
       <td class="klein">
         {u.rechnung ? (
-          <span><a href={`#/rechnungen/${u.rechnung}`} class="badge b-bezahlt">✓ {u.rechnung}</a> <span class="grau">{u.zuordnung === 'automatisch' ? 'automatisch' : ''}</span>{' '}
+          <span><a href={`#/rechnungen/${u.rechnung}`} class="badge b-bezahlt">{u.rechnung}</a> <span class="grau">{u.zuordnung === 'automatisch' ? 'automatisch' : ''}</span>{' '}
             <a class="grau" onClick={() => aktion('Löse Zuordnung …', () => daten.umsatzZuordnen(u.id, { loesen: true }))}>lösen</a></span>
         ) : u.betragCent > 0 && !u.ignoriert ? (
           vorschlag ? (
@@ -129,7 +129,8 @@ function Zeile({ u, op }: { u: Umsatz; op: { nummer: string; bruttoCent: number;
               <a class="grau" title="Kein Rechnungseingang (z. B. Privateinlage)" onClick={() => aktion('…', () => daten.umsatzZuordnen(u.id, { ignorieren: true }))}>ignorieren</a>
             </span>
           ) : <span class="grau">keine offene Rechnung</span>
-        ) : u.ignoriert ? <a class="grau" onClick={() => aktion('…', () => daten.umsatzZuordnen(u.id, { ignorieren: false }))}>ignoriert – wieder anzeigen</a> : null}
+        ) : u.ignoriert ? <a class="grau" onClick={() => aktion('…', () => daten.umsatzZuordnen(u.id, { ignorieren: false }))}>ignoriert – wieder anzeigen</a>
+          : u.betragCent < 0 ? <a href={`#/ausgaben?neu=1&text=${encodeURIComponent(u.name || u.zweck.slice(0, 60))}&betrag=${encodeURIComponent(euro(-u.betragCent, false))}&datum=${u.datum}&quelle=${encodeURIComponent(`Geschäftskonto ${u.datum.split('-').reverse().join('.')}`)}`}>als Betriebsausgabe erfassen</a> : null}
       </td>
     </tr>
   );

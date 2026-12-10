@@ -31,7 +31,7 @@ export function Uebersicht() {
     <>
       <div class="kopfzeile">
         <div>
-          <h1>{begruessung()} 👋</h1>
+          <h1>{begruessung()}</h1>
           <p class="unter">{fd.firma.name} · {new Date().toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p>
         </div>
         <div class="rechts"><a class="knopf gross" href="#/rechnungen/entwurf"><Icon n="plus" groesse={18} /> Neue Rechnung</a></div>
