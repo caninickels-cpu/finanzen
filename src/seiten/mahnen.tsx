@@ -1,3 +1,4 @@
+import { kundeFuer } from '../speicher/daten';
 import { useEffect, useState } from 'preact/hooks';
 import { useApp } from '../app';
 import { Icon } from '../icons';
@@ -24,7 +25,7 @@ export function MahnKarte({ e }: { e: IndexEintrag }) {
   const [schluss, setSchluss] = useState(me.schluss);
   const [pdf, setPdf] = useState<{ bytes: Uint8Array; name: string }>();
   const [neu, setNeu] = useState<string>();
-  const kunde = fd.kunden.find((k) => k.id === e.kundeId);
+  const kunde = kundeFuer(e, fd.kunden);
   useEffect(() => { if (offen) document.getElementById('mahnen')?.scrollIntoView({ behavior: 'smooth' }); }, []);
 
   if (e.art !== 'rechnung' || e.status !== 'ausgestellt') return null;

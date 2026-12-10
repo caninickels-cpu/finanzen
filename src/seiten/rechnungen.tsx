@@ -1,3 +1,4 @@
+import { kundeFuer } from '../speicher/daten';
 import { useState } from 'preact/hooks';
 import { useApp } from '../app';
 import { euro, summen } from '../kern/betraege';
@@ -19,7 +20,7 @@ export function RechnungenListe() {
     if (filter === 'storniert') return e.status === 'storniert' || e.art === 'storno';
     return filter === 'alle';
   });
-  const entwuerfe = filter === 'alle' || filter === 'entwurf' ? fd.entwuerfe.filter((x) => passt(fd.kunden.find((k) => k.id === x.kundeId)?.name ?? '')) : [];
+  const entwuerfe = filter === 'alle' || filter === 'entwurf' ? fd.entwuerfe.filter((x) => passt(kundeFuer(x, fd.kunden)?.name ?? '')) : [];
 
   return (
     <>
@@ -39,7 +40,7 @@ export function RechnungenListe() {
         <tr><th>Nummer</th><th>Kunde</th><th>Datum</th><th>Status</th><th class="r">Betrag</th><th /></tr>
         {entwuerfe.map((x) => (
           <tr class="klick" onClick={() => gehe(`/rechnungen/entwurf/${x.id}`)}>
-            <td class="grau">Entwurf</td><td>{fd.kunden.find((k) => k.id === x.kundeId)?.name ?? '—'}</td><td>{datum(x.datum)}</td>
+            <td class="grau">Entwurf</td><td>{kundeFuer(x, fd.kunden)?.name ?? '—'}</td><td>{datum(x.datum)}</td>
             <td><span class="badge b-entwurf">Entwurf</span></td><td class="r zahlen">{euro(summen(x, fd.firma.kleinunternehmer).bruttoCent)}</td><td class="pfeil"><Icon n="pfeil" groesse={16} /></td>
           </tr>
         ))}

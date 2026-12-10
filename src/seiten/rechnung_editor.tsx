@@ -10,7 +10,7 @@ import { TextBaustein } from './textbaustein';
 import { PdfVorschau } from '../pdfvorschau';
 import { naechsteLfd, rechnungsnummer } from '../kern/nummer';
 import { erzeugeXRechnung } from '../kern/erechnung';
-import { heute, neueId, plusTage } from '../speicher/daten';
+import { heute, kundeFuer, neueId, plusTage } from '../speicher/daten';
 import { pdfUrl } from '../ui';
 
 interface PosEingabe { beschreibung: string; menge: string; einheit: string; preis: string; ustSatz: number; rabatt: string; ustEigen?: string }
@@ -81,6 +81,13 @@ export function RechnungEditor({ id, angebot = false }: { id?: string; angebot?:
   }, []);
 
   const [zeitraum, setZeitraum] = useState(false);
+  const [manuell, setManuell] = useState(!!vorhanden?.empfaenger);
+  const [alsKunde, setAlsKunde] = useState(false);
+  const leer: Kunde = { id: '', kundennummer: '', name: '', strasse: '', plz: '', ort: '', land: 'DE', email: '', istUnternehmen: true };
+  const empf = (k: keyof Kunde, v: string | boolean) => setR((x) => {
+    const e = { ...(x.empfaenger ?? leer), [k]: v } as Kunde;
+    return { ...x, kundeId: '', empfaenger: e, steuerfall: klein ? undefined : (k === 'land' || k === 'ustIdNr' || k === 'istUnternehmen') ? steuerVorschlag(e) : x.steuerfall };
+  });
   function waehleKunde(kundeId: string) {
     const k = fd.kunden.find((x) => x.id === kundeId);
     setR((x) => ({ ...x, kundeId, steuerfall: klein ? undefined : steuerVorschlag(k) }));
@@ -92,7 +99,7 @@ export function RechnungEditor({ id, angebot = false }: { id?: string; angebot?:
   try { s = summen({ positionen, steuerfall: r.steuerfall, rabatt: r.rabatt }, klein); } catch (e) { rabattFehler = (e as Error).message; }
   const kat = kategorieVon(r, klein);
   const fall = steuerfallInfo(r.steuerfall);
-  const kunde = fd.kunden.find((k) => k.id === r.kundeId);
+  const kunde = kundeFuer(r, fd.kunden);
   const land = (kunde?.land || 'DE').toUpperCase();
   const auslandEU = land !== 'DE' && EU_LAENDER.includes(land);
   const drittland = !EU_LAENDER.includes(land);
@@ -108,6 +115,14 @@ export function RechnungEditor({ id, angebot = false }: { id?: string; angebot?:
 
   async function speichern(still = false) {
     if (posFehler.length || rabattFehler) return melde('fehler', [...posFehler, rabattFehler].filter(Boolean).join('\n'));
+    if (r.empfaenger && alsKunde) {
+      if (!r.empfaenger.name.trim()) return melde('fehler', 'Bitte einen Namen für den Empfänger eingeben.');
+      const neu = await aktion('Lege Kunden an …', () => daten.kundeSpeichern({ ...r.empfaenger!, id: neueId(), kundennummer: '' }));
+      if (!neu) return false;
+      r.kundeId = neu.id; delete r.empfaenger;
+      setR({ ...r }); setAlsKunde(false); setManuell(false);
+      melde('ok', `„${neu.name}“ als Kunde ${neu.kundennummer} gespeichert.`);
+    }
     const ok = await aktion('Speichere Entwurf …', async () => { await (angebot ? daten.angebotSpeichern(aktuell()) : daten.entwurfSpeichern(aktuell())); return true; });
     if (ok && !still) melde('ok', 'Entwurf gespeichert.');
     if (ok && !id) history.replaceState(null, '', `#${basis}/entwurf/${r.id}`);
@@ -117,7 +132,7 @@ export function RechnungEditor({ id, angebot = false }: { id?: string; angebot?:
   async function pruefen() {
     setVorschau(undefined);
     const x = aktuell();
-    const kunde = fd.kunden.find((k) => k.id === x.kundeId);
+    const kunde = kundeFuer(x, fd.kunden);
     const p = pruefeRechnung(x, fd.firma, kunde, heute());
     p.fehler.unshift(...posFehler);
     let erechnung: string | undefined;
@@ -161,22 +176,47 @@ export function RechnungEditor({ id, angebot = false }: { id?: string; angebot?:
       <div class="beleg">
         <div class="beleg-kopf">
           <div class="beleg-empfaenger">
-            <label class="beleg-label">Kunde</label>
-            <select value={r.kundeId} onChange={(e) => waehleKunde((e.target as HTMLSelectElement).value)}>
-              <option value="">— Kunde wählen —</option>
-              {fd.kunden.map((k) => <option value={k.id}>{k.name}{k.ort ? ` (${k.ort})` : ''}</option>)}
-            </select>
-            {kunde ? (
-              <div class="anschrift">
-                <b>{kunde.name}</b>
-                {kunde.zusatz && <div>{kunde.zusatz}</div>}
-                <div>{kunde.strasse}</div>
-                <div>{kunde.plz} {kunde.ort}</div>
-                {kunde.land && kunde.land !== 'DE' && <div>{LAENDER[kunde.land] ?? kunde.land}</div>}
-                {kunde.ustIdNr && <div class="grau">USt-IdNr. {kunde.ustIdNr}</div>}
+            <div class="empf-kopf">
+              <label class="beleg-label">Empfänger</label>
+              <div class="ust-wahl">
+                <button type="button" class={!manuell ? 'aktiv' : ''} onClick={() => { setManuell(false); setR({ ...r, empfaenger: undefined }); }}>Kunde wählen</button>
+                <button type="button" class={manuell ? 'aktiv' : ''} onClick={() => { setManuell(true); setR({ ...r, kundeId: '', empfaenger: r.empfaenger ?? { ...leer } }); }}>Adresse eingeben</button>
               </div>
-            ) : <div class="anschrift grau">Anschrift erscheint nach Auswahl des Kunden.</div>}
-            <a class="hilfe" onClick={async () => { if (await speichern(true)) gehe(`/kunden/neu?zurueck=${basis}/entwurf/${r.id}`); }}>+ neuen Kunden anlegen</a>
+            </div>
+            {!manuell ? <>
+              <select value={r.kundeId} onChange={(e) => waehleKunde((e.target as HTMLSelectElement).value)}>
+                <option value="">— Kunde wählen —</option>
+                {fd.kunden.map((k) => <option value={k.id}>{k.name}{k.ort ? ` (${k.ort})` : ''}</option>)}
+              </select>
+              {kunde ? (
+                <div class="anschrift">
+                  <b>{kunde.name}</b>
+                  {kunde.zusatz && <div>{kunde.zusatz}</div>}
+                  <div>{kunde.strasse}</div>
+                  <div>{kunde.plz} {kunde.ort}</div>
+                  {kunde.land && kunde.land !== 'DE' && <div>{LAENDER[kunde.land] ?? kunde.land}</div>}
+                  {kunde.ustIdNr && <div class="grau">USt-IdNr. {kunde.ustIdNr}</div>}
+                </div>
+              ) : <div class="anschrift grau">{fd.kunden.length ? 'Anschrift erscheint nach Auswahl des Kunden.' : 'Noch keine Kunden – einfach „Adresse eingeben“ wählen.'}</div>}
+            </> : (
+              <div class="empf-felder">
+                <input type="text" placeholder="Name / Firma *" value={r.empfaenger?.name ?? ''} onInput={(e) => empf('name', (e.target as HTMLInputElement).value)} />
+                <input type="text" placeholder="Zusatz (z. B. z. Hd. Frau …)" value={r.empfaenger?.zusatz ?? ''} onInput={(e) => empf('zusatz', (e.target as HTMLInputElement).value)} />
+                <input type="text" placeholder="Straße und Hausnr. *" value={r.empfaenger?.strasse ?? ''} onInput={(e) => empf('strasse', (e.target as HTMLInputElement).value)} />
+                <div class="plz-ort">
+                  <input type="text" placeholder="PLZ *" value={r.empfaenger?.plz ?? ''} onInput={(e) => empf('plz', (e.target as HTMLInputElement).value)} />
+                  <input type="text" placeholder="Ort *" value={r.empfaenger?.ort ?? ''} onInput={(e) => empf('ort', (e.target as HTMLInputElement).value)} />
+                </div>
+                <select value={(r.empfaenger?.land || 'DE').toUpperCase()} onChange={(e) => empf('land', (e.target as HTMLSelectElement).value)}>
+                  {Object.entries(LAENDER).sort((a, b) => (a[0] === 'DE' ? -1 : b[0] === 'DE' ? 1 : a[1].localeCompare(b[1], 'de'))).map(([c, n]) => <option value={c}>{n}</option>)}
+                </select>
+                <input type="email" placeholder="E-Mail (für Versand und E-Rechnung)" value={r.empfaenger?.email ?? ''} onInput={(e) => empf('email', (e.target as HTMLInputElement).value)} />
+                <input type="text" placeholder="USt-IdNr. (bei Firmen im EU-Ausland)" value={r.empfaenger?.ustIdNr ?? ''} onInput={(e) => empf('ustIdNr', (e.target as HTMLInputElement).value)} />
+                <label class="check"><input type="checkbox" checked={r.empfaenger?.istUnternehmen ?? true} onChange={(e) => empf('istUnternehmen', (e.target as HTMLInputElement).checked)} /><span>Unternehmen (sonst Privatperson)</span></label>
+                <label class="check"><input type="checkbox" checked={alsKunde} onChange={(e) => setAlsKunde((e.target as HTMLInputElement).checked)} /><span><b>Als Kunden speichern</b> – dann steht er beim nächsten Mal in der Liste</span></label>
+              </div>
+            )}
+            {!manuell && <a class="hilfe" onClick={async () => { if (await speichern(true)) gehe(`/kunden/neu?zurueck=${basis}/entwurf/${r.id}`); }}>+ neuen Kunden anlegen</a>}
           </div>
 
           <div class="beleg-meta">

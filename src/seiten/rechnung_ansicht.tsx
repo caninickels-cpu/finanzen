@@ -1,3 +1,4 @@
+import { kundeFuer } from '../speicher/daten';
 import { useEffect, useState } from 'preact/hooks';
 import { useApp } from '../app';
 import { PdfVorschau } from '../pdfvorschau';
@@ -104,7 +105,7 @@ function MailKarte({ e }: { e: IndexEintrag }) {
   const { daten, aktion, melde } = useApp();
   const fd = daten.aktiv!;
   const m = fd.firma.mail;
-  const kunde = fd.kunden.find((k) => k.id === e.kundeId);
+  const kunde = kundeFuer(e, fd.kunden);
   const w = {
     nummer: e.nummer, datum: datum(e.datum), betrag: euro(e.bruttoCent), faellig: datum(e.faelligAm), kunde: e.kundeName,
     firma: fd.firma.name, absender: fd.firma.inhaber ? `${fd.firma.inhaber}\n${fd.firma.name}` : fd.firma.name,

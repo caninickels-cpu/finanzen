@@ -107,9 +107,17 @@ export class GitHubSpeicher implements Speicher {
     return { sha, dateien };
   }
 
+  /** Blobs sind über ihre Prüfsumme unveränderlich – einmal geladen, nie wieder holen. */
+  private blobCache = new Map<string, Promise<Uint8Array>>();
+
   async blobBytes(blobSha: string): Promise<Uint8Array> {
-    const b = await this.api(`${this.basis}/git/blobs/${blobSha}`);
-    return bytesAusB64(b.content);
+    let p = this.blobCache.get(blobSha);
+    if (!p) {
+      p = this.api(`${this.basis}/git/blobs/${blobSha}`).then((b) => bytesAusB64(b.content));
+      p.catch(() => this.blobCache.delete(blobSha));
+      this.blobCache.set(blobSha, p);
+    }
+    return p;
   }
 
   async blobText(blobSha: string): Promise<string> {

@@ -50,6 +50,13 @@ export interface IndexEintrag {
   stornoNummer?: string;
   bezugNummer?: string;
   mahnungen?: Mahnung[];
+  /** frei eingegebener Empfänger (ohne Kundenstamm) */
+  empfaenger?: Kunde;
+}
+
+/** Empfänger einer Rechnung: frei eingegeben oder aus dem Kundenstamm */
+export function kundeFuer(r: { kundeId: string; empfaenger?: Kunde }, kunden: Kunde[]): Kunde | undefined {
+  return r.empfaenger ?? kunden.find((k) => k.id === r.kundeId);
 }
 
 export interface FirmenIndex {
@@ -192,7 +199,16 @@ export class Daten {
   }
 
   /** Führt eine Änderung als einen Commit aus; bei Konflikt mit frischem Stand bis zu 3x wiederholen. */
-  async transaktion(nachricht: string, fn: (lesen: Lesen) => Promise<Aenderung>): Promise<string> {
+  /** Änderungen nacheinander ausführen (z. B. mehrere schnell eingetippte Einkäufe) */
+  private kette: Promise<unknown> = Promise.resolve();
+
+  transaktion(nachricht: string, fn: (lesen: Lesen) => Promise<Aenderung>): Promise<string> {
+    const lauf = this.kette.catch(() => undefined).then(() => this.transaktionJetzt(nachricht, fn));
+    this.kette = lauf;
+    return lauf;
+  }
+
+  private async transaktionJetzt(nachricht: string, fn: (lesen: Lesen) => Promise<Aenderung>): Promise<string> {
     let letzter: unknown;
     for (let versuch = 0; versuch < 3; versuch++) {
       const { sha, dateien } = await this.gh.alleDateien();
@@ -295,7 +311,7 @@ export class Daten {
       const index: FirmenIndex = (await lesen(`${b}/index.json`)) ?? structuredClone(LEER_INDEX);
       const entwurf = entwuerfe.find((x) => x.id === entwurfId);
       if (!entwurf) throw new Error('Entwurf nicht gefunden – wurde er schon ausgestellt?');
-      const kunde = kunden.find((k) => k.id === entwurf.kundeId);
+      const kunde = kundeFuer(entwurf, kunden);
       const p = pruefeRechnung(entwurf, firma, kunde, heute());
       if (p.fehler.length) throw new Error(p.fehler.join('\n'));
 
@@ -319,7 +335,7 @@ export class Daten {
       const s = summen(r, firma.kleinunternehmer);
       ergebnis = {
         id: r.id, nummer, art: 'rechnung', status: 'ausgestellt', datum: r.datum, faelligAm: r.faelligAm,
-        kundeId: kunde!.id, kundeName: kunde!.name, nettoCent: s.nettoCent, bruttoCent: s.bruttoCent,
+        kundeId: entwurf.empfaenger ? '' : kunde!.id, kundeName: kunde!.name, ...(entwurf.empfaenger ? { empfaenger: entwurf.empfaenger } : {}), nettoCent: s.nettoCent, bruttoCent: s.bruttoCent,
         pfad, sha256: dok.sha, ausgestelltAm: r.ausgestelltAm!, ausgestelltVon: this.benutzer,
       };
       index.nummernkreis[nk] = lfd;
@@ -382,7 +398,7 @@ export class Daten {
   /** Vorschau-PDF (mit ENTWURF-Wasserzeichen), ohne etwas zu speichern. */
   async vorschau(r: Rechnung): Promise<Uint8Array> {
     const fd = this.aktiv!;
-    const kunde = fd.kunden.find((k) => k.id === r.kundeId);
+    const kunde = kundeFuer(r, fd.kunden);
     const v = { ...r, faelligAm: plusTage(r.datum, zielTage(r, fd.firma)) };
     return erzeugeRechnungsPdf(v, fd.firma, kunde, await this.schriften(), {
       entwurf: true,
@@ -433,7 +449,7 @@ export class Daten {
         leistungVon: original.leistungVon, leistungBis: original.leistungBis,
         kundeId: original.kundeId, ihreReferenz: original.ihreReferenz,
         positionen: original.positionen.map((p) => ({ ...p, menge: p.menge.startsWith('-') ? p.menge.slice(1) : '-' + p.menge })),
-        steuerfall: original.steuerfall, rabatt: original.rabatt,
+        steuerfall: original.steuerfall, rabatt: original.rabatt, befreiung: original.befreiung, empfaenger: original.empfaenger,
         bezug: { nummer: original.nummer!, datum: original.datum },
         bemerkung: grund ? `Grund: ${grund}` : undefined,
         firma, kunde: original.kunde, ausgestelltAm: new Date().toISOString(),
@@ -442,7 +458,7 @@ export class Daten {
       const pfad = `${b}/rechnungen/${jahr}/${sNummer}`;
       const s = summen(st, firma.kleinunternehmer);
       ergebnis = {
-        id: st.id, nummer: sNummer, art: 'storno', status: 'ausgestellt', datum, kundeId: st.kundeId,
+        id: st.id, nummer: sNummer, art: 'storno', status: 'ausgestellt', datum, kundeId: st.kundeId, ...(orig.empfaenger ? { empfaenger: orig.empfaenger } : {}),
         kundeName: original.kunde!.name, nettoCent: s.nettoCent, bruttoCent: s.bruttoCent, pfad, sha256: dok.sha,
         ausgestelltAm: st.ausgestelltAm!, ausgestelltVon: this.benutzer, bezugNummer: nummer,
       };
@@ -695,7 +711,7 @@ export class Daten {
       const nummer = rechnungsnummer(nf, a.datum, lfd);
       if (liste.some((x) => x.nummer === nummer)) throw new Error(`Angebotsnummer ${nummer} ist schon vergeben.`);
       fertig = { ...a, nummer, status: 'ausgestellt', angebotStatus: 'offen', ausgestelltAm: new Date().toISOString() };
-      const pdf = await erzeugeRechnungsPdf(fertig, firma, kunden.find((k) => k.id === a.kundeId), schriften, fd.logo ? { logo: fd.logo.bytes, logoTyp: fd.logo.typ } : {});
+      const pdf = await erzeugeRechnungsPdf(fertig, firma, kundeFuer(a, kunden), schriften, fd.logo ? { logo: fd.logo.bytes, logoTyp: fd.logo.typ } : {});
       index.nummernkreis[nk] = lfd;
       const i = liste.findIndex((x) => x.id === a.id);
       if (i >= 0) liste[i] = fertig; else liste.unshift(fertig);
@@ -723,7 +739,7 @@ export class Daten {
     const id = neueId();
     const de = (iso: string) => iso.split('-').reverse().join('.');
     const r: Rechnung = {
-      id, art: 'rechnung', status: 'entwurf', datum: heute(), kundeId: a.kundeId, positionen: structuredClone(a.positionen),
+      id, art: 'rechnung', status: 'entwurf', datum: heute(), kundeId: a.kundeId, empfaenger: a.empfaenger, befreiung: a.befreiung, positionen: structuredClone(a.positionen),
       steuerfall: a.steuerfall, rabatt: a.rabatt, betreff: a.betreff, ihreReferenz: a.ihreReferenz, angebotNummer: a.nummer,
       einleitung: `Gemäß unserem Angebot ${a.nummer} vom ${de(a.datum)} berechnen wir Ihnen folgende Leistungen:`,
       zahlungstext: '', schlusstext: standardText(fd.firma, 'schluss'),
@@ -754,9 +770,9 @@ export class Daten {
       const kunden: Kunde[] = (await lesen(`${b}/kunden.json`)) ?? [];
       const d = heute();
       const frist = plusTage(d, o.fristTage);
-      const { brief } = mahnBrief({ stufe: o.stufe, e, firma, kunde: kunden.find((k) => k.id === e.kundeId), datum: d, frist, gebuehrCent: o.gebuehrCent, text: o.text, schluss: o.schluss });
+      const { brief } = mahnBrief({ stufe: o.stufe, e, firma, kunde: kundeFuer(e, kunden), datum: d, frist, gebuehrCent: o.gebuehrCent, text: o.text, schluss: o.schluss });
       const pdf = await erzeugeRechnungsPdf({ id: '', art: 'rechnung', status: 'ausgestellt', datum: d, kundeId: e.kundeId, positionen: [] }, firma,
-        kunden.find((k) => k.id === e.kundeId), schriften, { brief, ...(fd.logo ? { logo: fd.logo.bytes, logoTyp: fd.logo.typ } : {}) });
+        kundeFuer(e, kunden), schriften, { brief, ...(fd.logo ? { logo: fd.logo.bytes, logoTyp: fd.logo.typ } : {}) });
       const pfad = `${b}/mahnungen/${d.slice(0, 4)}/${nummer}-stufe${o.stufe}-${d}`;
       neu = { stufe: o.stufe, datum: d, frist, gebuehrCent: o.gebuehrCent, pfad };
       e.mahnungen = [...(e.mahnungen ?? []), neu];
@@ -768,7 +784,7 @@ export class Daten {
   async mahnungVorschau(nummer: string, o: { stufe: number; fristTage: number; gebuehrCent: number; text: string; schluss: string }): Promise<Uint8Array> {
     const fd = this.aktiv!;
     const e = fd.index.rechnungen.find((x) => x.nummer === nummer)!;
-    const kunde = fd.kunden.find((k) => k.id === e.kundeId);
+    const kunde = kundeFuer(e, fd.kunden);
     const d = heute();
     const { brief } = mahnBrief({ stufe: o.stufe, e, firma: fd.firma, kunde, datum: d, frist: plusTage(d, o.fristTage), gebuehrCent: o.gebuehrCent, text: o.text, schluss: o.schluss });
     return erzeugeRechnungsPdf({ id: '', art: 'rechnung', status: 'entwurf', datum: d, kundeId: e.kundeId, positionen: [] }, fd.firma, kunde, await this.schriften(),

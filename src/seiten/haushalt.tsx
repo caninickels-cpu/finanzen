@@ -6,6 +6,7 @@ import {
   type AusgabeArt, type Fixkosten, type FixGruppe, type Intervall,
 } from '../kern/haushalt';
 import { heute, neueId } from '../speicher/daten';
+import type { EinkaufEintrag } from '../kern/haushalt';
 import { Icon } from '../icons';
 import { datum } from '../ui';
 
@@ -34,8 +35,10 @@ export function Haushalt({ reiter }: { reiter?: string }) {
 
 // -------------------------------------------------------- Einkaufsliste ----
 function Einkaufsliste() {
-  const { daten, aktion, neu: aktualisieren } = useApp();
-  const liste = daten.haushalt.einkauf;
+  const { daten, aktion, melde, version, neu: aktualisieren } = useApp();
+  // Sofort anzeigen, im Hintergrund speichern
+  const [wartend, setWartend] = useState<EinkaufEintrag[]>([]);
+  const liste = useMemo(() => [...wartend.filter((w) => !daten.haushalt.einkauf.some((e) => e.id === w.id)), ...daten.haushalt.einkauf], [wartend, daten.haushalt.einkauf, version]);
   const [text, setText] = useState('');
   const [einfuegen, setEinfuegen] = useState(false);
   const [block, setBlock] = useState('');
@@ -56,8 +59,11 @@ function Einkaufsliste() {
   const hinzufuegen = async (texte: string[]) => {
     const neue = texte.map((t) => t.replace(/^[\s\-*•☐☑✓✔□■▢]+/u, '').trim()).filter(Boolean);
     if (!neue.length) return;
-    await aktion('', () => daten.einkaufAendern(`${neue.length} hinzugefügt`, (l) => [
-      ...neue.map((t) => ({ id: neueId(), text: t, erledigt: false, zeit: new Date().toISOString() })), ...l]));
+    const eintraege: EinkaufEintrag[] = neue.map((t) => ({ id: neueId(), text: t, erledigt: false, zeit: new Date().toISOString() }));
+    setWartend((w) => [...eintraege, ...w]);
+    const ok = await aktion('', () => daten.einkaufAendern(`${neue.length} hinzugefügt`, (l) => [...eintraege, ...l.filter((x) => !eintraege.some((e) => e.id === x.id))]));
+    if (!ok) melde('fehler', 'Konnte nicht gespeichert werden – bitte Internetverbindung prüfen.');
+    setWartend((w) => w.filter((x) => !eintraege.some((e) => e.id === x.id)));
   };
   const umschalten = async (id: string) => {
     const e = liste.find((x) => x.id === id);

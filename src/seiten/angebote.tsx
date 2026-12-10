@@ -1,3 +1,4 @@
+import { kundeFuer } from '../speicher/daten';
 import { useEffect, useState } from 'preact/hooks';
 import { useApp } from '../app';
 import { Icon } from '../icons';
@@ -21,7 +22,7 @@ export function AngeboteListe() {
   const { daten, gehe } = useApp();
   const fd = daten.aktiv!;
   const [filter, setFilter] = useState<'alle' | 'offen' | 'entwurf' | 'angenommen' | 'abgelehnt'>('alle');
-  const name = (id: string) => fd.kunden.find((k) => k.id === id)?.name ?? '—';
+  const name = (a: Rechnung) => kundeFuer(a, fd.kunden)?.name ?? '—';
   const liste = fd.angebote.filter((a) => filter === 'alle' || (filter === 'entwurf' ? a.status === 'entwurf' : filter === 'offen' ? a.status !== 'entwurf' && !a.angebotStatus?.startsWith('a') || a.angebotStatus === 'offen' : a.angebotStatus === filter));
   const offen = fd.angebote.filter((a) => a.status !== 'entwurf' && a.angebotStatus === 'offen');
   return (
@@ -38,7 +39,7 @@ export function AngeboteListe() {
           <tr><th>Nummer</th><th>Datum</th><th>Kunde</th><th>Gültig bis</th><th>Status</th><th class="r">Netto</th></tr>
           {liste.map((a) => (
             <tr class="klick" onClick={() => gehe(a.status === 'entwurf' ? `/angebote/entwurf/${a.id}` : `/angebote/${a.id}`)}>
-              <td class="fett">{a.nummer ?? '—'}</td><td>{datum(a.datum)}</td><td>{name(a.kundeId)}</td><td>{datum(a.gueltigBis)}</td><td><AngebotBadge a={a} /></td>
+              <td class="fett">{a.nummer ?? '—'}</td><td>{datum(a.datum)}</td><td>{name(a)}</td><td>{datum(a.gueltigBis)}</td><td><AngebotBadge a={a} /></td>
               <td class="r">{euro(summen(a, fd.firma.kleinunternehmer).nettoCent)}</td>
             </tr>
           ))}
@@ -58,7 +59,7 @@ export function AngebotAnsicht({ id }: { id: string }) {
   }, [id, version]);
   if (!a) return <div class="karte leer">Angebot nicht gefunden.</div>;
   if (a.status === 'entwurf') return <RechnungEditor id={a.id} angebot />;
-  const kunde = fd.kunden.find((k) => k.id === a.kundeId);
+  const kunde = kundeFuer(a, fd.kunden);
   const s = summen(a, fd.firma.kleinunternehmer);
   const pfad = `firmen/${fd.firma.id}/angebote/${a.datum.slice(0, 4)}/${a.nummer}.pdf`;
   const rechnung = a.rechnungId ? fd.entwuerfe.find((r) => r.id === a.rechnungId) : undefined;
