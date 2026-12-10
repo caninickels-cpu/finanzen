@@ -4,6 +4,8 @@ import { affirmationDesTages } from '../kern/affirmationen';
 import { euro } from '../kern/betraege';
 import { proMonat } from '../kern/haushalt';
 import { Icon } from '../icons';
+import { firmaVorlage } from './firmen';
+import { neueId } from '../speicher/daten';
 
 const PLAETZE = ['Daniela Nickels', 'Carsten Nickels'];
 
@@ -27,6 +29,13 @@ export function Start() {
     gehe('/firma');
   });
 
+  // Firma beim ersten Öffnen still anlegen – Anschrift, Steuer und Bank kommen später in den Firmendaten
+  const anlegen = (name: string) => aktion('Öffne Firma …', async () => {
+    const f = firmaVorlage(name, neueId());
+    await daten.firmaSpeichern(f);
+    gehe('/firma');
+  });
+
   return (
     <div class="start">
       <p class="ueberschrift-klein">Unsere Finanzen im Überblick</p>
@@ -40,11 +49,11 @@ export function Start() {
         </a>
         {plaetze.map(({ name, firma: f }) => {
           if (!f) return (
-            <a class="startkachel neu" href={`#/firmen/neu?name=${encodeURIComponent(name)}`}>
+            <a class="startkachel" onClick={() => anlegen(name)}>
               <span class="symbol"><Icon n="firma" groesse={30} /></span>
               <b>{name}</b>
-              <span class="grau">Firma noch nicht eingerichtet</span>
-              <span class="info">Jetzt einrichten</span>
+              <span class="grau">Rechnungen, Kunden, Ausgaben, EÜR</span>
+              <span class="info">Firma öffnen</span>
             </a>
           );
           const geladen = daten.aktiv?.firma.id === f.id ? daten.aktiv : undefined;

@@ -6,6 +6,11 @@ import { Icon } from '../icons';
 import { datum, StatusBadge } from '../ui';
 import { MAHNSTUFEN, naechsteStufe } from '../kern/mahnung';
 import { letztesQuartal } from '../kern/paket';
+import { pruefeFirma } from '../kern/pruefung';
+
+const kurzFehlt = (m: string) =>
+  m.startsWith('Anschrift') ? 'Anschrift' : m.startsWith('Steuernummer') ? 'Steuernummer oder USt-IdNr.' : m.startsWith('Telefon') ? 'Telefon'
+    : m.startsWith('E-Mail') ? 'E-Mail' : m.startsWith('IBAN fehlt') ? 'IBAN' : m.replace(/ \(.*\)/, '').replace(/\.$/, '');
 
 const MONATE = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
 
@@ -29,7 +34,7 @@ export function Uebersicht() {
   const ueber = ueberfaellig.reduce((s, x) => s + x.bruttoCent, 0);
   const zuMahnen = offene.map((e) => ({ e, stufe: naechsteStufe(e, heute()) })).filter((x) => x.stufe !== undefined);
   const offeneAngebote = fd.angebote.filter((a) => a.status !== 'entwurf' && a.angebotStatus === 'offen');
-  const fehlend = !fd.firma.iban || !fd.firma.telefon || !fd.firma.email;
+  const fehlend = pruefeFirma(fd.firma).filter((x) => !x.startsWith('E-Mail-Versand'));
   const aktMonat = new Date().getMonth();
 
   return (
@@ -42,8 +47,13 @@ export function Uebersicht() {
         <div class="rechts"><a class="knopf gross" href="#/rechnungen/entwurf"><Icon n="plus" groesse={18} /> Neue Rechnung</a></div>
       </div>
 
-      {fehlend && (
-        <div class="meldung warn">Für E-Rechnungen fehlen noch Firmendaten (Telefon, E-Mail oder IBAN). <a href={`#/firmen/${fd.firma.id}`}>Jetzt ergänzen →</a></div>
+      {fehlend.length > 0 && (
+        <a class="karte firma-fehlt" href={`#/firmen/${fd.firma.id}`}>
+          <span class="symbol"><Icon n="einstellungen" groesse={22} /></span>
+          <span style="flex:1"><b>Firmendaten vervollständigen</b>
+            <span class="grau">Bevor ihr die erste Rechnung ausstellt, braucht die App noch: {fehlend.map(kurzFehlt).join(' · ')}</span></span>
+          <span class="knopf klein-knopf">Ergänzen</span>
+        </a>
       )}
 
       {daten.drive && !fd.sicherungen.some((x) => x.zeitraum === letztesQuartal(heute()).ordner) && (

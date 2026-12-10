@@ -44,10 +44,15 @@ export function FirmenListe() {
   );
 }
 
-const LEER: Firma = {
+export const LEER: Firma = {
   id: '', name: '', inhaber: '', strasse: '', plz: '', ort: '', land: 'DE', telefon: '', email: '', web: '',
   steuernummer: '', ustIdNr: '', kleinunternehmer: false, bank: '', iban: '', bic: '', praefix: 'RE', zahlungszielTage: 14, fusstext: '',
 };
+
+/** Neue Firma nur mit Namen – alles Weitere später in den Firmendaten */
+export function firmaVorlage(name: string, id: string): Firma {
+  return { ...LEER, id, name, inhaber: name, praefix: name ? name.split(' ').map((w) => w[0]).join('').toUpperCase() : 'RE' };
+}
 
 type Reiter = 'daten' | 'briefpapier' | 'rechnungen' | 'mahnen' | 'mail';
 type Bereich = 'logo' | 'kopf' | 'absender' | 'einleitung' | 'schluss' | 'fuss' | 'farbe';
@@ -84,16 +89,19 @@ export function FirmaFormular({ id, neu, start }: { id?: string; neu?: boolean; 
   const [bereich, setBereich] = useState<Bereich | undefined>();
   const s = (k: keyof Firma) => (v: string) => setF({ ...f, [k]: k === 'zahlungszielTage' ? Number(v) || 0 : v });
   const istErste = daten.firmen.length === 0;
-  const zurueck = /^#\/(einstellungen|briefpapier)/.test(location.hash) ? '/firma' : '/';
+  const zurueck = /^#\/(einstellungen|briefpapier)/.test(location.hash) || (vorhanden && daten.aktiv?.firma.id === vorhanden.id) ? '/firma' : '/';
 
   async function speichern(e: Event) {
     e.preventDefault();
     const x = { ...f, iban: f.iban.replace(/\s/g, '').toUpperCase(), ustIdNr: f.ustIdNr?.replace(/\s/g, '').toUpperCase() };
     if (x.fussSpalten && !x.fussSpalten.some((z) => z?.trim())) x.fussSpalten = undefined;
-    const fe = pruefeFirma(x);
+    // Fehlende Angaben blockieren das Speichern nicht – sie werden erst beim Ausstellen einer Rechnung gebraucht.
+    // Nur echte Fehler (falsches Format, unvollständiger Mailversand) verhindern das Speichern.
+    const fe = pruefeFirma(x).filter((m) => !/fehlt|unvollständig/.test(m) || m.startsWith('E-Mail-Versand'));
+    if (!x.name.trim()) fe.unshift('Firmenname fehlt.');
     const fmtFehler = pruefeFormat(nummernFormat(x));
     if (fmtFehler) fe.push(`Rechnungsnummer: ${fmtFehler}`);
-    if (!fussHatSteuerangabe(x)) fe.push('Fußzeile: Die Steuernummer oder USt-IdNr. muss auf jeder Rechnung stehen – bitte in die Fußzeile (Spalte „Steuer“) schreiben.');
+    if ((x.steuernummer?.trim() || x.ustIdNr?.trim()) && !fussHatSteuerangabe(x)) fe.push('Fußzeile: Die Steuernummer oder USt-IdNr. muss auf jeder Rechnung stehen – bitte in die Fußzeile (Spalte „Steuer“) schreiben.');
     setFehler(fe);
     if (fe.length) {
       // Zum Reiter springen, in dem etwas fehlt

@@ -421,3 +421,9 @@ header.oben .nachhause{margin-left:auto;display:flex;align-items:center;gap:7px;
 header.oben .nachhause:hover{filter:brightness(.97)}
 header.oben .abmelden{margin-left:14px}
 header.oben .marke + .abmelden{margin-left:auto}
+/* Hinweis: Firmendaten noch unvollständig */
+a.firma-fehlt{display:flex;align-items:center;gap:14px;padding:16px 18px;margin-bottom:18px;text-decoration:none;color:var(--text);border:1px solid rgba(196,112,94,.35)}
+a.firma-fehlt .symbol{display:grid;place-items:center;width:44px;height:44px;border-radius:14px;background:var(--blau-hell);color:var(--blau-dunkel);flex:none}
+a.firma-fehlt b{display:block;font-size:15.5px;margin-bottom:3px}
+a.firma-fehlt .grau{display:block;font-size:13.5px;line-height:1.45}
+@media (max-width:600px){a.firma-fehlt .knopf{display:none}}
