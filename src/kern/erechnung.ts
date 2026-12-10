@@ -9,7 +9,7 @@ import type { Invoice } from '@e-invoice-eu/core';
 import type { Firma, Kunde, Rechnung } from './typen';
 import { steuerfallInfo } from './typen';
 import { fuelle, standardText } from './texte';
-import { betragXml, kategorieVon, mengeText, prozentSkaliert, prozentXml, satzVon, summen, zeileBruttoCent, zeileNettoCent, zeileRabattCent } from './betraege';
+import { betragXml, kategorieVon, mengeText, positionsKategorie, prozentSkaliert, prozentXml, satzVon, satzXml, summen, zeileBruttoCent, zeileNettoCent, zeileRabattCent } from './betraege';
 
 export const KLEINUNTERNEHMER_HINWEIS = 'Gemäß § 19 UStG wird keine Umsatzsteuer berechnet (Kleinunternehmerregelung).';
 
@@ -60,14 +60,19 @@ export function baueInvoice(r: Rechnung, firma: Firma, kunde: Kunde, format: For
   const kat = kategorieVon(r, klein);
   const fall = steuerfallInfo(r.steuerfall);
   const nichtSteuerbar = kat === 'O';
-  const prozent = (satz: number) => (nichtSteuerbar ? undefined : String(satz));
-  const befreiung = kat === 'E'
-    ? { 'cbc:TaxExemptionReason': 'Kleinunternehmer gemäß § 19 UStG' }
-    : kat !== 'S' ? { 'cbc:TaxExemptionReasonCode': fall.grundCode, 'cbc:TaxExemptionReason': fall.grund } : {};
+  const prozent = (satz: number) => (nichtSteuerbar ? undefined : satzXml(satz));
+  /** Befreiungsgrund je Steuerkategorie (BT-120/121) */
+  const befreiung = (k: string): Record<string, string | undefined> => {
+    if (k === 'S' || k === 'Z') return {};
+    if (klein) return { 'cbc:TaxExemptionReason': 'Kleinunternehmer gemäß § 19 UStG' };
+    if (k === 'E' && fall.kategorie === 'S') return { 'cbc:TaxExemptionReason': r.befreiung?.trim() || 'Steuerfreie Leistung' };
+    return { 'cbc:TaxExemptionReasonCode': fall.grundCode, 'cbc:TaxExemptionReason': fall.grund };
+  };
 
   const notizen: string[] = [];
   if (klein) notizen.push(KLEINUNTERNEHMER_HINWEIS);
   else if (fall.hinweis) notizen.push(fall.hinweis);
+  if (!klein && fall.kategorie === 'S' && r.befreiung?.trim() && r.positionen.some((p) => !Number(p.ustSatz))) notizen.push(r.befreiung.trim());
   if (istStorno && r.bezug) notizen.push(`Stornorechnung zu Rechnung ${r.bezug.nummer} vom ${r.bezug.datum}.`);
   if (r.bemerkung) notizen.push(r.bemerkung);
 
@@ -177,8 +182,8 @@ export function baueInvoice(r: Rechnung, firma: Firma, kunde: Kunde, format: For
             'cac:TaxCategory': ohneLeere({
               'cbc:ID': g.kategorie,
               // BT-119 ist in der XRechnung immer Pflicht (BR-DE-14), bei "O" also 0
-              'cbc:Percent': String(g.satz),
-              ...befreiung,
+              'cbc:Percent': satzXml(g.satz),
+              ...befreiung(g.kategorie),
               'cac:TaxScheme': { 'cbc:ID': 'VAT' },
             }),
           })),
@@ -219,8 +224,8 @@ export function baueInvoice(r: Rechnung, firma: Firma, kunde: Kunde, format: For
             'cbc:Description': nb.beschreibung,
             'cbc:Name': nb.name,
             'cac:ClassifiedTaxCategory': ohneLeere({
-              'cbc:ID': kat,
-              'cbc:Percent': prozent(satzVon(p, kat)),
+              'cbc:ID': positionsKategorie(p, r, klein),
+              'cbc:Percent': prozent(satzVon(p, positionsKategorie(p, r, klein))),
               'cac:TaxScheme': { 'cbc:ID': 'VAT' },
             }),
           }),

@@ -65,6 +65,15 @@ export function pruefeRechnung(r: Rechnung, firma: Firma, kunde: Kunde | undefin
   });
   try { summen(r, firma.kleinunternehmer); } catch (e) { fehler.push((e as Error).message); }
   r.positionen.forEach((p, i) => { try { prozentSkaliert(p.rabattProzent); } catch (e) { fehler.push(`Position ${i + 1}: ${(e as Error).message}`); } });
+  const sfall = steuerfallInfo(r.steuerfall);
+  if (!firma.kleinunternehmer && sfall.satzWaehlbar) {
+    for (const [i, p] of r.positionen.entries()) {
+      const satz = Number(p.ustSatz);
+      if (!(satz >= 0 && satz <= 30)) fehler.push(`Position ${i + 1}: Ungültiger Steuersatz (${p.ustSatz} %).`);
+    }
+    if (r.positionen.some((p) => !Number(p.ustSatz)) && !r.befreiung?.trim())
+      fehler.push('Mindestens eine Position hat 0 % Umsatzsteuer – bitte den Grund angeben (z. B. „Steuerfreie Leistung gemäß § 4 Nr. … UStG“). Für Auslands- und Sonderfälle oben die passende Rechnungsart wählen.');
+  }
   if (!firma.kleinunternehmer && r.steuerfall && r.steuerfall !== 'inland') {
     const fall = steuerfallInfo(r.steuerfall);
     const land = (kunde?.land || 'DE').toUpperCase();
@@ -77,6 +86,14 @@ export function pruefeRechnung(r: Rechnung, firma: Firma, kunde: Kunde | undefin
       fehler.push(`${fall.titel}: Der Kunde sitzt laut Anschrift in der EU (Land: ${land}).`);
     if (r.steuerfall === 'drittland_leistung' && kunde && !kunde.istUnternehmen)
       hinweise.push('Bei Privatkunden außerhalb der EU ist der Leistungsort nicht immer im Ausland – im Zweifel mit dem Steuerberater klären.');
+    if (kunde && r.steuerfall === 'bau13b' && land !== 'DE') fehler.push('Bauleistung nach § 13b: Der Kunde muss in Deutschland sitzen.');
+    if (kunde && (r.steuerfall === 'fernverkauf' || r.steuerfall === 'edienst')) {
+      if (!eu) fehler.push(`${fall.titel}: Der Kunde muss in einem anderen EU-Land sitzen (Land: ${land}).`);
+      if (kunde.ustIdNr || kunde.istUnternehmen) hinweise.push('Zielland-Umsatzsteuer gilt für Privatkunden. Bei Firmenkunden mit USt-IdNr. ist meist „Innergemeinschaftliche Leistung/Lieferung“ richtig.');
+      if (r.positionen.some((p) => [19, 7].includes(Number(p.ustSatz)))) hinweise.push('Bitte prüfen: Bei Zielland-Umsatzsteuer gilt der Satz des Kundenlandes (z. B. Österreich 20 %), nicht 19 % / 7 %.');
+      hinweise.push('Voraussetzung: Registrierung im OSS-Verfahren beim BZSt (über 10.000 € Fernverkäufe/Jahr in die EU).');
+    }
+    if (r.steuerfall === 'differenz') hinweise.push('Differenzbesteuerung nur für Gebrauchtwaren, die ohne Vorsteuerabzug eingekauft wurden (z. B. von Privatpersonen). Die Steuer auf die Spanne meldet ihr selbst in der Voranmeldung.');
     if (r.steuerfall === 'eu_leistung' || r.steuerfall === 'eu_lieferung')
       hinweise.push('Nicht vergessen: Umsätze an EU-Firmenkunden gehören in die Zusammenfassende Meldung (ZM) beim BZSt.');
   } else if (!firma.kleinunternehmer && kunde && kunde.land && kunde.land.toUpperCase() !== 'DE' && kunde.istUnternehmen) {

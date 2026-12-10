@@ -390,3 +390,7 @@ button.weg:hover{background:#f6e4de;color:var(--rot)}
 .mahn-form{background:#faf5ee;border-radius:14px;padding:14px 16px}
 .mahn-stufe{margin-top:14px}
 .mahn-stufe-kopf{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+.ust-feld{display:flex;gap:4px;align-items:center}
+.ust-feld select{min-width:78px;padding:8px 6px}
+.ust-feld input.ust-eigen{width:58px;padding:8px 6px}
+.befreiung-box{background:#fff8f4;border:1px solid #f0d6cb;border-radius:14px;padding:12px 14px;margin:10px 0 4px;display:flex;flex-direction:column;gap:6px}

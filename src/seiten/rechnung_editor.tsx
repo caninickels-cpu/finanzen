@@ -2,8 +2,8 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 import { useApp } from '../app';
 import { Icon } from '../icons';
 import type { Kunde, Position, Rechnung, Steuerfall } from '../kern/typen';
-import { EINHEITEN, EU_LAENDER, LAENDER, steuerfallInfo } from '../kern/typen';
-import { euro, euroZuCent, kategorieVon, summen, zeileNettoCent } from '../kern/betraege';
+import { BEFREIUNGEN, EINHEITEN, EU_LAENDER, LAENDER, STEUERFAELLE, steuerfallInfo } from '../kern/typen';
+import { euro, euroZuCent, kategorieVon, satzText, summen, zeileNettoCent } from '../kern/betraege';
 import { pruefeRechnung } from '../kern/pruefung';
 import { standardText, zielTage } from '../kern/texte';
 import { TextBaustein } from './textbaustein';
@@ -13,7 +13,7 @@ import { erzeugeXRechnung } from '../kern/erechnung';
 import { heute, neueId, plusTage } from '../speicher/daten';
 import { pdfUrl } from '../ui';
 
-interface PosEingabe { beschreibung: string; menge: string; einheit: string; preis: string; ustSatz: 19 | 7; rabatt: string }
+interface PosEingabe { beschreibung: string; menge: string; einheit: string; preis: string; ustSatz: number; rabatt: string; ustEigen?: string }
 
 export const ANGEBOT_EINLEITUNG = 'Vielen Dank für Ihre Anfrage. Gerne unterbreiten wir Ihnen folgendes Angebot:';
 export const ANGEBOT_SCHLUSS = 'Dieses Angebot ist gültig bis {gueltig}. Wir freuen uns auf Ihren Auftrag!\n\nMit freundlichen Grüßen\n{inhaber}';
@@ -28,13 +28,21 @@ export function steuerVorschlag(k?: Kunde): Steuerfall {
   return 'drittland_leistung';
 }
 
+/** Steuersatz einer Eingabezeile: 19/7/0 oder eigener Satz (z. B. "20" oder "25,5") */
+function ustAusEingabe(p: PosEingabe): number {
+  if (p.ustEigen === undefined) return p.ustSatz;
+  const t = p.ustEigen.replace(',', '.').replace('%', '').trim();
+  if (!/^\d{1,2}(\.\d{1,2})?$/.test(t)) throw new Error(`Ungültiger Steuersatz: ${p.ustEigen}`);
+  return Number(t);
+}
+
 function zuPositionen(liste: PosEingabe[]): { positionen: Position[]; fehler: string[] } {
   const positionen: Position[] = [];
   const fehler: string[] = [];
   liste.forEach((p, i) => {
     if (!p.beschreibung.trim() && !p.preis.trim()) return;
     try {
-      const pos: Position = { beschreibung: p.beschreibung.trim(), menge: p.menge.trim() || '1', einheit: p.einheit, einzelpreisCent: euroZuCent(p.preis), ustSatz: p.ustSatz, rabattProzent: p.rabatt.trim() || undefined };
+      const pos: Position = { beschreibung: p.beschreibung.trim(), menge: p.menge.trim() || '1', einheit: p.einheit, einzelpreisCent: euroZuCent(p.preis), ustSatz: ustAusEingabe(p), rabattProzent: p.rabatt.trim() || undefined };
       zeileNettoCent(pos);
       positionen.push(pos);
     } catch (e) {
@@ -62,7 +70,7 @@ export function RechnungEditor({ id, angebot = false }: { id?: string; angebot?:
     } : { einleitung: standardText(fd.firma, 'einleitung'), zahlungstext: standardText(fd.firma, 'zahlung'), schlusstext: standardText(fd.firma, 'schluss') }),
   });
   const [pos, setPos] = useState<PosEingabe[]>(() => (vorhanden?.positionen.length
-    ? vorhanden.positionen.map((p) => ({ beschreibung: p.beschreibung, menge: p.menge.replace('.', ','), einheit: p.einheit, preis: euro(p.einzelpreisCent, false), ustSatz: p.ustSatz, rabatt: p.rabattProzent ?? '' }))
+    ? vorhanden.positionen.map((p) => ({ beschreibung: p.beschreibung, menge: p.menge.replace('.', ','), einheit: p.einheit, preis: euro(p.einzelpreisCent, false), ustSatz: Number(p.ustSatz), rabatt: p.rabattProzent ?? '', ustEigen: [19, 7, 0].includes(Number(p.ustSatz)) ? undefined : satzText(Number(p.ustSatz)) }))
     : [leerePos()]));
   const [pruefung, setPruefung] = useState<{ fehler: string[]; hinweise: string[]; erechnung?: string } | null>(null);
   const [vorschau, setVorschau] = useState<Uint8Array>();
@@ -88,9 +96,15 @@ export function RechnungEditor({ id, angebot = false }: { id?: string; angebot?:
   const land = (kunde?.land || 'DE').toUpperCase();
   const auslandEU = land !== 'DE' && EU_LAENDER.includes(land);
   const drittland = !EU_LAENDER.includes(land);
+  const passt = (gruppe: string) => !!kunde && (
+    (gruppe === 'Firmenkunde in Deutschland' && land === 'DE' && kunde.istUnternehmen) ||
+    (gruppe === 'Firmenkunde in der EU' && auslandEU && !!kunde.ustIdNr) ||
+    (gruppe === 'Privatkunde in der EU' && auslandEU && !kunde.ustIdNr) ||
+    (gruppe === 'Kunde außerhalb der EU' && drittland));
   const aktuell = (): Rechnung => ({ ...r, positionen });
   const setze = (k: keyof Rechnung) => (e: Event) => setR({ ...r, [k]: (e.target as HTMLInputElement).value || undefined });
-  const posSetze = (i: number, k: keyof PosEingabe, v: string) => setPos(pos.map((p, j) => (j === i ? { ...p, [k]: k === 'ustSatz' ? (Number(v) as 19 | 7) : v } : p)));
+  const posSetze = (i: number, k: keyof PosEingabe, v: string) => setPos(pos.map((p, j) => (j === i ? { ...p, [k]: k === 'ustSatz' ? Number(v) : v } : p)));
+  const ustWahl = (i: number, v: string) => setPos(pos.map((p, j) => (j !== i ? p : v === 'x' ? { ...p, ustEigen: p.ustEigen ?? '' } : { ...p, ustSatz: Number(v), ustEigen: undefined })));
 
   async function speichern(still = false) {
     if (posFehler.length || rabattFehler) return melde('fehler', [...posFehler, rabattFehler].filter(Boolean).join('\n'));
@@ -177,16 +191,16 @@ export function RechnungEditor({ id, angebot = false }: { id?: string; angebot?:
               </div></div>
             <div class="meta-zeile"><span>Ihre Referenz</span><input type="text" value={r.ihreReferenz ?? ''} onInput={setze('ihreReferenz')} placeholder="optional" /></div>
             {!klein && <div class="meta-zeile"><span>Rechnungsart</span>
-              <select value={r.steuerfall ?? 'inland'} onChange={(e) => setR({ ...r, steuerfall: (e.target as HTMLSelectElement).value as Steuerfall })}>
-                <option value="inland">Normale Rechnung (19 % / 7 %)</option>
-                {(auslandEU || r.steuerfall === 'eu_leistung' || r.steuerfall === 'eu_lieferung') && <optgroup label="EU-Firmenkunde">
-                  <option value="eu_leistung">Dienstleistung – Reverse Charge (0 %)</option>
-                  <option value="eu_lieferung">Warenlieferung – innergemeinschaftlich (0 %)</option>
-                </optgroup>}
-                {(drittland || r.steuerfall === 'ausfuhr' || r.steuerfall === 'drittland_leistung') && <optgroup label="Kunde außerhalb der EU">
-                  <option value="drittland_leistung">Dienstleistung – nicht steuerbar (0 %)</option>
-                  <option value="ausfuhr">Warenlieferung – Ausfuhr (0 %)</option>
-                </optgroup>}
+              <select value={r.steuerfall ?? 'inland'} onChange={(e) => {
+                const sf = (e.target as HTMLSelectElement).value as Steuerfall;
+                setR({ ...r, steuerfall: sf });
+                // Zielland-Steuer: eigenen Satz je Position anbieten
+                if (sf === 'fernverkauf' || sf === 'edienst') setPos(pos.map((p) => ({ ...p, ustEigen: p.ustEigen ?? '' })));
+              }}>
+                {[...new Set(STEUERFAELLE.map((x) => x.gruppe))].map((g) => {
+                  const opts = STEUERFAELLE.filter((x) => x.gruppe === g).map((x) => <option value={x.wert}>{x.titel}</option>);
+                  return g ? <optgroup label={g + (passt(g) ? ' – passt zum Kunden' : '')}>{opts}</optgroup> : opts;
+                })}
               </select></div>}
           </div>
         </div>
@@ -212,8 +226,11 @@ export function RechnungEditor({ id, angebot = false }: { id?: string; angebot?:
                 <td data-l="Einheit"><select value={p.einheit} onChange={(e) => posSetze(i, 'einheit', (e.target as HTMLSelectElement).value)}>
                   {EINHEITEN.map((x) => <option value={x.code}>{x.text}</option>)}</select></td>
                 <td data-l="Preis netto €"><input type="text" inputMode="decimal" value={p.preis} placeholder="0,00" onInput={(e) => posSetze(i, 'preis', (e.target as HTMLInputElement).value)} /></td>
-                {kat === 'S' && <td data-l="USt."><div class="ust-wahl">
-                  {[19, 7].map((satz) => <button type="button" class={p.ustSatz === satz ? 'aktiv' : ''} onClick={() => posSetze(i, 'ustSatz', String(satz))}>{satz} %</button>)}
+                {kat === 'S' && <td data-l="USt."><div class="ust-feld">
+                  <select value={p.ustEigen !== undefined ? 'x' : String(p.ustSatz)} onChange={(e) => ustWahl(i, (e.target as HTMLSelectElement).value)}>
+                    <option value="19">19 %</option><option value="7">7 %</option><option value="0">0 %</option><option value="x">anderer …</option>
+                  </select>
+                  {p.ustEigen !== undefined && <input type="text" inputMode="decimal" class="ust-eigen" value={p.ustEigen} placeholder="z. B. 20" onInput={(e) => posSetze(i, 'ustEigen', (e.target as HTMLInputElement).value)} />}
                 </div></td>}
                 <td data-l="Rabatt %"><input type="text" inputMode="decimal" value={p.rabatt} placeholder="– %" onInput={(e) => posSetze(i, 'rabatt', (e.target as HTMLInputElement).value)} /></td>
                 <td class="r p-ges" data-l="Betrag">{ges}</td>
@@ -226,6 +243,14 @@ export function RechnungEditor({ id, angebot = false }: { id?: string; angebot?:
           <button type="button" class="knopf zweit" onClick={() => setPos([...pos, { ...leerePos(), ustSatz: pos[pos.length - 1]?.ustSatz ?? 19, einheit: pos[pos.length - 1]?.einheit ?? 'HUR' }])}><Icon n="plus" groesse={16} /> Position</button>
           {!r.rabatt && <button type="button" class="knopf text" onClick={() => setR({ ...r, rabatt: { art: 'prozent', wert: '' } })}><Icon n="plus" groesse={16} /> Rabatt auf Gesamtbetrag</button>}
         </div>
+        {!klein && kat === 'S' && positionen.some((p) => !Number(p.ustSatz)) && (
+          <div class="befreiung-box">
+            <label class="beleg-label">Grund für 0 % Umsatzsteuer (steht auf der Rechnung)</label>
+            <input type="text" list="befreiungen" value={r.befreiung ?? ''} placeholder="z. B. Steuerfreie Leistung gemäß § 4 Nr. 14 UStG (Heilbehandlung)" onInput={setze('befreiung')} />
+            <datalist id="befreiungen">{BEFREIUNGEN.map((b) => <option value={b} />)}</datalist>
+            <span class="hilfe">Rechnung ins Ausland, Bauleistung, Gebrauchtware oder Photovoltaik? Dann oben die passende <b>Rechnungsart</b> wählen – der Paragraph kommt automatisch.</span>
+          </div>
+        )}
 
         <div class="beleg-fuss">
           <div class="beleg-links">
@@ -247,8 +272,9 @@ export function RechnungEditor({ id, angebot = false }: { id?: string; angebot?:
               <div class="grau"><span>abzgl. {r.rabatt?.text || 'Rabatt'}{r.rabatt?.art === 'prozent' ? ` ${r.rabatt.wert} %` : ''}</span><span>{euro(-s.rabattCent)}</span></div>
             </>}
             <div><span>{klein ? 'Gesamtbetrag' : 'Summe netto'}</span><span>{euro(s.nettoCent)}</span></div>
-            {!klein && kat === 'S' && s.gruppen.map((g) => <div class="grau"><span>zzgl. {g.satz} % USt.</span><span>{euro(g.steuerCent)}</span></div>)}
-            {!klein && kat !== 'S' && <div class="grau"><span>Umsatzsteuer 0 %</span><span>{euro(0)}</span></div>}
+            {!klein && kat === 'S' && s.gruppen.map((g) => <div class="grau"><span>{g.kategorie === 'S' ? `zzgl. ${satzText(g.satz)} % USt.` : 'steuerfrei (0 %)'}</span><span>{euro(g.steuerCent)}</span></div>)}
+            {!klein && kat !== 'S' && r.steuerfall !== 'differenz' && <div class="grau"><span>Umsatzsteuer 0 %</span><span>{euro(0)}</span></div>}
+            {!klein && r.steuerfall === 'differenz' && <div class="grau"><span>ohne Steuerausweis (§ 25a)</span><span /></div>}
             {!klein && <div class="gesamt"><span>Gesamtbetrag</span><span>{euro(s.bruttoCent)}</span></div>}
             {klein && <div class="hilfe">Kleinunternehmer: keine Umsatzsteuer (§ 19 UStG)</div>}
           </div>

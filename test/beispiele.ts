@@ -84,3 +84,23 @@ export const stornoRabatt: Rechnung = {
   bezug: { nummer: 'RE-2026-0010', datum: '2026-12-10' },
   positionen: rechnungRabattBetrag.positionen.map((p) => ({ ...p, menge: '-' + p.menge })),
 };
+
+// ---- weitere Rechnungsarten (wie Lexware) ----
+export const kundeBau: Kunde = { id: 'k5', kundennummer: 'K0005', name: 'Hausbau Müller GmbH', strasse: 'Baustraße 3', plz: '50667', ort: 'Köln', land: 'DE', email: 'info@hausbau-mueller.de', ustIdNr: 'DE987654321', istUnternehmen: true };
+export const kundePrivatAT: Kunde = { id: 'k6', kundennummer: 'K0006', name: 'Anna Huber', strasse: 'Ringstraße 5', plz: '1010', ort: 'Wien', land: 'AT', email: 'anna@example.at', istUnternehmen: false };
+export const kundePrivatFI: Kunde = { id: 'k7', kundennummer: 'K0007', name: 'Mika Virtanen', strasse: 'Mannerheimintie 1', plz: '00100', ort: 'Helsinki', land: 'FI', email: 'mika@example.fi', istUnternehmen: false };
+export const kundePrivatDE: Kunde = { id: 'k8', kundennummer: 'K0008', name: 'Peter Schmidt', strasse: 'Lindenweg 4', plz: '52062', ort: 'Aachen', land: 'DE', email: 'peter@example.de', istUnternehmen: false };
+const basis2 = { art: 'rechnung' as const, status: 'ausgestellt' as const, datum: '2026-12-10', faelligAm: '2026-12-24' };
+export const rechnungBau13b: Rechnung = { ...basis2, id: 'r12', nummer: 'RE-2026-0012', kundeId: 'k5', steuerfall: 'bau13b',
+  positionen: [{ beschreibung: 'Fliesenarbeiten Bad', menge: '16', einheit: 'HUR', einzelpreisCent: 6500, ustSatz: 19 }] };
+export const rechnungFernverkaufAT: Rechnung = { ...basis2, id: 'r13', nummer: 'RE-2026-0013', kundeId: 'k6', steuerfall: 'fernverkauf',
+  positionen: [{ beschreibung: 'Kunstdruck A2', menge: '2', einheit: 'C62', einzelpreisCent: 4500, ustSatz: 20 }, { beschreibung: 'Bildband', menge: '1', einheit: 'C62', einzelpreisCent: 3900, ustSatz: 10 }] };
+export const rechnungEdienstFI: Rechnung = { ...basis2, id: 'r14', nummer: 'RE-2026-0014', kundeId: 'k7', steuerfall: 'edienst',
+  positionen: [{ beschreibung: 'Online-Kurs Fotografie', menge: '1', einheit: 'C62', einzelpreisCent: 14900, ustSatz: 25.5 }] };
+export const rechnungDifferenz: Rechnung = { ...basis2, id: 'r15', nummer: 'RE-2026-0015', kundeId: 'k8', steuerfall: 'differenz',
+  positionen: [{ beschreibung: 'Gebrauchte Kamera Canon EOS', menge: '1', einheit: 'C62', einzelpreisCent: 45000, ustSatz: 19 }] };
+export const rechnungPV: Rechnung = { ...basis2, id: 'r16', nummer: 'RE-2026-0016', kundeId: 'k8', steuerfall: 'photovoltaik',
+  positionen: [{ beschreibung: 'Photovoltaikanlage 9,8 kWp inkl. Montage', menge: '1', einheit: 'LS', einzelpreisCent: 1450000, ustSatz: 19 }] };
+export const rechnungGemischtSteuerfrei: Rechnung = { ...basis2, id: 'r17', nummer: 'RE-2026-0017', kundeId: 'k2', steuerfall: 'inland',
+  befreiung: 'Durchlaufender Posten – nicht steuerbar (§ 10 Abs. 1 Satz 5 UStG)',
+  positionen: [{ beschreibung: 'Beratung', menge: '2', einheit: 'HUR', einzelpreisCent: 9000, ustSatz: 19 }, { beschreibung: 'Gebühr Handelsregister (verauslagt)', menge: '1', einheit: 'C62', einzelpreisCent: 15000, ustSatz: 0 }] };

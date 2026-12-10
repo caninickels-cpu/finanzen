@@ -6,7 +6,7 @@ import { PDFDocument, rgb, degrees, type PDFFont, type PDFPage } from '@cantoo/p
 import * as fontkit from 'fontkit';
 import type { Firma, Kunde, Rechnung } from './typen';
 import { einheitText } from './typen';
-import { euro, kategorieVon, mengeDe, prozentSkaliert, summen, zeileNettoCent, zeileRabattCent } from './betraege';
+import { euro, kategorieVon, mengeDe, prozentSkaliert, satzText, summen, zeileNettoCent, zeileRabattCent } from './betraege';
 import { LAENDER, steuerfallInfo } from './typen';
 import { fuelle } from './texte';
 import { datumDe, KLEINUNTERNEHMER_HINWEIS } from './erechnung';
@@ -236,7 +236,7 @@ export async function erzeugeRechnungsPdf(
   // Positionstabelle
   const kat = kategorieVon(r, klein);
   const fall = steuerfallInfo(r.steuerfall);
-  const mitUst = kat === 'S' && new Set(r.positionen.map((p) => p.ustSatz)).size > 1;
+  const mitUst = kat === 'S' && new Set(r.positionen.map((p) => Number(p.ustSatz))).size > 1;
   const sp = mitUst
     ? { pos: 0, besch: 12 * MM, menge: INHALT_B - 64 * MM, preis: INHALT_B - 40 * MM, ust: INHALT_B - 26 * MM, ges: INHALT_B }
     : { pos: 0, besch: 12 * MM, menge: INHALT_B - 52 * MM, preis: INHALT_B - 28 * MM, ust: 0, ges: INHALT_B };
@@ -266,7 +266,7 @@ export async function erzeugeRechnungsPdf(
     zeilen.forEach((z, j) => s.drawText(z, { x: LINKS + sp.besch, y: k.y - j * 11.5, size: 9, font: j === 0 ? n : n, color: j === 0 ? SCHWARZ : GRAU }));
     rechtsbuendig(s, `${mengeDe(p.menge)} ${einheitText(p.einheit)}`, LINKS + sp.menge, k.y, n, 9);
     rechtsbuendig(s, euro(p.einzelpreisCent), LINKS + sp.preis, k.y, n, 9);
-    if (mitUst) rechtsbuendig(s, `${p.ustSatz} %`, LINKS + sp.ust, k.y, n, 9);
+    if (mitUst) rechtsbuendig(s, `${satzText(Number(p.ustSatz))} %`, LINKS + sp.ust, k.y, n, 9);
     rechtsbuendig(s, euro(zeileNettoCent(p)), LINKS + sp.ges - 4, k.y, n, 9);
     k.y -= hoehe - 4;
     s.drawLine({ start: { x: LINKS, y: k.y + 4 }, end: { x: LINKS + INHALT_B, y: k.y + 4 }, thickness: 0.3, color: LINIE });
@@ -281,10 +281,13 @@ export async function erzeugeRechnungsPdf(
     const rt = r.rabatt?.text?.trim() || 'Rabatt';
     zeilen.push([r.rabatt?.art === 'prozent' ? `abzgl. ${rt} ${r.rabatt.wert.replace('.', ',')} %` : `abzgl. ${rt}`, euro(-sm.rabattCent), false]);
   }
-  if (klein) zeilen.push(['Gesamtbetrag', euro(sm.bruttoCent), true]);
+  if (klein || r.steuerfall === 'differenz') zeilen.push(['Gesamtbetrag', euro(sm.bruttoCent), true]);
   else {
     zeilen.push(['Summe netto', euro(sm.nettoCent), false]);
-    if (kat === 'S') for (const g of sm.gruppen) zeilen.push([`zzgl. ${g.satz} % USt. auf ${euro(g.basisCent)}`, euro(g.steuerCent), false]);
+    if (kat === 'S') for (const g of sm.gruppen) {
+      if (g.kategorie === 'S') zeilen.push([`zzgl. ${satzText(g.satz)} % USt. auf ${euro(g.basisCent)}`, euro(g.steuerCent), false]);
+      else zeilen.push([`steuerfrei (0 %) auf ${euro(g.basisCent)}`, euro(0), false]);
+    }
     else zeilen.push([kat === 'O' ? 'Umsatzsteuer (nicht steuerbar)' : 'Umsatzsteuer 0 %', euro(0), false]);
     zeilen.push(['Gesamtbetrag', euro(sm.bruttoCent), true]);
   }
@@ -305,7 +308,10 @@ export async function erzeugeRechnungsPdf(
   // Hinweise
   const hinweise: string[] = [];
   if (klein) hinweise.push(KLEINUNTERNEHMER_HINWEIS);
-  else if (fall.hinweis) {
+  else if (fall.kategorie === 'S' && r.positionen.some((p) => !Number(p.ustSatz)) && r.befreiung?.trim()) {
+    if (fall.hinweis) hinweise.push(fall.hinweis);
+    hinweise.push(r.befreiung.trim());
+  } else if (fall.hinweis) {
     hinweise.push(fall.hinweis);
     // § 14a Abs. 1 / Abs. 3 UStG: USt-IdNr. beider Seiten angeben
     if (kat === 'AE' || kat === 'K')

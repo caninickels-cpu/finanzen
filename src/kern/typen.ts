@@ -92,7 +92,8 @@ export interface Kunde {
   istUnternehmen: boolean;
 }
 
-export type UstSatz = 19 | 7;
+/** Steuersatz in Prozent: 19, 7, 0 oder ein eigener (z. B. 20 oder 25,5 für das Zielland) */
+export type UstSatz = number;
 
 export interface Position {
   beschreibung: string;
@@ -105,45 +106,86 @@ export interface Position {
 }
 
 /** Steuerliche Behandlung der ganzen Rechnung */
-export type Steuerfall = 'inland' | 'eu_leistung' | 'eu_lieferung' | 'ausfuhr' | 'drittland_leistung';
+/** Rechnungsart (steuerliche Behandlung der ganzen Rechnung) – angelehnt an Lexware Office */
+export type Steuerfall =
+  | 'inland' | 'bau13b' | 'eu_leistung' | 'eu_lieferung' | 'fernverkauf' | 'edienst'
+  | 'drittland_leistung' | 'ausfuhr' | 'differenz' | 'photovoltaik';
 
 export interface SteuerfallInfo {
   wert: Steuerfall;
   titel: string;
+  gruppe: string;
   kurz: string;
   /** Umsatzsteuer-Kategorie nach EN 16931 (UNCL 5305) */
-  kategorie: 'S' | 'AE' | 'K' | 'G' | 'O';
+  kategorie: 'S' | 'AE' | 'K' | 'G' | 'O' | 'E' | 'Z';
   /** Pflichthinweis auf der Rechnung */
   hinweis: string;
-  /** Befreiungsgrund in der E-Rechnung (BT-120) */
+  /** Befreiungsgrund in der E-Rechnung (BT-120/121) */
   grund?: string;
   grundCode?: string;
   kundeUstIdPflicht: boolean;
   firmaUstIdPflicht: boolean;
+  /** Steuersatz je Position frei wählbar (sonst immer 0 %) */
+  satzWaehlbar: boolean;
 }
 
 export const STEUERFAELLE: SteuerfallInfo[] = [
-  { wert: 'inland', titel: 'Inland', kurz: '19 % / 7 %', kategorie: 'S', hinweis: '', kundeUstIdPflicht: false, firmaUstIdPflicht: false },
+  { wert: 'inland', titel: 'Normale Rechnung', gruppe: '', kurz: '19 % / 7 % / 0 % / eigener Satz', kategorie: 'S', hinweis: '', kundeUstIdPflicht: false, firmaUstIdPflicht: false, satzWaehlbar: true },
   {
-    wert: 'eu_leistung', titel: 'EU-Firmenkunde – Dienstleistung', kurz: '0 % · Reverse Charge', kategorie: 'AE',
-    hinweis: 'Steuerschuldnerschaft des Leistungsempfängers (Reverse Charge) – die Umsatzsteuer schuldet der Leistungsempfänger.',
-    grund: 'Steuerschuldnerschaft des Leistungsempfängers', grundCode: 'VATEX-EU-AE', kundeUstIdPflicht: true, firmaUstIdPflicht: true,
+    wert: 'bau13b', titel: 'Bauleistung – Reverse Charge (§ 13b UStG)', gruppe: 'Firmenkunde in Deutschland', kurz: '0 % · Leistungsempfänger schuldet die Steuer', kategorie: 'AE',
+    hinweis: 'Steuerschuldnerschaft des Leistungsempfängers (§ 13b Abs. 2 Nr. 4 i. V. m. Abs. 5 UStG).',
+    grund: 'Steuerschuldnerschaft des Leistungsempfängers', grundCode: 'VATEX-EU-AE', kundeUstIdPflicht: true, firmaUstIdPflicht: false, satzWaehlbar: false,
   },
   {
-    wert: 'eu_lieferung', titel: 'EU-Firmenkunde – Warenlieferung', kurz: '0 % · innergemeinschaftliche Lieferung', kategorie: 'K',
+    wert: 'eu_leistung', titel: 'Innergemeinschaftliche Leistung – Reverse Charge', gruppe: 'Firmenkunde in der EU', kurz: '0 % · Reverse Charge', kategorie: 'AE',
+    hinweis: 'Steuerschuldnerschaft des Leistungsempfängers (Reverse Charge, § 13b Abs. 1 i. V. m. Abs. 5 UStG) – die Umsatzsteuer schuldet der Leistungsempfänger.',
+    grund: 'Steuerschuldnerschaft des Leistungsempfängers', grundCode: 'VATEX-EU-AE', kundeUstIdPflicht: true, firmaUstIdPflicht: true, satzWaehlbar: false,
+  },
+  {
+    wert: 'eu_lieferung', titel: 'Innergemeinschaftliche Lieferung (steuerfrei)', gruppe: 'Firmenkunde in der EU', kurz: '0 % · steuerfreie Warenlieferung', kategorie: 'K',
     hinweis: 'Steuerfreie innergemeinschaftliche Lieferung (§ 4 Nr. 1 Buchst. b i. V. m. § 6a UStG).',
-    grund: 'Steuerfreie innergemeinschaftliche Lieferung', grundCode: 'VATEX-EU-IC', kundeUstIdPflicht: true, firmaUstIdPflicht: true,
+    grund: 'Steuerfreie innergemeinschaftliche Lieferung', grundCode: 'VATEX-EU-IC', kundeUstIdPflicht: true, firmaUstIdPflicht: true, satzWaehlbar: false,
   },
   {
-    wert: 'ausfuhr', titel: 'Außerhalb der EU – Warenlieferung', kurz: '0 % · Ausfuhrlieferung', kategorie: 'G',
+    wert: 'fernverkauf', titel: 'Fernverkauf – Umsatzsteuer des Ziellandes (OSS)', gruppe: 'Privatkunde in der EU', kurz: 'Satz des Ziellandes', kategorie: 'S',
+    hinweis: 'Innergemeinschaftlicher Fernverkauf: Umsatzsteuer des Bestimmungslandes (§ 3c UStG), erklärt im OSS-Verfahren (§ 18j UStG).',
+    kundeUstIdPflicht: false, firmaUstIdPflicht: false, satzWaehlbar: true,
+  },
+  {
+    wert: 'edienst', titel: 'Elektronische Dienstleistung – Umsatzsteuer des Ziellandes (OSS)', gruppe: 'Privatkunde in der EU', kurz: 'Satz des Verbraucherlandes', kategorie: 'S',
+    hinweis: 'Elektronisch erbrachte Dienstleistung: Umsatzsteuer des Mitgliedstaats des Leistungsempfängers (§ 3a Abs. 5 UStG), erklärt im OSS-Verfahren (§ 18j UStG).',
+    kundeUstIdPflicht: false, firmaUstIdPflicht: false, satzWaehlbar: true,
+  },
+  {
+    wert: 'drittland_leistung', titel: 'Dienstleistung Drittland (nicht im Inland steuerbar)', gruppe: 'Kunde außerhalb der EU', kurz: '0 % · Leistungsort im Ausland', kategorie: 'O',
+    hinweis: 'Nicht im Inland steuerbare Leistung (Leistungsort im Ausland, § 3a Abs. 2 UStG) – Steuerschuldnerschaft des Leistungsempfängers.',
+    grund: 'Nicht im Inland steuerbare Leistung', grundCode: 'VATEX-EU-O', kundeUstIdPflicht: false, firmaUstIdPflicht: false, satzWaehlbar: false,
+  },
+  {
+    wert: 'ausfuhr', titel: 'Ausfuhrlieferung Drittland (steuerfrei)', gruppe: 'Kunde außerhalb der EU', kurz: '0 % · steuerfreie Warenlieferung', kategorie: 'G',
     hinweis: 'Steuerfreie Ausfuhrlieferung (§ 4 Nr. 1 Buchst. a i. V. m. § 6 UStG).',
-    grund: 'Steuerfreie Ausfuhrlieferung', grundCode: 'VATEX-EU-G', kundeUstIdPflicht: false, firmaUstIdPflicht: true,
+    grund: 'Steuerfreie Ausfuhrlieferung', grundCode: 'VATEX-EU-G', kundeUstIdPflicht: false, firmaUstIdPflicht: true, satzWaehlbar: false,
   },
   {
-    wert: 'drittland_leistung', titel: 'Außerhalb der EU – Dienstleistung', kurz: '0 % · nicht im Inland steuerbar', kategorie: 'O',
-    hinweis: 'Nicht im Inland steuerbare Leistung (Leistungsort im Ausland, § 3a Abs. 2 UStG).',
-    grund: 'Nicht im Inland steuerbare Leistung', grundCode: 'VATEX-EU-O', kundeUstIdPflicht: false, firmaUstIdPflicht: false,
+    wert: 'differenz', titel: 'Gebrauchtwaren – Differenzbesteuerung (§ 25a UStG)', gruppe: 'Sonderfälle', kurz: 'ohne Steuerausweis', kategorie: 'E',
+    hinweis: 'Gebrauchtgegenstände / Sonderregelung (Differenzbesteuerung nach § 25a UStG). Die Umsatzsteuer wird nicht gesondert ausgewiesen.',
+    grund: 'Gebrauchtgegenstände / Sonderregelung', grundCode: 'VATEX-EU-F', kundeUstIdPflicht: false, firmaUstIdPflicht: false, satzWaehlbar: false,
   },
+  {
+    wert: 'photovoltaik', titel: 'Photovoltaikanlage – Nullsteuersatz (§ 12 Abs. 3 UStG)', gruppe: 'Sonderfälle', kurz: '0 %', kategorie: 'Z',
+    hinweis: 'Umsatzsteuersatz 0 % nach § 12 Abs. 3 UStG (Lieferung und Installation einer Photovoltaikanlage).',
+    kundeUstIdPflicht: false, firmaUstIdPflicht: false, satzWaehlbar: false,
+  },
+];
+
+/** Vorschläge für den Befreiungsgrund, wenn in einer normalen Rechnung eine Position 0 % hat */
+export const BEFREIUNGEN = [
+  'Steuerfreie Leistung gemäß § 4 Nr. 8 UStG (Finanz- und Kreditumsätze)',
+  'Steuerfreie Leistung gemäß § 4 Nr. 11 UStG (Versicherungsvermittlung)',
+  'Steuerfreie Leistung gemäß § 4 Nr. 12 UStG (Vermietung von Grundstücken)',
+  'Steuerfreie Leistung gemäß § 4 Nr. 14 UStG (Heilbehandlung)',
+  'Steuerfreie Leistung gemäß § 4 Nr. 21 UStG (Unterricht / Bildung)',
+  'Durchlaufender Posten – nicht steuerbar (§ 10 Abs. 1 Satz 5 UStG)',
 ];
 
 export const steuerfallInfo = (w?: Steuerfall) => STEUERFAELLE.find((x) => x.wert === (w ?? 'inland'))!;
@@ -200,6 +242,10 @@ export interface Rechnung {
   kundeId: string;
   positionen: Position[];
   steuerfall?: Steuerfall;
+  /** Grund für 0-%-Positionen in einer normalen Rechnung (Pflicht nach § 14 Abs. 4 Nr. 8 UStG) */
+  befreiung?: string;
+  /** Empfänger ohne Kundenstamm (frei eingegeben) */
+  empfaenger?: Kunde;
   rabatt?: Gesamtrabatt;
   bezug?: { nummer: string; datum: string }; // bei Storno: Originalrechnung
   /** Abbilder der Stammdaten zum Zeitpunkt des Ausstellens */

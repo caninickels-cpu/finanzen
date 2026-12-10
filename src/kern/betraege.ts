@@ -77,7 +77,7 @@ export function zeileNettoCent(p: Pick<Position, 'menge' | 'einzelpreisCent' | '
   return zeileBruttoCent(p) - zeileRabattCent(p);
 }
 
-export type Kategorie = 'S' | 'E' | 'AE' | 'K' | 'G' | 'O';
+export type Kategorie = 'S' | 'E' | 'AE' | 'K' | 'G' | 'O' | 'Z';
 
 export interface SteuerGruppe {
   kategorie: Kategorie;
@@ -92,9 +92,7 @@ export interface SteuerGruppe {
 }
 
 export interface Summen {
-  /** Summe aller Positionen (nach Positionsrabatten) */
   positionenCent: number;
-  /** Gesamtrabatt */
   rabattCent: number;
   nettoCent: number;
   ustCent: number;
@@ -108,19 +106,32 @@ export interface Berechenbar {
   rabatt?: Gesamtrabatt;
 }
 
+/** Hauptkategorie der Rechnung (aus der Rechnungsart) */
 export function kategorieVon(r: Pick<Berechenbar, 'steuerfall'>, kleinunternehmer: boolean): Kategorie {
   if (kleinunternehmer) return 'E';
   return steuerfallInfo(r.steuerfall).kategorie;
 }
 
-export function satzVon(p: Pick<Position, 'ustSatz'>, kategorie: Kategorie): number {
-  return kategorie === 'S' ? p.ustSatz : 0;
+/** Kategorie einer einzelnen Position: bei normaler Rechnung je nach Satz S (Steuer) oder E (steuerfrei) */
+export function positionsKategorie(p: Pick<Position, 'ustSatz'>, r: Pick<Berechenbar, 'steuerfall'>, kleinunternehmer: boolean): Kategorie {
+  const k = kategorieVon(r, kleinunternehmer);
+  if (k !== 'S') return k;
+  return Number(p.ustSatz) > 0 ? 'S' : 'E';
 }
 
+export function satzVon(p: Pick<Position, 'ustSatz'>, kategorie: Kategorie): number {
+  return kategorie === 'S' ? Number(p.ustSatz) : 0;
+}
+
+/** 25.5 -> "25,5" */
+export const satzText = (n: number) => String(Math.round(n * 100) / 100).replace('.', ',');
+/** 25.5 -> "25.5" */
+export const satzXml = (n: number) => String(Math.round(n * 100) / 100);
+
 export function summen(r: Berechenbar, kleinunternehmer: boolean): Summen {
-  const kategorie = kategorieVon(r, kleinunternehmer);
   const map = new Map<string, SteuerGruppe>();
   for (const p of r.positionen) {
+    const kategorie = positionsKategorie(p, r, kleinunternehmer);
     const satz = satzVon(p, kategorie);
     const key = `${kategorie}${satz}`;
     const g = map.get(key) ?? { kategorie, satz, positionenCent: 0, rabattCent: 0, basisCent: 0, steuerCent: 0 };
@@ -151,7 +162,7 @@ export function summen(r: Berechenbar, kleinunternehmer: boolean): Summen {
   }
   for (const g of gruppen) {
     g.basisCent = g.positionenCent - g.rabattCent;
-    g.steuerCent = Number(rundeDiv(BigInt(g.basisCent) * BigInt(g.satz), 100n));
+    g.steuerCent = Number(rundeDiv(BigInt(g.basisCent) * BigInt(Math.round(g.satz * 100)), 10000n));
   }
   const nettoCent = positionenCent - rabattCent;
   const ustCent = gruppen.reduce((s, g) => s + g.steuerCent, 0);
