@@ -193,11 +193,11 @@ function FixkostenListe() {
   const gesamt = liste.reduce((s, f) => s + proMonat(f), 0);
   return (
     <>
-      <div class="kacheln" style="grid-template-columns:repeat(3,1fr)">
+      {liste.length > 0 && <div class="kacheln" style="grid-template-columns:repeat(3,1fr)">
         <div class="kachel betont"><div class="lbl">Fixkosten pro Monat</div><div class="wert">{euro(gesamt)}</div><div class="neben">jährliche Posten anteilig</div></div>
         <div class="kachel"><div class="lbl">Pro Jahr</div><div class="wert">{euro(gesamt * 12)}</div></div>
         <div class="kachel"><div class="lbl">Posten</div><div class="wert">{liste.length}</div></div>
-      </div>
+      </div>}
       <div class="leiste">
         <h2 style="margin:0">Eure Fixkosten</h2>
         <div class="rechts"><button class="knopf" onClick={() => setBearb(LEER_FIX())}><Icon n="plus" groesse={18} /> Fixkosten hinzufügen</button></div>

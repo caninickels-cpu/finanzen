@@ -146,8 +146,8 @@ export function Euer() {
         <div><h1><span class="nicht-drucken">Auswertung &amp; Export</span><span class="nur-drucken">Einnahmenüberschussrechnung {jahr} · {fd.firma.name}</span></h1><p class="unter nicht-drucken">Einnahmenüberschussrechnung – nach Zahlungseingang und -ausgang</p></div>
         <div class="rechts nicht-drucken">
           <select value={jahr} onChange={(e) => setJahr((e.target as HTMLSelectElement).value)} style="width:auto">{jahre.map((j) => <option>{j}</option>)}</select>
-          <button class="knopf zweit" onClick={csv}><Icon n="download" groesse={18} /> CSV für Steuerberater</button>
-          <button class="knopf zweit" onClick={() => window.print()}><Icon n="drucken" groesse={18} /> Drucken / PDF</button>
+          <button class="knopf zweit" onClick={csv}><Icon n="download" groesse={18} /> CSV-Export</button>
+          <button class="knopf zweit" onClick={() => window.print()}><Icon n="drucken" groesse={18} /> Drucken</button>
         </div>
       </div>
       <div class="nicht-drucken"><Unterreiter eintraege={[['/euer', 'EÜR'], ['/archiv', 'Archiv & Export']]} /></div>

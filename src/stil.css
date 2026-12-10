@@ -551,3 +551,8 @@ details.mehr-details[open]>summary::after{transform:rotate(-135deg)}
   .leiste > .segment{overflow-x:auto;scrollbar-width:none}
   .leiste > .segment a{flex:1 0 auto;padding:6px 10px}
 }
+.kacheln.drei{grid-template-columns:repeat(3,1fr)}
+@media(max-width:640px){
+  .kopfzeile .rechts{gap:8px}
+  .kopfzeile .rechts select{padding-top:8px;padding-bottom:8px}
+}

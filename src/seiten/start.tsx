@@ -45,7 +45,7 @@ export function Start() {
           <span class="symbol"><Icon n="haus" groesse={30} /></span>
           <b>Haushalt</b>
           <span class="grau">Einkaufsliste, Ausgaben, Fixkosten</span>
-          <span class="info">{einkauf ? `${einkauf} Artikel auf der Liste` : 'Einkaufsliste ist leer'} · Fixkosten {euro(fix)}/Monat</span>
+          <span class="info">{einkauf ? `${einkauf} Artikel auf der Liste` : 'Einkaufsliste ist leer'} · <span style="white-space:nowrap">Fixkosten {euro(fix)}/Monat</span></span>
         </a>
         {plaetze.map(({ name, firma: f }) => {
           if (!f) return (

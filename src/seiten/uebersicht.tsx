@@ -26,7 +26,6 @@ export function Uebersicht() {
   const jahr = heute().slice(0, 4);
   const r = fd.index.rechnungen;
   const imJahr = r.filter((x) => x.datum.startsWith(jahr));
-  const umsatz = imJahr.reduce((s, x) => s + x.nettoCent, 0);
   const proMonat = MONATE.map((_, i) => imJahr.filter((x) => Number(x.datum.slice(5, 7)) === i + 1).reduce((s, x) => s + x.nettoCent, 0));
   const max = Math.max(...proMonat, 1);
   // Quartale: netto, Umsatzsteuer (abzuführen), brutto – nach Rechnungsdatum (Soll-Versteuerung)
@@ -92,8 +91,7 @@ export function Uebersicht() {
         </div>
       )}
 
-      <div class="kacheln">
-        <div class="kachel"><div class="lbl">Umsatz {jahr}</div><div class="wert">{euro(umsatz)}</div><div class="neben">netto · {((n) => `${n} Rechnung${n === 1 ? '' : 'en'}`)(imJahr.filter((x) => x.art === 'rechnung').length)}</div></div>
+      <div class="kacheln drei">
         <div class="kachel klickbar" onClick={() => gehe('/rechnungen?filter=offen')}><div class="lbl">Offen</div><div class="wert">{euro(offen)}</div><div class="neben">{offene.length} Rechnung{offene.length === 1 ? '' : 'en'}</div></div>
         <div class={`kachel klickbar ${ueber ? 'warn' : ''}`} onClick={() => gehe('/rechnungen?filter=offen')}><div class="lbl">Überfällig</div><div class="wert">{euro(ueber)}</div><div class="neben">{ueberfaellig.length ? `${ueberfaellig.length} – bitte nachhaken` : 'alles im grünen Bereich'}</div></div>
         <div class="kachel klickbar" onClick={() => gehe('/angebote')}><div class="lbl">Offene Angebote</div><div class="wert">{offeneAngebote.length}</div><div class="neben">{euro(offeneAngebote.reduce((s, a) => s + summen(a, fd.firma.kleinunternehmer).nettoCent, 0))} netto</div></div>

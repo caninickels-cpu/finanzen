@@ -44,8 +44,8 @@ export function Bank() {
   return (
     <>
       <div class="kopfzeile">
-        <div><h1>Bank</h1><p class="unter">Kontoumsätze importieren und Zahlungseingänge den Rechnungen zuordnen</p></div>
-        <div class="rechts"><label class="knopf"><Icon n="eingang" groesse={18} /> Kontoauszug importieren
+        <div><h1>Geschäftskonto</h1><p class="unter">Zahlungseingänge den Rechnungen zuordnen</p></div>
+        <div class="rechts"><label class="knopf"><Icon n="eingang" groesse={18} /> Umsätze laden
           <input type="file" accept=".csv,.txt,.xml" style="display:none" onChange={(e) => { const f = (e.target as HTMLInputElement).files?.[0]; if (f) importieren(f); (e.target as HTMLInputElement).value = ''; }} />
         </label></div>
       </div>

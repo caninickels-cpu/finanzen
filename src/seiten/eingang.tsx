@@ -48,9 +48,6 @@ export function Eingang() {
     <>
       <div class="kopfzeile"><div><h1>Ausgaben & Belege</h1><p class="unter">Erhaltene E-Rechnungen lesen, prüfen und im Original archivieren</p></div></div>
       <Unterreiter eintraege={[['/ausgaben', 'Ausgaben'], ['/eingang', 'E-Rechnungen empfangen', fd.eingang.length]]} />
-      <p class="hilfe">Seit 2025 musst du E-Rechnungen empfangen können. Zieh eine erhaltene XRechnung (.xml) oder ein ZUGFeRD-PDF hierher –
-        die App zeigt sie lesbar an. Mit „Im Archiv ablegen“ wird sie im Originalformat unveränderlich gespeichert (Pflicht nach GoBD) und automatisch
-        mit dem offiziellen KoSIT-Validator geprüft.</p>
       <label class={`ablage ${ueber ? 'ueber' : ''}`} style="display:block"
         onDragOver={(e) => { e.preventDefault(); setUeber(true); }} onDragLeave={() => setUeber(false)}
         onDrop={(e) => { e.preventDefault(); setUeber(false); const f = e.dataTransfer?.files[0]; if (f) lesen(f); }}>
