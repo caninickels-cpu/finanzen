@@ -291,3 +291,58 @@ details.mehr[open]>summary{background:var(--blau-zart)}
   .kachel{padding:14px 16px}
   .euer td.r,.euer .r{white-space:nowrap}
 }
+/* Rechnungs-Editor im Belegstil (angelehnt an Lexware) */
+.beleg{background:var(--karte);border-radius:20px;box-shadow:var(--schatten);padding:34px 38px 28px;margin-bottom:20px}
+.beleg-kopf{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,400px);gap:40px;align-items:start}
+.beleg-label{display:block;font-size:12px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--text2);margin-bottom:6px}
+.beleg-empfaenger select{max-width:360px}
+.anschrift{margin:12px 0 8px;line-height:1.55;font-size:14.5px;min-height:70px}
+.anschrift b{font-weight:600}
+.beleg-meta{display:flex;flex-direction:column;gap:8px;background:#faf5ee;border-radius:14px;padding:14px 16px}
+.meta-zeile{display:grid;grid-template-columns:120px 1fr;align-items:center;gap:10px;font-size:13.5px}
+.meta-zeile>span:first-child{color:var(--text2)}
+.meta-zeile input,.meta-zeile select{padding:7px 10px;font-size:13.5px}
+.von-bis{display:flex;align-items:center;gap:6px}.von-bis input{min-width:0;flex:1}
+.steuer-hinweis{display:flex;gap:8px;align-items:flex-start;margin-top:14px;padding:10px 14px;background:var(--blau-zart);border-radius:12px;font-size:13px;color:var(--blau-dunkel)}
+.steuer-hinweis svg{flex:none;margin-top:2px}
+.beleg-titel{display:flex;align-items:baseline;gap:16px;margin:30px 0 6px;border-bottom:1px solid var(--linie);padding-bottom:8px}
+.beleg-titel span{font-size:26px;font-weight:600;color:var(--blau-dunkel);letter-spacing:-.01em}
+.beleg-titel input{border:0;background:transparent;font-size:16px;padding:6px 0;flex:1;box-shadow:none}
+.beleg-titel input:focus{box-shadow:none;border-bottom:1px dashed var(--blau)}
+textarea.beleg-text{border:1px dashed transparent;background:transparent;resize:vertical;padding:8px 2px;margin:4px 0 10px;font-size:14px;min-height:44px}
+textarea.beleg-text:hover{border-color:var(--linie)}
+textarea.beleg-text:focus{border-color:var(--blau);background:#fff}
+.beleg table.pos th{border-bottom:1px solid var(--linie);padding:8px 6px}
+.beleg table.pos tr+tr td{border-bottom:1px solid #f0e8dd}
+.beleg table.pos td{padding:8px 6px}
+.beleg td.p-nr{padding-top:18px !important;text-align:center;font-variant-numeric:tabular-nums}
+.beleg td.p-ges{padding-top:18px !important;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ust-wahl{display:inline-flex;background:#f3ece2;border-radius:10px;padding:3px;gap:2px}
+.ust-wahl button{border:0;background:transparent;font:inherit;font-size:13px;padding:6px 9px;border-radius:8px;cursor:pointer;color:var(--text2);white-space:nowrap}
+.ust-wahl button.aktiv{background:#fff;color:var(--blau-dunkel);font-weight:600;box-shadow:0 1px 3px rgba(60,40,30,.12)}
+button.weg{display:flex;align-items:center;justify-content:center;width:30px;height:30px;margin-top:6px;border:0;border-radius:8px;background:transparent;color:var(--text2);cursor:pointer}
+button.weg:hover{background:#f6e4de;color:var(--rot)}
+.beleg-aktionen{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0 4px}
+.knopf.text{background:transparent;border:0;box-shadow:none;color:var(--blau-dunkel)}
+.knopf.text:hover{background:var(--blau-zart)}
+.beleg-fuss{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:30px;align-items:start;margin-top:8px}
+.beleg-fuss .summen{width:auto;margin:0}
+.rabatt-box{background:#faf5ee;border-radius:14px;padding:12px 14px}
+.rabatt-kopf{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-size:13.5px}
+.rabatt-box .rabatt-zeile{margin:0;padding:0;border:0}
+.rabatt-box .rabatt-zeile input:last-child{flex:1;min-width:140px}
+@media (max-width:900px){.beleg-kopf,.beleg-fuss{grid-template-columns:1fr;gap:20px}}
+@media (max-width:640px){
+  .beleg{padding:20px 16px;border-radius:16px}
+  .beleg table.pos tr{grid-template-columns:1fr 1fr}
+  .beleg table.pos td{padding:0}
+  .beleg td.p-nr{display:none !important}
+  .beleg td.p-ges{padding-top:0 !important}
+  .meta-zeile{grid-template-columns:105px 1fr}
+  .beleg-titel span{font-size:22px}
+}
+.meta-zeile{grid-template-columns:120px minmax(0,1fr)}
+.meta-zeile>input,.meta-zeile>select,.von-bis input{width:100%;min-width:0}
+.beleg-empfaenger{min-width:0}.beleg-empfaenger select{width:100%}
+@media (max-width:900px){.beleg-kopf,.beleg-fuss{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:640px){.meta-zeile{grid-template-columns:100px minmax(0,1fr)}.beleg-meta{padding:12px}.beleg-titel{flex-wrap:wrap;gap:4px 12px}.beleg-titel input{min-width:0}}
