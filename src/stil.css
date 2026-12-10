@@ -416,3 +416,8 @@ table.liste th{font-weight:600;letter-spacing:.01em}
 .anleitung-liste{margin:6px 0 16px;padding-left:22px;display:flex;flex-direction:column;gap:9px;line-height:1.55}
 .anleitung-liste .knopf{margin-left:4px;vertical-align:middle}
 .anleitung-liste code{background:#f3ece2;border-radius:6px;padding:1px 6px;font-size:13px;word-break:break-all}
+/* Ein einziger Weg zurück: Startseite */
+header.oben .nachhause{margin-left:auto;display:flex;align-items:center;gap:7px;padding:8px 14px;border-radius:12px;background:var(--blau-hell);color:var(--blau-dunkel);font-weight:600;font-size:14.5px;text-decoration:none;white-space:nowrap}
+header.oben .nachhause:hover{filter:brightness(.97)}
+header.oben .abmelden{margin-left:14px}
+header.oben .marke + .abmelden{margin-left:auto}

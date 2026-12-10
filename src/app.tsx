@@ -192,13 +192,7 @@ export function App() {
     <Ktx.Provider value={ktx}>
       <header class="oben">
         <a class="marke" href="#/"><span class="logo" style="font-size:11.5px;letter-spacing:-.02em">C&amp;D</span><span>Finanzen Cani &amp; Dani</span></a>
-        <nav class="pillen">
-          <a href="#/" class={bereichAktiv === 'start' ? 'aktiv' : ''}><Icon n="start" groesse={17} /> <span class="lang">Start</span></a>
-          <a href="#/haushalt/einkauf" class={bereichAktiv === 'haushalt' ? 'aktiv' : ''}><Icon n="haus" groesse={17} /> <span>Haushalt</span></a>
-          {daten.firmen.map((f) => (
-            <a class={bereichAktiv === f.id ? 'aktiv' : ''} onClick={() => firmaOeffnen(f.id)}><Icon n="firma" groesse={17} /> <span class="lang">{f.name}</span><span class="kurz">{f.name.split(' ')[0]}</span></a>
-          ))}
-        </nav>
+        {bereichAktiv !== 'start' && <a class="nachhause" href="#/"><Icon n="start" groesse={17} /> <span>Startseite</span></a>}
         <a class="abmelden" onClick={async () => { await sitzungVergessen(); location.reload(); }} title="Abmelden"><Icon n="schloss" groesse={17} /> <span>Abmelden</span></a>
       </header>
       {daten.benutzer === 'demo' && <div class="demo-zeile">Demo-Modus – Daten nur in diesem Browser. <a onClick={() => { if (confirm('Demo beenden und Demo-Daten löschen?')) { DemoSpeicher.zuruecksetzen(); localStorage.removeItem(VERBINDUNG); location.reload(); } }}>Demo beenden</a></div>}
