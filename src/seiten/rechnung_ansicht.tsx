@@ -17,7 +17,9 @@ export function RechnungAnsicht({ nummer }: { nummer: string }) {
   const [pdf, setPdf] = useState<{ url: string; bytes: Uint8Array; unveraendert: boolean }>();
   const [pruef, setPruef] = useState<string>('unbekannt');
   const [zahlDatum, setZahlDatum] = useState(heute());
-  const [grund, setGrund] = useState('');
+  const [menu, setMenu] = useState(false);
+  const [datumWahl, setDatumWahl] = useState(false);
+  const [mailOffen, setMailOffen] = useState(false);
 
   useEffect(() => {
     if (!e) return;
@@ -29,70 +31,94 @@ export function RechnungAnsicht({ nummer }: { nummer: string }) {
 
   if (!e) return <div class="karte leer">Rechnung {nummer} nicht gefunden.</div>;
   const bezug = e.bezugNummer ? fd.index.rechnungen.find((x) => x.nummer === e.bezugNummer) : undefined;
+  const query = new URLSearchParams(location.hash.split('?')[1] ?? '');
+  const istOffen = e.art === 'rechnung' && e.status === 'ausgestellt' && !e.bezahltAm;
+  const ueberfaellig = istOffen && !!e.faelligAm && e.faelligAm < heute();
+  const verschickt = fd.versand.some((v) => v.rechnung === e.nummer);
+  const zeigeMahnung = (istOffen && (ueberfaellig || query.has('mahnen'))) || !!e.mahnungen?.length;
+  const zeigeMail = e.art === 'rechnung' && (mailOffen || verschickt);
+
+  const bezahlt = (d: string) => aktion('Speichere Zahlung …', () => daten.zahlung(e.nummer, d)).then(() => { setDatumWahl(false); melde('ok', `${e.nummer} als bezahlt markiert.`); });
+  const zuMail = () => { setMailOffen(true); setMenu(false); setTimeout(() => document.getElementById('mail')?.scrollIntoView({ behavior: 'smooth' }), 50); };
+  const zuMahnung = () => { setMenu(false); gehe(`/rechnungen/${e.nummer}?mahnen=1`); setTimeout(() => document.getElementById('mahnen')?.scrollIntoView({ behavior: 'smooth' }), 150); };
+  const stornieren = async () => {
+    setMenu(false);
+    const grund = prompt(`Rechnung ${e.nummer} stornieren?\n\nEs wird eine Stornorechnung mit eigener Nummer erzeugt, die diese Rechnung aufhebt.\n\nGrund (optional):`, '');
+    if (grund === null) return;
+    const st = await aktion('Erzeuge Stornorechnung …', () => daten.stornieren(e.nummer, grund));
+    if (st) { melde('ok', `Stornorechnung ${st.nummer} erstellt.`); gehe(`/rechnungen/${st.nummer}`); }
+  };
+  const pdfLaden = () => pdf && herunterladen(pdf.bytes, `${e.nummer}.pdf`, 'application/pdf');
+  const xmlLaden = () => aktion('Lade XRechnung …', async () => {
+    const x = await daten.archivDatei(e, 'xml');
+    herunterladen(x.bytes, `${e.nummer}_xrechnung.xml`, 'application/xml');
+  });
 
   return (
     <>
-      <div class="leiste">
-        <h1 style="margin:0">{e.art === 'storno' ? 'Stornorechnung' : 'Rechnung'} {e.nummer}</h1>
-        <StatusBadge e={e} />
-        {e.bezahltAm && <span class="grau klein">bezahlt am {datum(e.bezahltAm)}</span>}
-      </div>
-      <div class="zwei">
-        <div class="karte">
-          <dl class="daten">
-            <dt>Kunde</dt><dd><b>{e.kundeName}</b></dd>
-            <dt>Rechnungsdatum</dt><dd>{datum(e.datum)}</dd>
-            {e.faelligAm && <><dt>Überfällig ab</dt><dd>{datum(e.faelligAm)}</dd></>}
-            <dt>Betrag</dt><dd><b>{euro(e.bruttoCent)}</b> <span class="grau klein">(netto {euro(e.nettoCent)})</span></dd>
-            <dt>Ausgestellt</dt><dd>{new Date(e.ausgestelltAm).toLocaleString('de-DE')} von {e.ausgestelltVon}</dd>
-            {bezug && <><dt>Storniert</dt><dd>Rechnung <a href={`#/rechnungen/${bezug.nummer}`}>{bezug.nummer}</a></dd></>}
-            {e.stornoNummer && <><dt>Storno</dt><dd><a href={`#/rechnungen/${e.stornoNummer}`}>{e.stornoNummer}</a></dd></>}
-            <dt>Archiv</dt><dd>{!pdf ? 'wird geladen …' : pdf.unveraendert
-              ? <span class="status ok"><Icon n="haken" groesse={15} /> unverändert (SHA-256 geprüft)</span>
-              : <span class="status fehler"><Icon n="kreuz" groesse={15} /> Archivdatei wurde verändert!</span>}</dd>
-            <dt>E-Rechnung</dt><dd>{{
-              ok: <span class="status ok"><Icon n="haken" groesse={15} /> offiziell geprüft (KoSIT-Validator + Mustang)</span>,
-              fehler: <span class="status fehler"><Icon n="kreuz" groesse={15} /> offizielle Prüfung fehlgeschlagen – siehe GitHub Actions im Daten-Repository</span>,
-              laeuft: <span class="grau">Prüfung läuft …</span>,
-              unbekannt: <span class="grau">noch keine offizielle Prüfung</span>,
-            }[pruef]}</dd>
-          </dl>
-        </div>
-        <div class="karte">
-          <div style="display:flex;flex-direction:column;gap:10px">
-            {e.art === 'rechnung' && <a class="knopf" href="#mail" onClick={(x) => { x.preventDefault(); document.getElementById('mail')?.scrollIntoView({ behavior: 'smooth' }); }}><Icon n="mail" groesse={18} /> Per E-Mail senden</a>}
-            <button class="knopf zweit" disabled={!pdf} onClick={() => pdf && herunterladen(pdf.bytes, `${e.nummer}.pdf`, 'application/pdf')}>
-              ZUGFeRD-PDF herunterladen <span class="klein" style="font-weight:400">(an Firmen)</span></button>
-            <button class="knopf zweit" onClick={() => aktion('Lade XRechnung …', async () => {
-              const x = await daten.archivDatei(e, 'xml');
-              herunterladen(x.bytes, `${e.nummer}_xrechnung.xml`, 'application/xml');
-            })}>XRechnung (XML) herunterladen <span class="klein" style="font-weight:400">(an Behörden)</span></button>
-            {e.status === 'ausgestellt' && e.art === 'rechnung' && (
-              <>
-                <div class="leiste" style="margin:6px 0 0">
-                  {e.bezahltAm ? (
-                    <button class="knopf zweit" style="flex:1" onClick={() => aktion('Speichere …', () => daten.zahlung(e.nummer, null))}>Zahlung zurücksetzen</button>
-                  ) : (
-                    <>
-                      <input type="date" value={zahlDatum} onInput={(x) => setZahlDatum((x.target as HTMLInputElement).value)} style="flex:1;width:auto" />
-                      <button class="knopf zweit" onClick={() => aktion('Speichere Zahlung …', () => daten.zahlung(e.nummer, zahlDatum))}>Als bezahlt markieren</button>
-                    </>
-                  )}
-                </div>
-                <input type="text" placeholder="Grund für Storno (optional)" value={grund} onInput={(x) => setGrund((x.target as HTMLInputElement).value)} />
-                <button class="knopf gefahr" onClick={async () => {
-                  if (!confirm(`Rechnung ${e.nummer} stornieren?\n\nEs wird eine Stornorechnung mit eigener Nummer erzeugt, die diese Rechnung aufhebt.`)) return;
-                  const st = await aktion('Erzeuge Stornorechnung …', () => daten.stornieren(e.nummer, grund));
-                  if (st) { melde('ok', `Stornorechnung ${st.nummer} erstellt.`); gehe(`/rechnungen/${st.nummer}`); }
-                }}>Stornieren</button>
-              </>
-            )}
-          </div>
+      <div class="kopfzeile">
+        <div>
+          <div class="leiste" style="margin:0;gap:10px"><h1 style="margin:0">{e.art === 'storno' ? 'Storno' : 'Rechnung'} {e.nummer}</h1><StatusBadge e={e} /></div>
+          <p class="unter">{e.kundeName} · <b style="color:var(--text)">{euro(e.bruttoCent)}</b>
+            {e.bezahltAm ? ` · bezahlt am ${datum(e.bezahltAm)}` : istOffen && e.faelligAm ? ` · fällig ${datum(e.faelligAm)}` : ''}</p>
         </div>
       </div>
-      <MahnKarte e={e} />
-      <MailKarte e={e} />
-      {pdf && <PdfVorschau bytes={pdf.bytes} dateiname={`${e.nummer}.pdf`} />}
+
+      <div class="aktionsleiste">
+        {istOffen && ueberfaellig && <button class="knopf" onClick={zuMahnung}><Icon n="uhr" groesse={18} /> {(e.mahnungen?.length ?? 0) ? 'Nächste Mahnung' : 'Zahlungserinnerung'}</button>}
+        {istOffen && <button class={`knopf ${ueberfaellig ? 'zweit' : ''}`} onClick={() => bezahlt(heute())}><Icon n="haken" groesse={18} /> Bezahlt</button>}
+        {e.art === 'rechnung' && !verschickt && <button class="knopf zweit" onClick={zuMail}><Icon n="mail" groesse={18} /> Senden</button>}
+        <div class="menue-anker">
+          <button class="knopf zweit rund" aria-label="Weitere Aktionen" onClick={() => setMenu(!menu)}><Icon n="mehrpunkte" groesse={20} stil="stroke-width:3" /></button>
+          {menu && <>
+            <div class="menue-schleier" onClick={() => setMenu(false)} />
+            <div class="menue">
+              <button disabled={!pdf} onClick={() => { setMenu(false); pdfLaden(); }}><Icon n="download" groesse={17} /> PDF herunterladen <span class="grau">für Firmen</span></button>
+              <button onClick={() => { setMenu(false); xmlLaden(); }}><Icon n="download" groesse={17} /> XRechnung (XML) <span class="grau">für Behörden</span></button>
+              {e.art === 'rechnung' && verschickt && <button onClick={zuMail}><Icon n="mail" groesse={17} /> Nochmal senden</button>}
+              {istOffen && <button onClick={() => { setMenu(false); setDatumWahl(true); }}><Icon n="haken" groesse={17} /> Bezahlt an anderem Datum …</button>}
+              {istOffen && !ueberfaellig && <button onClick={zuMahnung}><Icon n="uhr" groesse={17} /> Zahlungserinnerung</button>}
+              {e.bezahltAm && e.status === 'ausgestellt' && <button onClick={() => { setMenu(false); aktion('Speichere …', () => daten.zahlung(e.nummer, null)); }}><Icon n="wiederholen" groesse={17} /> Zahlung zurücksetzen</button>}
+              {e.art === 'rechnung' && e.status === 'ausgestellt' && <button class="rot" onClick={stornieren}><Icon n="kreuz" groesse={17} /> Stornieren</button>}
+            </div>
+          </>}
+        </div>
+      </div>
+      {datumWahl && (
+        <div class="karte leiste" style="align-items:center">
+          <span>Bezahlt am</span>
+          <input type="date" value={zahlDatum} onInput={(x) => setZahlDatum((x.target as HTMLInputElement).value)} style="width:auto" />
+          <button class="knopf" onClick={() => bezahlt(zahlDatum)}>Speichern</button>
+          <button class="knopf text" onClick={() => setDatumWahl(false)}>Abbrechen</button>
+        </div>
+      )}
+
+      {zeigeMahnung && <MahnKarte key={location.hash} e={e} />}
+      {zeigeMail && <MailKarte e={e} />}
+
+      {pdf ? <PdfVorschau bytes={pdf.bytes} dateiname={`${e.nummer}.pdf`} /> : <div class="karte leer">Rechnung wird geladen …</div>}
+
+      <details class="karte mehr-details">
+        <summary><h2 style="margin:0">Details</h2><span class="grau klein">Archiv, E-Rechnung, Verlauf</span></summary>
+        <dl class="daten" style="margin-top:14px">
+          <dt>Kunde</dt><dd><b>{e.kundeName}</b></dd>
+          <dt>Rechnungsdatum</dt><dd>{datum(e.datum)}</dd>
+          {e.faelligAm && <><dt>Fällig</dt><dd>{datum(e.faelligAm)}</dd></>}
+          <dt>Betrag</dt><dd><b>{euro(e.bruttoCent)}</b> <span class="grau klein">(netto {euro(e.nettoCent)})</span></dd>
+          <dt>Ausgestellt</dt><dd>{new Date(e.ausgestelltAm).toLocaleString('de-DE')} von {e.ausgestelltVon}</dd>
+          {bezug && <><dt>Storniert</dt><dd>Rechnung <a href={`#/rechnungen/${bezug.nummer}`}>{bezug.nummer}</a></dd></>}
+          {e.stornoNummer && <><dt>Storno</dt><dd><a href={`#/rechnungen/${e.stornoNummer}`}>{e.stornoNummer}</a></dd></>}
+          <dt>Archiv</dt><dd>{!pdf ? 'wird geladen …' : pdf.unveraendert
+            ? <span class="status ok"><Icon n="haken" groesse={15} /> unverändert (SHA-256 geprüft)</span>
+            : <span class="status fehler"><Icon n="kreuz" groesse={15} /> Archivdatei wurde verändert!</span>}</dd>
+          <dt>E-Rechnung</dt><dd>{{
+            ok: <span class="status ok"><Icon n="haken" groesse={15} /> offiziell geprüft (KoSIT-Validator + Mustang)</span>,
+            fehler: <span class="status fehler"><Icon n="kreuz" groesse={15} /> offizielle Prüfung fehlgeschlagen – siehe GitHub Actions im Daten-Repository</span>,
+            laeuft: <span class="grau">Prüfung läuft …</span>,
+            unbekannt: <span class="grau">noch keine offizielle Prüfung</span>,
+          }[pruef]}</dd>
+        </dl>
+      </details>
     </>
   );
 }

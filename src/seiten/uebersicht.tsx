@@ -4,7 +4,7 @@ import { useApp } from '../app';
 import { euro, summen } from '../kern/betraege';
 import { heute } from '../speicher/daten';
 import { Icon } from '../icons';
-import { datum, StatusBadge } from '../ui';
+import { BezahltKnopf, datum, StatusBadge } from '../ui';
 import { MAHNSTUFEN, naechsteStufe } from '../kern/mahnung';
 import { letztesQuartal } from '../kern/paket';
 import { pruefeFirma } from '../kern/pruefung';
@@ -125,11 +125,11 @@ export function Uebersicht() {
       <h2>Offene Rechnungen</h2>
       {offene.length ? (
         <table class="liste handykarten">
-          <tr><th>Nummer</th><th>Kunde</th><th>Fällig</th><th>Status</th><th class="r">Betrag</th><th /></tr>
+          <tr><th>Nummer</th><th>Kunde</th><th>Fällig</th><th>Status</th><th class="r">Betrag</th><th /><th /></tr>
           {offene.map((e) => (
             <tr class="klick" onClick={() => gehe(`/rechnungen/${e.nummer}`)}>
               <td class="fett hk-titel">{e.nummer}</td><td class="hk-neben">{e.kundeName}</td><td class="hk-datum">{datum(e.faelligAm)}</td>
-              <td class="hk-status"><StatusBadge e={e} /></td><td class="r zahlen hk-betrag">{euro(e.bruttoCent)}</td><td class="pfeil hk-weg"><Icon n="pfeil" groesse={16} /></td>
+              <td class="hk-status"><StatusBadge e={e} /></td><td class="r zahlen hk-betrag">{euro(e.bruttoCent)}</td><td class="r hk-aktion"><BezahltKnopf e={e} /></td><td class="pfeil hk-weg"><Icon n="pfeil" groesse={16} /></td>
             </tr>
           ))}
         </table>

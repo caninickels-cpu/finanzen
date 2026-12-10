@@ -5,8 +5,9 @@ import type { Firma } from '../kern/typen';
 import { PLATZHALTER, TEXT_TITEL, VORSCHLAEGE, type TextArt } from '../kern/texte';
 
 /** Textfeld mit Vorschlägen – frei änderbar, eigene Bausteine und Standard speicherbar. */
-export function TextBaustein({ art, wert, setze, firma, platzhalter }: { art: TextArt; wert: string; setze: (t: string) => void; firma: Firma; platzhalter?: string }) {
+export function TextBaustein({ art, wert, setze, firma, platzhalter, klappbar }: { art: TextArt; wert: string; setze: (t: string) => void; firma: Firma; platzhalter?: string; klappbar?: boolean }) {
   const { daten, aktion, melde } = useApp();
+  const [auf, setAuf] = useState(!klappbar);
   const [offen, setOffen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -22,6 +23,13 @@ export function TextBaustein({ art, wert, setze, firma, platzhalter }: { art: Te
   const waehle = (t: string) => { setze(t); setOffen(false); };
   const vorschau = (t: string) => (t.length > 110 ? t.slice(0, 110) + ' …' : t);
 
+  if (!auf) return (
+    <button type="button" class="text-zu" onClick={() => setAuf(true)}>
+      <span class="titel">{TEXT_TITEL[art]}</span>
+      <span class="vorschau">{wert.trim() ? wert.trim().split('\n')[0] : 'kein Text'}</span>
+      <span class="aendern"><Icon n="stift" groesse={14} /> Bearbeiten</span>
+    </button>
+  );
   return (
     <div class="textfeld">
       <div class="textfeld-kopf">

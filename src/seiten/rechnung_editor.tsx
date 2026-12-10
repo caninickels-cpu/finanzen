@@ -81,6 +81,7 @@ export function RechnungEditor({ id, angebot = false }: { id?: string; angebot?:
   }, []);
 
   const [zeitraum, setZeitraum] = useState(false);
+  const [metaAuf, setMetaAuf] = useState(() => !!(vorhanden?.leistungVon || vorhanden?.leistungBis || vorhanden?.ihreReferenz || (vorhanden && vorhanden.datum !== heute())));
   const [manuell, setManuell] = useState(!!vorhanden?.empfaenger);
   const [alsKunde, setAlsKunde] = useState(false);
   const [suche, setSuche] = useState('');
@@ -187,10 +188,18 @@ export function RechnungEditor({ id, angebot = false }: { id?: string; angebot?:
       });
     }
     setPruefung({ ...p, erechnung });
-    window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+    return p;
   }
 
-  async function ausstellen() {
+  // Ein Schritt: prüfen – bei Fehlern anzeigen, sonst nach kurzer Rückfrage ausstellen
+  async function losgehen() {
+    setVorschau(undefined);
+    const p = await pruefen();
+    if (p.fehler.length) { setTimeout(() => document.getElementById('pruefung')?.scrollIntoView({ behavior: 'smooth' }), 50); return; }
+    await ausstellen(p.hinweise);
+  }
+
+  async function ausstellen(hinweise: string[] = []) {
     offen.speichern = undefined;
     if (angebot) {
       if (!(await speichern(true))) return;
@@ -199,7 +208,8 @@ export function RechnungEditor({ id, angebot = false }: { id?: string; angebot?:
       return;
     }
     if (!(await speichern(true))) return;
-    if (!confirm('Rechnung jetzt verbindlich ausstellen?\n\nDanach erhält sie eine feste Nummer und kann nicht mehr geändert werden (Korrektur nur per Storno).')) return;
+    const hw = hinweise.length ? `\n\nHinweise:\n• ${hinweise.join('\n• ')}` : '';
+    if (!confirm(`Rechnung über ${euro(s.bruttoCent)} jetzt verbindlich ausstellen?\n\nDanach erhält sie eine feste Nummer und kann nicht mehr geändert werden (Korrektur nur per Storno).${hw}`)) return;
     const e = await aktion('Stelle Rechnung aus: Nummer vergeben, ZUGFeRD + XRechnung erzeugen, archivieren …', () => daten.ausstellen(r.id));
     if (e) {
       melde('ok', `Rechnung ${e.nummer} ausgestellt und archiviert.`);
@@ -261,6 +271,15 @@ export function RechnungEditor({ id, angebot = false }: { id?: string; angebot?:
             )}
           </div>
 
+          {!metaAuf ? (
+            <button type="button" class="beleg-meta meta-zu" onClick={() => setMetaAuf(true)}>
+              <div class="meta-zeile"><span>{angebot ? 'Angebotsdatum' : 'Rechnungsdatum'}</span><b>{r.datum.split('-').reverse().join('.')}</b></div>
+              {angebot ? <div class="meta-zeile"><span>Gültig bis</span><b>{(r.gueltigBis ?? '').split('-').reverse().join('.')}</b></div>
+                : <div class="meta-zeile"><span>Leistungsdatum</span><b>{r.leistungVon ? r.leistungVon.split('-').reverse().join('.') : 'wie Rechnungsdatum'}</b></div>}
+              <div class="meta-zeile"><span>{angebot ? 'Angebotsnr.' : 'Rechnungsnr.'}</span><span class="grau">automatisch</span></div>
+              <span class="aendern"><Icon n="stift" groesse={14} /> Ändern</span>
+            </button>
+          ) : (
           <div class="beleg-meta">
             <div class="meta-zeile"><span>{angebot ? 'Angebotsnr.' : 'Rechnungsnr.'}</span><span class="grau">wird beim {angebot ? 'Fertigstellen' : 'Ausstellen'} vergeben</span></div>
             <div class="meta-zeile"><span>{angebot ? 'Angebotsdatum' : 'Rechnungsdatum'}</span><input type="date" value={r.datum} onInput={(e) => setR({ ...r, datum: (e.target as HTMLInputElement).value || heute() })} /></div>
@@ -274,13 +293,14 @@ export function RechnungEditor({ id, angebot = false }: { id?: string; angebot?:
             <div class="meta-zeile"><span>Ihre Referenz</span><input type="text" value={r.ihreReferenz ?? ''} onInput={setze('ihreReferenz')} placeholder="optional" /></div>
 
           </div>
+          )}
         </div>
 
         <div class="beleg-titel">
           <span>{wort}</span>
           <input type="text" value={r.betreff ?? ''} onInput={setze('betreff')} placeholder="Betreff hinzufügen (optional)" />
         </div>
-        <TextBaustein art="einleitung" firma={fd.firma} wert={r.einleitung ?? ''} setze={(t) => setR((x) => ({ ...x, einleitung: t }))} />
+        <TextBaustein klappbar art="einleitung" firma={fd.firma} wert={r.einleitung ?? ''} setze={(t) => setR((x) => ({ ...x, einleitung: t }))} />
 
         <table class="pos">
           <tr><th style="width:4%">Pos.</th><th>Produkt / Leistung</th><th style="width:8%">Menge</th><th style="width:11%">Einheit</th><th style="width:12%">Preis netto</th>
@@ -362,33 +382,29 @@ export function RechnungEditor({ id, angebot = false }: { id?: string; angebot?:
           {!!r.zahlungstext && <TextBaustein art="zahlung" firma={fd.firma} wert={r.zahlungstext} setze={(t) => setR((x) => ({ ...x, zahlungstext: t }))} />}
           {r.bemerkung && <div class="textfeld"><div class="textfeld-kopf"><span>Bemerkung</span></div>
             <textarea class="beleg-text" rows={2} value={r.bemerkung} onInput={setze('bemerkung')} /></div>}
-          <TextBaustein art="schluss" firma={fd.firma} wert={r.schlusstext ?? standardText(fd.firma, 'schluss')} setze={(t) => setR((x) => ({ ...x, schlusstext: t }))} />
+          <TextBaustein klappbar art="schluss" firma={fd.firma} wert={r.schlusstext ?? standardText(fd.firma, 'schluss')} setze={(t) => setR((x) => ({ ...x, schlusstext: t }))} />
         </>
       </div>
 
-      <div class="leiste">
-        <button class="knopf zweit gross" onClick={async () => {
+      <div class="beleg-leiste">
+        <div class="summe"><span class="grau">Gesamt</span><b>{euro(s.bruttoCent)}</b></div>
+        <button class="knopf zweit rund" title="PDF-Vorschau" aria-label="PDF-Vorschau" onClick={async () => {
           setPruefung(null);
           const b = await aktion('Erzeuge Vorschau …', () => daten.vorschau(aktuell()));
           if (b) { setVorschau(b); setTimeout(() => document.querySelector('.pdf-vorschau')?.scrollIntoView({ behavior: 'smooth' }), 50); }
-        }}>PDF-Vorschau</button>
-        <button class="knopf gross" onClick={pruefen}>{angebot ? 'Prüfen & Angebot erstellen →' : 'Prüfen & ausstellen →'}</button>
-        {vorhanden && <button class="knopf text" style="margin-left:auto;color:var(--rot)" onClick={async () => {
-          if (!confirm('Entwurf wirklich löschen?')) return;
-          if (await aktion('Lösche Entwurf …', async () => { await (angebot ? daten.angebotLoeschen(r.id) : daten.entwurfLoeschen(r.id)); return true; })) gehe(basis);
-        }}>Entwurf löschen</button>}
+        }}><Icon n="auge" groesse={20} /></button>
+        <button class="knopf" onClick={losgehen}>{angebot ? 'Angebot erstellen' : 'Ausstellen'} <Icon n="pfeil" groesse={16} /></button>
       </div>
+      {vorhanden && <p style="text-align:center;margin:6px 0 0"><a class="hilfe" style="color:var(--rot)" onClick={async () => {
+        if (!confirm('Entwurf wirklich löschen?')) return;
+        if (await aktion('Lösche Entwurf …', async () => { await (angebot ? daten.angebotLoeschen(r.id) : daten.entwurfLoeschen(r.id)); return true; })) gehe(basis);
+      }}>Entwurf löschen</a></p>}
 
-      {pruefung && (
-        <div class="karte">
-          <h2>Prüfung vor dem Ausstellen</h2>
+      {pruefung && pruefung.fehler.length > 0 && (
+        <div class="karte" id="pruefung">
+          <h2>Bitte noch ergänzen</h2>
           {pruefung.fehler.map((x) => <div class="meldung fehler mit-icon"><Icon n="kreuz" groesse={16} /> {x}</div>)}
           {pruefung.hinweise.map((x) => <div class="meldung warn mit-icon"><Icon n="hinweis" groesse={16} /> {x}</div>)}
-          {!pruefung.fehler.length && <div class="meldung ok mit-icon"><Icon n="haken" groesse={16} /> Alle Pflichtangaben nach § 14 UStG sind vorhanden.</div>}
-          {pruefung.erechnung && <div class="meldung ok mit-icon"><Icon n="haken" groesse={16} /> {pruefung.erechnung}</div>}
-          {angebot ? <p class="hilfe">Das Angebot erhält eine Angebotsnummer und wird als PDF abgelegt. Später machst du daraus mit einem Klick die Rechnung.</p> : <p class="hilfe">Beim Ausstellen wird die nächste fortlaufende Rechnungsnummer vergeben. Es entstehen ein <b>ZUGFeRD-PDF</b> (PDF mit
-            eingebetteter E-Rechnung – zum Versand an Firmen) und eine <b>XRechnung</b> (XML – für Behörden). Beides wird unveränderlich archiviert.</p>}
-          <button class="knopf gross" disabled={pruefung.fehler.length > 0} onClick={ausstellen}>{angebot ? 'Angebot jetzt erstellen' : 'Jetzt verbindlich ausstellen'}</button>
         </div>
       )}
       {vorschau && <PdfVorschau bytes={vorschau} dateiname="Vorschau.pdf" />}
