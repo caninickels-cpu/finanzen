@@ -97,7 +97,8 @@ export function RechnungEditor({ id }: { id?: string }) {
 
   return (
     <>
-      <div class="leiste"><h1 style="margin:0">{vorhanden ? 'Rechnungsentwurf' : 'Neue Rechnung'}</h1><span class="badge b-entwurf">Entwurf – frei änderbar</span></div>
+      <div class="kopfzeile"><div><h1>{vorhanden ? 'Rechnungsentwurf' : 'Neue Rechnung'}</h1><p class="unter">Entwurf – bis zum Ausstellen frei änderbar und jederzeit speicherbar.</p></div></div>
+      {fd.kunden.length === 0 && <div class="meldung info">Du hast noch keine Kunden. <a onClick={async () => { gehe(`/kunden/neu?zurueck=/rechnungen/entwurf/${r.id}`); }}>Jetzt ersten Kunden anlegen →</a></div>}
       <div class="karte"><div class="raster">
         <div class="feld s3"><label>Kunde *</label>
           <select value={r.kundeId} onChange={setze('kundeId')}>

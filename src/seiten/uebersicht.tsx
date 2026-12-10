@@ -1,59 +1,100 @@
 import { useApp } from '../app';
 import { euro, summen } from '../kern/betraege';
 import { heute } from '../speicher/daten';
+import { Icon } from '../icons';
 import { datum, StatusBadge } from '../ui';
+
+const MONATE = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
+
+function begruessung(): string {
+  const h = new Date().getHours();
+  return h < 11 ? 'Guten Morgen' : h < 18 ? 'Hallo' : 'Guten Abend';
+}
 
 export function Uebersicht() {
   const { daten, gehe } = useApp();
   const fd = daten.aktiv!;
   const jahr = heute().slice(0, 4);
   const r = fd.index.rechnungen;
-  const umsatz = r.filter((x) => x.datum.startsWith(jahr)).reduce((s, x) => s + x.nettoCent, 0);
+  const imJahr = r.filter((x) => x.datum.startsWith(jahr));
+  const umsatz = imJahr.reduce((s, x) => s + x.nettoCent, 0);
+  const proMonat = MONATE.map((_, i) => imJahr.filter((x) => Number(x.datum.slice(5, 7)) === i + 1).reduce((s, x) => s + x.nettoCent, 0));
+  const max = Math.max(...proMonat, 1);
   const offene = r.filter((x) => x.art === 'rechnung' && x.status === 'ausgestellt' && !x.bezahltAm);
   const offen = offene.reduce((s, x) => s + x.bruttoCent, 0);
-  const ueber = offene.filter((x) => x.faelligAm && x.faelligAm < heute()).reduce((s, x) => s + x.bruttoCent, 0);
+  const ueberfaellig = offene.filter((x) => x.faelligAm && x.faelligAm < heute());
+  const ueber = ueberfaellig.reduce((s, x) => s + x.bruttoCent, 0);
   const fehlend = !fd.firma.iban || !fd.firma.telefon || !fd.firma.email;
+  const aktMonat = new Date().getMonth();
 
   return (
     <>
-      <div class="leiste">
-        <h1 style="margin:0">{fd.firma.name}</h1>
-        <div class="rechts"><a class="knopf gross" href="#/rechnungen/entwurf">+ Neue Rechnung</a></div>
-      </div>
-      {fehlend && (
-        <div class="meldung warn">
-          Für E-Rechnungen fehlen noch Firmendaten (Telefon, E-Mail oder IBAN). <a href={`#/firmen/${fd.firma.id}`}>Jetzt ergänzen</a>
+      <div class="kopfzeile">
+        <div>
+          <h1>{begruessung()} 👋</h1>
+          <p class="unter">{fd.firma.name} · {new Date().toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p>
         </div>
+        <div class="rechts"><a class="knopf gross" href="#/rechnungen/entwurf"><Icon n="plus" groesse={18} /> Neue Rechnung</a></div>
+      </div>
+
+      {fehlend && (
+        <div class="meldung warn">Für E-Rechnungen fehlen noch Firmendaten (Telefon, E-Mail oder IBAN). <a href={`#/firmen/${fd.firma.id}`}>Jetzt ergänzen →</a></div>
       )}
+
       <div class="kacheln">
-        <div class="kachel"><div class="lbl">Umsatz {jahr} (netto)</div><div class="wert">{euro(umsatz)}</div></div>
-        <div class="kachel"><div class="lbl">Offene Forderungen</div><div class="wert">{euro(offen)}</div></div>
-        <div class={`kachel ${ueber ? 'warn' : ''}`}><div class="lbl">Davon überfällig</div><div class="wert">{euro(ueber)}</div></div>
-        <div class="kachel"><div class="lbl">Entwürfe</div><div class="wert">{fd.entwuerfe.length}</div></div>
+        <div class="kachel"><div class="lbl">Umsatz {jahr}</div><div class="wert">{euro(umsatz)}</div><div class="neben">netto · {((n) => `${n} Rechnung${n === 1 ? '' : 'en'}`)(imJahr.filter((x) => x.art === 'rechnung').length)}</div></div>
+        <div class="kachel klickbar" onClick={() => gehe('/rechnungen?filter=offen')}><div class="lbl">Offen</div><div class="wert">{euro(offen)}</div><div class="neben">{offene.length} Rechnung{offene.length === 1 ? '' : 'en'}</div></div>
+        <div class={`kachel klickbar ${ueber ? 'warn' : ''}`} onClick={() => gehe('/rechnungen?filter=offen')}><div class="lbl">Überfällig</div><div class="wert">{euro(ueber)}</div><div class="neben">{ueberfaellig.length ? `${ueberfaellig.length} – bitte nachhaken` : 'alles im grünen Bereich'}</div></div>
+        <div class="kachel klickbar" onClick={() => gehe('/rechnungen?filter=entwurf')}><div class="lbl">Entwürfe</div><div class="wert">{fd.entwuerfe.length}</div><div class="neben">noch nicht ausgestellt</div></div>
+      </div>
+
+      <div class="zwei-eins">
+        <div class="karte">
+          <h2>Umsatz pro Monat {jahr}</h2>
+          <div class="balken">
+            {proMonat.map((w, i) => (
+              <div class="spalte" title={`${MONATE[i]}: ${euro(w)}`}>
+                <div class={`saeule ${w > 0 ? '' : 'null'}`} style={{ height: `${Math.max(3, Math.round((Math.max(0, w) / max) * 130))}px`, opacity: i > aktMonat ? 0.35 : 1 }} />
+                <span class="monat">{MONATE[i]}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+        <div class="karte">
+          <h2>Schnellzugriff</h2>
+          <div class="schnell">
+            <a href="#/rechnungen/entwurf"><Icon n="rechnung" /> Rechnung schreiben</a>
+            <a href="#/kunden/neu"><Icon n="kunden" /> Kunde anlegen</a>
+            <a href="#/eingang"><Icon n="eingang" /> Rechnung empfangen</a>
+            <a href="#/archiv"><Icon n="archiv" /> Daten sichern</a>
+          </div>
+        </div>
       </div>
 
       <h2>Offene Rechnungen</h2>
       {offene.length ? (
         <table class="liste">
-          <tr><th>Nummer</th><th>Kunde</th><th>Datum</th><th>Fällig</th><th>Status</th><th class="r">Betrag</th></tr>
+          <tr><th>Nummer</th><th>Kunde</th><th>Fällig</th><th>Status</th><th class="r">Betrag</th><th /></tr>
           {offene.map((e) => (
             <tr class="klick" onClick={() => gehe(`/rechnungen/${e.nummer}`)}>
-              <td class="fett">{e.nummer}</td><td>{e.kundeName}</td><td>{datum(e.datum)}</td><td>{datum(e.faelligAm)}</td>
-              <td><StatusBadge e={e} /></td><td class="r">{euro(e.bruttoCent)}</td>
+              <td class="fett">{e.nummer}</td><td>{e.kundeName}</td><td>{datum(e.faelligAm)}</td>
+              <td><StatusBadge e={e} /></td><td class="r zahlen">{euro(e.bruttoCent)}</td><td class="pfeil"><Icon n="pfeil" groesse={16} /></td>
             </tr>
           ))}
         </table>
-      ) : <div class="karte leer">Keine offenen Rechnungen.</div>}
+      ) : (
+        <div class="karte leer"><div class="gross">Keine offenen Rechnungen</div>Alles bezahlt – oder noch nichts geschrieben. <a href="#/rechnungen/entwurf">Erste Rechnung schreiben →</a></div>
+      )}
 
       {fd.entwuerfe.length > 0 && (
         <>
           <h2>Entwürfe</h2>
           <table class="liste">
-            <tr><th>Kunde</th><th>Betreff</th><th>Datum</th><th class="r">Betrag</th></tr>
+            <tr><th>Kunde</th><th>Betreff</th><th>Datum</th><th class="r">Betrag</th><th /></tr>
             {fd.entwuerfe.map((x) => (
               <tr class="klick" onClick={() => gehe(`/rechnungen/entwurf/${x.id}`)}>
-                <td>{fd.kunden.find((k) => k.id === x.kundeId)?.name ?? '—'}</td><td>{x.betreff}</td><td>{datum(x.datum)}</td>
-                <td class="r">{euro(summen(x.positionen, fd.firma.kleinunternehmer).bruttoCent)}</td>
+                <td>{fd.kunden.find((k) => k.id === x.kundeId)?.name ?? '—'}</td><td class="grau">{x.betreff}</td><td>{datum(x.datum)}</td>
+                <td class="r zahlen">{euro(summen(x.positionen, fd.firma.kleinunternehmer).bruttoCent)}</td><td class="pfeil"><Icon n="pfeil" groesse={16} /></td>
               </tr>
             ))}
           </table>

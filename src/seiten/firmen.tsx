@@ -9,9 +9,10 @@ export function FirmenListe() {
   const { daten, aktion, gehe } = useApp();
   return (
     <>
-      <div class="leiste"><h1 style="margin:0">Firmen</h1>
-        <div class="rechts"><a class="knopf" href="#/firmen/neu">+ Firma anlegen</a></div></div>
-      <p class="hilfe">Jede Firma hat eigene Kunden, Rechnungen und einen eigenen Nummernkreis. Oben rechts wechselst du zwischen den Firmen.</p>
+      <div class="kopfzeile">
+        <div><h1>Firmen</h1><p class="unter">Jede Firma hat eigene Kunden, Rechnungen und Rechnungsnummern. Gewechselt wird oben links.</p></div>
+        <div class="rechts"><a class="knopf" href="#/firmen/neu">+ Firma anlegen</a></div>
+      </div>
       <table class="liste">
         <tr><th>Name</th><th>Ort</th><th>Steuer</th><th>Nummern</th><th></th></tr>
         {daten.firmen.map((f) => (
@@ -60,8 +61,10 @@ export function FirmaFormular({ id, neu }: { id?: string; neu?: boolean }) {
 
   return (
     <form onSubmit={speichern}>
-      <h1>{neu ? 'Neue Firma anlegen' : 'Firma bearbeiten'}</h1>
-      {istErste && <div class="meldung info">Willkommen! Lege zuerst deine Firma an. Weitere Firmen (z. B. die deiner Frau) kannst du jederzeit unter „Firmen“ hinzufügen.</div>}
+      <div class="kopfzeile"><div>
+        <h1>{istErste ? 'Willkommen! 👋' : neu ? 'Neue Firma' : 'Firma bearbeiten'}</h1>
+        <p class="unter">{istErste ? 'Lege zuerst deine Firma an. Danach kannst du Kunden anlegen und Rechnungen schreiben. Weitere Firmen (z. B. die deiner Frau) fügst du später unter „Firmen“ hinzu.' : 'Diese Angaben stehen auf jeder Rechnung und in der E-Rechnung.'}</p>
+      </div></div>
       {fehler.length > 0 && <div class="meldung fehler">{fehler.join('\n')}</div>}
       <div class="karte"><h2>Stammdaten</h2><div class="raster">
         <Feld label="Firmenname" wert={f.name} setze={s('name')} breite={4} pflicht />

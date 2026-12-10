@@ -45,7 +45,7 @@ export function Eingang() {
   const d = r?.daten;
   return (
     <>
-      <h1>E-Rechnung lesen &amp; prüfen</h1>
+      <div class="kopfzeile"><div><h1>Eingangsrechnungen</h1><p class="unter">Erhaltene E-Rechnungen lesen, prüfen und im Original archivieren</p></div></div>
       <p class="hilfe">Seit 2025 musst du E-Rechnungen empfangen können. Zieh eine erhaltene XRechnung (.xml) oder ein ZUGFeRD-PDF hierher –
         die App zeigt sie lesbar an. Mit „Im Archiv ablegen“ wird sie im Originalformat unveränderlich gespeichert (Pflicht nach GoBD) und automatisch
         mit dem offiziellen KoSIT-Validator geprüft.</p>

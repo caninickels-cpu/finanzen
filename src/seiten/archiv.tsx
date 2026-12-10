@@ -30,7 +30,7 @@ export function Archiv() {
 
   return (
     <>
-      <h1>Archiv &amp; Sicherung</h1>
+      <div class="kopfzeile"><div><h1>Archiv &amp; Export</h1><p class="unter">Sicherung, Steuerberater-Export und Änderungsprotokoll</p></div></div>
       <div class="karte">
         <h2>Export</h2>
         <p>Lädt <b>alle</b> Daten dieser Firma als ZIP herunter: jede ausgestellte Rechnung als ZUGFeRD-PDF, XRechnung und JSON, dazu Kunden, Firmendaten und ein

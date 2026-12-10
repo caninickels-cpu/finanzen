@@ -5,8 +5,11 @@ export function Anmeldung({ fehler, onVerbinden, onDemo }: { fehler?: string; on
   const [v, setV] = useState<Verbindung>({ token: '', owner: 'caninickels-cpu', repo: 'rechnungen-daten', branch: 'main' });
   const setze = (k: keyof Verbindung) => (e: Event) => setV({ ...v, [k]: (e.target as HTMLInputElement).value.trim() });
   return (
-    <main style="max-width:720px">
-      <h1>Rechnungen – Anmeldung</h1>
+    <div class="einzeln">
+      <div style="display:flex;align-items:center;gap:14px;margin-bottom:24px">
+        <div class="logo" style="width:48px;height:48px;font-size:22px;border-radius:12px">R</div>
+        <div><h1>Rechnungen</h1><p class="unter">Rechnungen &amp; E-Rechnungen für deine Firmen</p></div>
+      </div>
       {fehler && <div class="meldung fehler">{fehler}</div>}
       <div class="karte">
         <p style="margin-top:0">
@@ -49,6 +52,6 @@ export function Anmeldung({ fehler, onVerbinden, onDemo }: { fehler?: string; on
           sie erstellt den Token mit ihrem eigenen GitHub-Konto (dann steht im Protokoll, wer was gemacht hat).
         </p>
       </div>
-    </main>
+    </div>
   );
 }
