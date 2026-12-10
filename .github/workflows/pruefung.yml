@@ -1,0 +1,72 @@
+name: E-Rechnung prüfen
+
+# Erzeugt alle Testrechnungen und prüft sie mit den offiziellen Werkzeugen:
+#  - KoSIT-Validator mit XRechnung-Konfiguration (Referenz der öffentlichen Verwaltung)
+#  - Mustang (ZUGFeRD/Factur-X inkl. PDF/A-3-Prüfung über veraPDF)
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pruefen:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      AUSGABE: ${{ github.workspace }}/ausgabe
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - run: npm ci
+      - name: Testrechnungen erzeugen (+ JS-Prüfung nach KoSIT-Regeln)
+        run: npm test
+
+      - name: KoSIT-Validator und XRechnung-Konfiguration laden
+        run: |
+          mkdir -p kosit/conf && cd kosit
+          gh release download -R itplr-kosit/validator --pattern '*.zip' -O validator.zip
+          unzip -q validator.zip -d validator
+          gh release download -R itplr-kosit/validator-configuration-xrechnung --pattern '*.zip' -O conf.zip
+          unzip -q conf.zip -d conf
+          echo "JAR=$(find "$PWD/validator" -name '*standalone*.jar' | head -1)" >> "$GITHUB_ENV"
+          echo "SCEN=$(find "$PWD/conf" -name 'scenarios.xml' | head -1)" >> "$GITHUB_ENV"
+
+      - name: XML mit KoSIT-Validator prüfen
+        run: |
+          mkdir -p berichte
+          java -jar "$JAR" -s "$SCEN" -r "$(dirname "$SCEN")" -o berichte "$AUSGABE"/*.xml || true
+          fehler=0
+          for f in "$AUSGABE"/*.xml; do
+            b=berichte/$(basename "${f%.xml}")-report.xml
+            if grep -q "<rep:accept" "$b"; then echo "✓ $(basename "$f")"; else echo "✗ $(basename "$f")"; fehler=1; fi
+          done
+          exit $fehler
+
+      - name: ZUGFeRD-PDFs mit Mustang prüfen (inkl. PDF/A-3)
+        run: |
+          gh release download -R ZUGFeRD/mustangproject --pattern 'Mustang-CLI-*.jar' -O mustang.jar
+          fehler=0
+          for f in "$AUSGABE"/*.pdf; do
+            out=$(java -jar mustang.jar --no-notices --action validate --source "$f" 2>&1 || true)
+            if echo "$out" | grep -q 'status="valid"'; then echo "✓ $(basename "$f")"; else echo "✗ $(basename "$f")"; echo "$out" | tail -40; fehler=1; fi
+          done
+          exit $fehler
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: testrechnungen-und-berichte
+          path: |
+            ausgabe
+            berichte

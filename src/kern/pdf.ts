@@ -1,0 +1,271 @@
+/**
+ * Sichtbares Rechnungs-PDF (DIN 5008, Fensterumschlag-tauglich).
+ * Schriften werden eingebettet – Voraussetzung für PDF/A-3 (ZUGFeRD).
+ */
+import { PDFDocument, rgb, degrees, type PDFFont, type PDFPage } from '@cantoo/pdf-lib';
+import * as fontkit from 'fontkit';
+import type { Firma, Kunde, Rechnung } from './typen';
+import { einheitText } from './typen';
+import { euro, mengeDe, summen, zeileNettoCent } from './betraege';
+import { datumDe, KLEINUNTERNEHMER_HINWEIS } from './erechnung';
+
+export interface Schriften {
+  normal: Uint8Array;
+  fett: Uint8Array;
+}
+
+const MM = 72 / 25.4;
+const A4 = { b: 210 * MM, h: 297 * MM };
+const LINKS = 25 * MM;
+const RECHTS = 20 * MM;
+const INHALT_B = A4.b - LINKS - RECHTS;
+const UNTEN = 32 * MM;
+const AKZENT = rgb(0.122, 0.227, 0.373);
+const GRAU = rgb(0.4, 0.4, 0.4);
+const LINIE = rgb(0.85, 0.85, 0.85);
+const SCHWARZ = rgb(0.1, 0.1, 0.1);
+
+interface Kontext {
+  doc: PDFDocument;
+  seite: PDFPage;
+  y: number;
+  n: PDFFont;
+  f: PDFFont;
+  seiten: PDFPage[];
+  kopfFuss: (s: PDFPage, erste: boolean) => void;
+}
+
+function umbrechen(text: string, font: PDFFont, groesse: number, breite: number): string[] {
+  const out: string[] = [];
+  for (const absatz of (text || '').split(/\r?\n/)) {
+    let zeile = '';
+    for (const wort of absatz.split(/\s+/)) {
+      const probe = zeile ? `${zeile} ${wort}` : wort;
+      if (font.widthOfTextAtSize(probe, groesse) <= breite) zeile = probe;
+      else {
+        if (zeile) out.push(zeile);
+        // überlange Wörter hart trennen
+        let w = wort;
+        while (font.widthOfTextAtSize(w, groesse) > breite && w.length > 1) {
+          let i = w.length;
+          while (i > 1 && font.widthOfTextAtSize(w.slice(0, i), groesse) > breite) i--;
+          out.push(w.slice(0, i));
+          w = w.slice(i);
+        }
+        zeile = w;
+      }
+    }
+    out.push(zeile);
+  }
+  return out;
+}
+
+function rechtsbuendig(s: PDFPage, text: string, xRechts: number, y: number, font: PDFFont, groesse: number, farbe = SCHWARZ) {
+  s.drawText(text, { x: xRechts - font.widthOfTextAtSize(text, groesse), y, size: groesse, font, color: farbe });
+}
+
+function platz(k: Kontext, hoehe: number) {
+  if (k.y - hoehe < UNTEN) {
+    k.seite = k.doc.addPage([A4.b, A4.h]);
+    k.seiten.push(k.seite);
+    k.kopfFuss(k.seite, false);
+    k.y = A4.h - 30 * MM;
+  }
+}
+
+export async function erzeugeRechnungsPdf(
+  r: Rechnung,
+  firma: Firma,
+  kunde: Kunde | undefined,
+  schriften: Schriften,
+  optionen: { entwurf?: boolean; logo?: Uint8Array; logoTyp?: 'png' | 'jpg' } = {},
+): Promise<Uint8Array> {
+  const doc = await PDFDocument.create();
+  doc.registerFontkit(fontkit);
+  const n = await doc.embedFont(schriften.normal, { subset: true });
+  const f = await doc.embedFont(schriften.fett, { subset: true });
+  const titelText = r.art === 'storno' ? `Stornorechnung ${r.nummer ?? ''}` : `Rechnung ${r.nummer ?? '(Entwurf)'}`;
+  doc.setTitle(titelText);
+  doc.setAuthor(firma.name);
+  doc.setLanguage('de-DE');
+  doc.setCreator('rechnungen-app');
+
+  const logo = optionen.logo
+    ? optionen.logoTyp === 'jpg' ? await doc.embedJpg(optionen.logo) : await doc.embedPng(optionen.logo)
+    : undefined;
+  const klein = firma.kleinunternehmer;
+  const k0 = kunde ?? ({ name: '(kein Kunde gewählt)', strasse: '', plz: '', ort: '', land: 'DE' } as Kunde);
+
+  const kopfFuss = (s: PDFPage, erste: boolean) => {
+    // Logo bzw. Firmenname oben rechts
+    if (logo) {
+      const max = { b: 60 * MM, h: 22 * MM };
+      const fkt = Math.min(max.b / logo.width, max.h / logo.height);
+      s.drawImage(logo, { x: A4.b - RECHTS - logo.width * fkt, y: A4.h - 12 * MM - logo.height * fkt, width: logo.width * fkt, height: logo.height * fkt });
+    } else if (erste) {
+      rechtsbuendig(s, firma.name, A4.b - RECHTS, A4.h - 22 * MM, f, 14, AKZENT);
+    }
+    // Fußzeile mit Pflichtangaben
+    s.drawLine({ start: { x: LINKS, y: 27 * MM }, end: { x: A4.b - RECHTS, y: 27 * MM }, thickness: 0.4, color: LINIE });
+    const iban = firma.iban ? 'IBAN ' + firma.iban.replace(/\s/g, '').replace(/(.{4})/g, '$1 ').trim() : '';
+    const spalten = [
+      [firma.name, firma.inhaber ? `Inh. ${firma.inhaber}` : '', firma.strasse, `${firma.plz} ${firma.ort}`],
+      [firma.telefon ? `Tel. ${firma.telefon}` : '', firma.email, firma.web ?? ''],
+      [firma.bank ?? '', iban, firma.bic ? `BIC ${firma.bic}` : ''],
+      [firma.steuernummer ? `St.-Nr. ${firma.steuernummer}` : '', firma.ustIdNr ? `USt-IdNr. ${firma.ustIdNr}` : ''],
+    ];
+    const anteile = [0.24, 0.21, 0.33, 0.22];
+    let x = LINKS;
+    spalten.forEach((sp, i) => {
+      let y = 23.5 * MM;
+      const sb = INHALT_B * anteile[i];
+      for (const z of sp.filter(Boolean)) {
+        let g = 6.6;
+        while (g > 5 && n.widthOfTextAtSize(z, g) > sb - 4) g -= 0.2;
+        s.drawText(z, { x, y, size: g, font: n, color: GRAU });
+        y -= 3.2 * MM;
+      }
+      x += sb;
+    });
+    if (optionen.entwurf) {
+      s.drawText('ENTWURF', { x: 45 * MM, y: 90 * MM, size: 90, font: f, color: rgb(0.85, 0.1, 0.1), opacity: 0.1, rotate: degrees(45) });
+    }
+  };
+
+  const seite = doc.addPage([A4.b, A4.h]);
+  const k: Kontext = { doc, seite, y: 0, n, f, seiten: [seite], kopfFuss };
+  kopfFuss(seite, true);
+
+  // Absenderzeile + Anschriftfeld (DIN 5008 Form B)
+  const absender = [firma.name, firma.strasse, `${firma.plz} ${firma.ort}`].filter(Boolean).join(' · ');
+  seite.drawText(absender, { x: LINKS, y: A4.h - 50 * MM, size: 7, font: n, color: GRAU, maxWidth: 85 * MM });
+  seite.drawLine({ start: { x: LINKS, y: A4.h - 51 * MM }, end: { x: LINKS + 85 * MM, y: A4.h - 51 * MM }, thickness: 0.3, color: GRAU });
+  let y = A4.h - 57 * MM;
+  const adr = [k0.name, k0.zusatz, k0.strasse, `${k0.plz} ${k0.ort}`.trim(), k0.land && k0.land !== 'DE' ? k0.land : ''].filter(Boolean) as string[];
+  for (const z of adr) {
+    seite.drawText(z, { x: LINKS, y, size: 10, font: n, color: SCHWARZ, maxWidth: 85 * MM });
+    y -= 4.6 * MM;
+  }
+
+  // Infoblock rechts
+  const info: [string, string][] = [
+    ['Rechnungsnr.', r.nummer ?? '— (beim Ausstellen)'],
+    ['Rechnungsdatum', datumDe(r.datum)],
+  ];
+  const bis = r.leistungBis || r.leistungVon;
+  if (r.leistungVon && bis !== r.leistungVon) info.push(['Leistungszeitraum', `${datumDe(r.leistungVon)} – ${datumDe(bis!)}`]);
+  else info.push(['Leistungsdatum', datumDe(r.leistungVon || r.datum)]);
+  if (k0.kundennummer) info.push(['Kundennr.', k0.kundennummer]);
+  if (r.ihreReferenz) info.push(['Ihre Referenz', r.ihreReferenz]);
+  if (k0.leitwegId) info.push(['Leitweg-ID', k0.leitwegId]);
+  if (k0.ustIdNr) info.push(['USt-IdNr. Kunde', k0.ustIdNr]);
+  const xl = A4.b - RECHTS - 68 * MM;
+  y = A4.h - 52 * MM;
+  for (const [a, b] of info) {
+    seite.drawText(a, { x: xl, y, size: 8.5, font: n, color: GRAU });
+    rechtsbuendig(seite, b, A4.b - RECHTS, y, a === 'Rechnungsnr.' ? f : n, 8.5);
+    y -= 4.4 * MM;
+  }
+
+  // Titel
+  k.y = A4.h - 100 * MM;
+  let titel: string;
+  if (r.art === 'storno') titel = `Stornorechnung zu Rechnung ${r.bezug?.nummer ?? ''}`;
+  else titel = r.betreff ? `Rechnung – ${r.betreff}` : 'Rechnung';
+  for (const z of umbrechen(titel, f, 15, INHALT_B)) {
+    seite.drawText(z, { x: LINKS, y: k.y, size: 15, font: f, color: AKZENT });
+    k.y -= 19;
+  }
+  k.y -= 6;
+  if (r.einleitung) {
+    for (const z of umbrechen(r.einleitung, n, 9.5, INHALT_B)) {
+      platz(k, 13);
+      k.seite.drawText(z, { x: LINKS, y: k.y, size: 9.5, font: n, color: SCHWARZ });
+      k.y -= 13;
+    }
+    k.y -= 8;
+  }
+
+  // Positionstabelle
+  const mitUst = !klein && new Set(r.positionen.map((p) => p.ustSatz)).size > 1;
+  const sp = mitUst
+    ? { pos: 0, besch: 12 * MM, menge: INHALT_B - 64 * MM, preis: INHALT_B - 40 * MM, ust: INHALT_B - 26 * MM, ges: INHALT_B }
+    : { pos: 0, besch: 12 * MM, menge: INHALT_B - 52 * MM, preis: INHALT_B - 28 * MM, ust: 0, ges: INHALT_B };
+  const beschBreite = sp.menge - sp.besch - 22 * MM;
+  const tabKopf = () => {
+    platz(k, 22);
+    k.seite.drawRectangle({ x: LINKS, y: k.y - 5, width: INHALT_B, height: 17, color: AKZENT });
+    const w = rgb(1, 1, 1);
+    k.seite.drawText('Pos.', { x: LINKS + 4, y: k.y, size: 8.5, font: f, color: w });
+    k.seite.drawText('Beschreibung', { x: LINKS + sp.besch, y: k.y, size: 8.5, font: f, color: w });
+    rechtsbuendig(k.seite, 'Menge', LINKS + sp.menge, k.y, f, 8.5, w);
+    rechtsbuendig(k.seite, 'Einzelpreis', LINKS + sp.preis, k.y, f, 8.5, w);
+    if (mitUst) rechtsbuendig(k.seite, 'USt.', LINKS + sp.ust, k.y, f, 8.5, w);
+    rechtsbuendig(k.seite, 'Gesamt', LINKS + sp.ges - 4, k.y, f, 8.5, w);
+    k.y -= 20;
+  };
+  tabKopf();
+  r.positionen.forEach((p, i) => {
+    const zeilen = umbrechen(p.beschreibung, n, 9, beschBreite);
+    const hoehe = zeilen.length * 11.5 + 8;
+    const seiteVorher = k.seite;
+    platz(k, hoehe);
+    if (k.seite !== seiteVorher) tabKopf();
+    const s = k.seite;
+    s.drawText(String(i + 1), { x: LINKS + 4, y: k.y, size: 9, font: n, color: SCHWARZ });
+    zeilen.forEach((z, j) => s.drawText(z, { x: LINKS + sp.besch, y: k.y - j * 11.5, size: 9, font: j === 0 ? n : n, color: j === 0 ? SCHWARZ : GRAU }));
+    rechtsbuendig(s, `${mengeDe(p.menge)} ${einheitText(p.einheit)}`, LINKS + sp.menge, k.y, n, 9);
+    rechtsbuendig(s, euro(p.einzelpreisCent), LINKS + sp.preis, k.y, n, 9);
+    if (mitUst) rechtsbuendig(s, `${p.ustSatz} %`, LINKS + sp.ust, k.y, n, 9);
+    rechtsbuendig(s, euro(zeileNettoCent(p)), LINKS + sp.ges - 4, k.y, n, 9);
+    k.y -= hoehe - 4;
+    s.drawLine({ start: { x: LINKS, y: k.y + 4 }, end: { x: LINKS + INHALT_B, y: k.y + 4 }, thickness: 0.3, color: LINIE });
+    k.y -= 8;
+  });
+
+  // Summen
+  const sm = summen(r.positionen, klein);
+  const zeilen: [string, string, boolean][] = [];
+  if (klein) zeilen.push(['Gesamtbetrag', euro(sm.bruttoCent), true]);
+  else {
+    zeilen.push(['Summe netto', euro(sm.nettoCent), false]);
+    for (const g of sm.gruppen) zeilen.push([`zzgl. ${g.satz} % USt. auf ${euro(g.basisCent)}`, euro(g.steuerCent), false]);
+    zeilen.push(['Gesamtbetrag', euro(sm.bruttoCent), true]);
+  }
+  platz(k, zeilen.length * 15 + 20);
+  k.y -= 4;
+  const xs = LINKS + INHALT_B - 95 * MM;
+  for (const [a, b, fett] of zeilen) {
+    if (fett) {
+      k.seite.drawLine({ start: { x: xs, y: k.y + 12 }, end: { x: LINKS + INHALT_B, y: k.y + 12 }, thickness: 0.8, color: AKZENT });
+      k.y -= 3;
+    }
+    k.seite.drawText(a, { x: xs, y: k.y, size: fett ? 10.5 : 9.5, font: fett ? f : n, color: SCHWARZ });
+    rechtsbuendig(k.seite, b, LINKS + INHALT_B - 4, k.y, fett ? f : n, fett ? 10.5 : 9.5);
+    k.y -= 15;
+  }
+  k.y -= 14;
+
+  // Hinweise
+  const hinweise: string[] = [];
+  if (klein) hinweise.push(KLEINUNTERNEHMER_HINWEIS);
+  if (r.art === 'storno') hinweise.push(`Diese Stornorechnung hebt die Rechnung ${r.bezug?.nummer ?? ''} vom ${r.bezug ? datumDe(r.bezug.datum) : ''} vollständig auf.`);
+  else if (r.faelligAm && sm.bruttoCent > 0)
+    hinweise.push(`Bitte überweisen Sie den Betrag von ${euro(sm.bruttoCent)} bis zum ${datumDe(r.faelligAm)} unter Angabe der Rechnungsnummer ${r.nummer ?? ''} auf das unten genannte Konto.`);
+  if (r.bemerkung) hinweise.push(r.bemerkung);
+  if (firma.fusstext) hinweise.push(firma.fusstext);
+  for (const h of hinweise) {
+    for (const z of umbrechen(h, n, 9.5, INHALT_B)) {
+      platz(k, 13);
+      k.seite.drawText(z, { x: LINKS, y: k.y, size: 9.5, font: n, color: SCHWARZ });
+      k.y -= 13;
+    }
+    k.y -= 5;
+  }
+
+  // Seitenzahlen
+  const gesamt = k.seiten.length;
+  k.seiten.forEach((s, i) => rechtsbuendig(s, `Seite ${i + 1} von ${gesamt}`, A4.b - RECHTS, 8 * MM, n, 7, GRAU));
+
+  return await doc.save({ useObjectStreams: false });
+}

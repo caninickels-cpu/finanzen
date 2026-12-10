@@ -1,0 +1,220 @@
+/**
+ * Erzeugt E-Rechnungen nach EN 16931:
+ *   - XRechnung 3.0 (CII-Syntax, reines XML)
+ *   - ZUGFeRD 2.x / Factur-X, Profil EN 16931 (PDF/A-3 mit eingebettetem XML)
+ * Die eigentliche XML-/PDF-A-Erzeugung übernimmt die Bibliothek @e-invoice-eu/core.
+ */
+import { InvoiceService } from '@e-invoice-eu/core';
+import type { Invoice } from '@e-invoice-eu/core';
+import type { Firma, Kunde, Rechnung } from './typen';
+import { betragXml, mengeText, summen, zeileNettoCent } from './betraege';
+
+export const KLEINUNTERNEHMER_HINWEIS = 'Gemäß § 19 UStG wird keine Umsatzsteuer berechnet (Kleinunternehmerregelung).';
+
+export type Format = 'xrechnung' | 'zugferd';
+
+const FORMAT_NAME: Record<Format, string> = {
+  xrechnung: 'XRECHNUNG-CII',
+  zugferd: 'Factur-X-EN16931',
+};
+
+const SPEZIFIKATION: Record<Format, string> = {
+  xrechnung: 'urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0',
+  zugferd: 'urn:cen.eu:en16931:2017',
+};
+
+function ohneLeere<T extends object>(o: T): T {
+  for (const k of Object.keys(o) as (keyof T)[]) {
+    const v = o[k];
+    if (v === undefined || v === null || v === '') delete o[k];
+  }
+  return o;
+}
+
+function adresse(x: { strasse: string; plz: string; ort: string; land: string; zusatz?: string }) {
+  return ohneLeere({
+    'cbc:StreetName': x.strasse,
+    'cbc:AdditionalStreetName': x.zusatz,
+    'cbc:CityName': x.ort,
+    'cbc:PostalZone': x.plz,
+    'cac:Country': { 'cbc:IdentificationCode': (x.land || 'DE').toUpperCase() },
+  }) as any;
+}
+
+/** Erste Zeile wird Artikelname (BT-153), der Rest Beschreibung (BT-154). */
+function nameUndBeschreibung(text: string): { name: string; beschreibung?: string } {
+  const zeilen = text.trim().split(/\r?\n/);
+  const name = zeilen[0].trim();
+  const rest = zeilen.slice(1).join('\n').trim();
+  return { name, beschreibung: rest || undefined };
+}
+
+/** Baut das Rechnungsobjekt im internen (UBL-ähnlichen) Format der Bibliothek. */
+export function baueInvoice(r: Rechnung, firma: Firma, kunde: Kunde, format: Format): Invoice {
+  if (!r.nummer) throw new Error('Rechnungsnummer fehlt – erst beim Ausstellen vergeben.');
+  const klein = firma.kleinunternehmer;
+  const s = summen(r.positionen, klein);
+  const istStorno = r.art === 'storno';
+
+  const notizen: string[] = [];
+  if (klein) notizen.push(KLEINUNTERNEHMER_HINWEIS);
+  if (istStorno && r.bezug) notizen.push(`Stornorechnung zu Rechnung ${r.bezug.nummer} vom ${r.bezug.datum}.`);
+  if (r.bemerkung) notizen.push(r.bemerkung);
+
+  const steuerSchemata: any[] = [];
+  if (firma.ustIdNr) steuerSchemata.push({ 'cbc:CompanyID': firma.ustIdNr.replace(/\s/g, ''), 'cac:TaxScheme': { 'cbc:ID': 'VAT' } });
+  if (firma.steuernummer) steuerSchemata.push({ 'cbc:CompanyID': firma.steuernummer, 'cac:TaxScheme': { 'cbc:ID': 'FC' } });
+
+  const kaeuferEndpunkt = kunde.leitwegId
+    ? { 'cbc:EndpointID': kunde.leitwegId, 'cbc:EndpointID@schemeID': '0204' }
+    : { 'cbc:EndpointID': kunde.email, 'cbc:EndpointID@schemeID': 'EM' };
+
+  const leistungVon = r.leistungVon;
+  const leistungBis = r.leistungBis || r.leistungVon;
+
+  const invoice: any = {
+    'ubl:Invoice': ohneLeere({
+      'cbc:CustomizationID': SPEZIFIKATION[format],
+      'cbc:ProfileID': 'urn:fdc:peppol.eu:2017:poacc:billing:01:1.0',
+      'cbc:ID': r.nummer,
+      'cbc:IssueDate': r.datum,
+      'cbc:DueDate': istStorno ? undefined : r.faelligAm,
+      // 380 = Rechnung, 384 = Korrekturrechnung (Storno)
+      'cbc:InvoiceTypeCode': istStorno ? '384' : '380',
+      'cbc:Note': notizen.length ? notizen : undefined,
+      'cbc:DocumentCurrencyCode': 'EUR',
+      // BT-10 Käuferreferenz: Pflicht in der XRechnung (BR-DE-15)
+      'cbc:BuyerReference': kunde.leitwegId || r.ihreReferenz || kunde.kundennummer || r.nummer,
+      'cac:InvoicePeriod': leistungVon && leistungBis !== leistungVon
+        ? { 'cbc:StartDate': leistungVon, 'cbc:EndDate': leistungBis }
+        : undefined,
+      'cac:BillingReference': istStorno && r.bezug
+        ? [{ 'cac:InvoiceDocumentReference': { 'cbc:ID': r.bezug.nummer, 'cbc:IssueDate': r.bezug.datum } }]
+        : undefined,
+      'cac:AccountingSupplierParty': {
+        'cac:Party': ohneLeere({
+          'cbc:EndpointID': firma.email,
+          'cbc:EndpointID@schemeID': 'EM',
+          // BT-29: Ohne USt-IdNr. (z. B. Kleinunternehmer) braucht der Verkäufer eine Kennung (BR-CO-26)
+          'cac:PartyIdentification': !firma.ustIdNr && firma.steuernummer
+            ? [{ 'cbc:ID': firma.steuernummer }]
+            : undefined,
+          'cac:PostalAddress': adresse(firma),
+          'cac:PartyTaxScheme': steuerSchemata,
+          'cac:PartyLegalEntity': { 'cbc:RegistrationName': firma.name },
+          'cac:Contact': {
+            'cbc:Name': firma.inhaber || firma.name,
+            'cbc:Telephone': firma.telefon,
+            'cbc:ElectronicMail': firma.email,
+          },
+        }),
+      },
+      'cac:AccountingCustomerParty': {
+        'cac:Party': ohneLeere({
+          ...kaeuferEndpunkt,
+          'cac:PartyIdentification': kunde.kundennummer ? { 'cbc:ID': kunde.kundennummer } : undefined,
+          'cac:PostalAddress': adresse(kunde),
+          'cac:PartyTaxScheme': kunde.ustIdNr
+            ? { 'cbc:CompanyID': kunde.ustIdNr.replace(/\s/g, ''), 'cac:TaxScheme': { 'cbc:ID': 'VAT' } }
+            : undefined,
+          'cac:PartyLegalEntity': { 'cbc:RegistrationName': kunde.name },
+        }),
+      },
+      // Leistungsdatum (BT-72), wenn kein Zeitraum angegeben ist
+      'cac:Delivery': !(leistungVon && leistungBis !== leistungVon)
+        ? { 'cbc:ActualDeliveryDate': leistungVon || r.datum }
+        : undefined,
+      'cac:PaymentMeans': [
+        ohneLeere({
+          'cbc:PaymentMeansCode': '58', // SEPA-Überweisung
+          'cbc:PaymentID': istStorno ? undefined : r.nummer,
+          'cac:PayeeFinancialAccount': ohneLeere({
+            'cbc:ID': firma.iban.replace(/\s/g, '').toUpperCase(),
+            'cbc:Name': firma.name,
+            'cac:FinancialInstitutionBranch': firma.bic ? { 'cbc:ID': firma.bic.replace(/\s/g, '') } : undefined,
+          }),
+        }),
+      ],
+      'cac:PaymentTerms': istStorno
+        ? { 'cbc:Note': 'Der Betrag wird verrechnet bzw. erstattet.' }
+        : { 'cbc:Note': `Zahlbar ohne Abzug bis ${datumDe(r.faelligAm!)}.` },
+      'cac:TaxTotal': [
+        {
+          'cbc:TaxAmount': betragXml(s.ustCent),
+          'cbc:TaxAmount@currencyID': 'EUR',
+          'cac:TaxSubtotal': s.gruppen.map((g) => ({
+            'cbc:TaxableAmount': betragXml(g.basisCent),
+            'cbc:TaxableAmount@currencyID': 'EUR',
+            'cbc:TaxAmount': betragXml(g.steuerCent),
+            'cbc:TaxAmount@currencyID': 'EUR',
+            'cac:TaxCategory': ohneLeere({
+              'cbc:ID': g.kategorie,
+              'cbc:Percent': String(g.satz),
+              'cbc:TaxExemptionReason': g.kategorie === 'E' ? 'Kleinunternehmer gemäß § 19 UStG' : undefined,
+              'cac:TaxScheme': { 'cbc:ID': 'VAT' },
+            }),
+          })),
+        },
+      ],
+      'cac:LegalMonetaryTotal': {
+        'cbc:LineExtensionAmount': betragXml(s.nettoCent),
+        'cbc:LineExtensionAmount@currencyID': 'EUR',
+        'cbc:TaxExclusiveAmount': betragXml(s.nettoCent),
+        'cbc:TaxExclusiveAmount@currencyID': 'EUR',
+        'cbc:TaxInclusiveAmount': betragXml(s.bruttoCent),
+        'cbc:TaxInclusiveAmount@currencyID': 'EUR',
+        'cbc:PayableAmount': betragXml(s.bruttoCent),
+        'cbc:PayableAmount@currencyID': 'EUR',
+      },
+      'cac:InvoiceLine': r.positionen.map((p, i) => {
+        const nb = nameUndBeschreibung(p.beschreibung);
+        return {
+          'cbc:ID': String(i + 1),
+          'cbc:InvoicedQuantity': mengeText(p.menge),
+          'cbc:InvoicedQuantity@unitCode': p.einheit || 'C62',
+          'cbc:LineExtensionAmount': betragXml(zeileNettoCent(p)),
+          'cbc:LineExtensionAmount@currencyID': 'EUR',
+          'cac:Item': ohneLeere({
+            'cbc:Description': nb.beschreibung,
+            'cbc:Name': nb.name,
+            'cac:ClassifiedTaxCategory': {
+              'cbc:ID': klein ? 'E' : 'S',
+              'cbc:Percent': String(klein ? 0 : p.ustSatz),
+              'cac:TaxScheme': { 'cbc:ID': 'VAT' },
+            },
+          }),
+          'cac:Price': {
+            'cbc:PriceAmount': betragXml(p.einzelpreisCent),
+            'cbc:PriceAmount@currencyID': 'EUR',
+          },
+        };
+      }),
+    }),
+  };
+  return invoice as Invoice;
+}
+
+export function datumDe(iso: string): string {
+  const [j, m, t] = iso.slice(0, 10).split('-');
+  return `${t}.${m}.${j}`;
+}
+
+const stillerLogger = { log() {}, warn() {}, error: console.error.bind(console) };
+
+/** XRechnung (XML) erzeugen. */
+export async function erzeugeXRechnung(r: Rechnung, firma: Firma, kunde: Kunde): Promise<string> {
+  const svc = new InvoiceService(stillerLogger as any);
+  const out = await svc.generate(baueInvoice(r, firma, kunde, 'xrechnung'), { format: FORMAT_NAME.xrechnung, lang: 'de-de' });
+  return typeof out === 'string' ? out : new TextDecoder().decode(out as Uint8Array);
+}
+
+/** ZUGFeRD: aus dem sichtbaren PDF ein PDF/A-3 mit eingebettetem XML machen. */
+export async function erzeugeZugferd(r: Rechnung, firma: Firma, kunde: Kunde, sichtPdf: Uint8Array): Promise<Uint8Array> {
+  const svc = new InvoiceService(stillerLogger as any);
+  const out = await svc.generate(baueInvoice(r, firma, kunde, 'zugferd'), {
+    format: FORMAT_NAME.zugferd,
+    lang: 'de-de',
+    pdf: { buffer: sichtPdf, filename: `${r.nummer}.pdf`, mimetype: 'application/pdf' },
+  } as any);
+  return out as Uint8Array;
+}
