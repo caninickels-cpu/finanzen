@@ -176,10 +176,10 @@ export function App() {
       <header class="oben">
         <a class="marke" href="#/"><span class="logo" style="font-size:11.5px;letter-spacing:-.02em">C&amp;D</span><span>Finanzen Cani &amp; Dani</span></a>
         <nav class="pillen">
-          <a href="#/" class={bereichAktiv === 'start' ? 'aktiv' : ''}><Icon n="start" groesse={17} /> <span>Start</span></a>
+          <a href="#/" class={bereichAktiv === 'start' ? 'aktiv' : ''}><Icon n="start" groesse={17} /> <span class="lang">Start</span></a>
           <a href="#/haushalt/einkauf" class={bereichAktiv === 'haushalt' ? 'aktiv' : ''}><Icon n="haus" groesse={17} /> <span>Haushalt</span></a>
           {daten.firmen.map((f) => (
-            <a class={bereichAktiv === f.id ? 'aktiv' : ''} onClick={() => firmaOeffnen(f.id)}><Icon n="firma" groesse={17} /> <span>{f.name}</span></a>
+            <a class={bereichAktiv === f.id ? 'aktiv' : ''} onClick={() => firmaOeffnen(f.id)}><Icon n="firma" groesse={17} /> <span class="lang">{f.name}</span><span class="kurz">{f.name.split(' ')[0]}</span></a>
           ))}
         </nav>
         <a class="abmelden" onClick={() => location.reload()} title="Abmelden"><Icon n="schloss" groesse={17} /> <span>Abmelden</span></a>

@@ -53,13 +53,14 @@ export function FirmaFormular({ id, neu, start }: { id?: string; neu?: boolean; 
   const { daten, aktion, gehe, melde } = useApp();
   const vorhanden = id ? daten.firmen.find((f) => f.id === id) : undefined;
   // Ungespeicherte Eingaben im Browser zwischenspeichern, damit nichts verloren geht
-  const ENTWURF = `rechnungen.firmaEntwurf.${id ?? 'neu'}`;
+  const vorname = new URLSearchParams(location.hash.split('?')[1] ?? '').get('name') ?? '';
+  const ENTWURF = `rechnungen.firmaEntwurf.${id ?? `neu-${vorname}`}`;
   const [f, setFRoh] = useState<Firma>(() => {
     try {
       const e = JSON.parse(localStorage.getItem(ENTWURF) ?? 'null');
       if (e && e.firma && (!vorhanden || e.firma.id === vorhanden.id)) return { ...LEER, ...(vorhanden ?? {}), ...e.firma };
     } catch { /* egal */ }
-    return vorhanden ? { ...LEER, ...vorhanden } : { ...LEER, id: neueId() };
+    return vorhanden ? { ...LEER, ...vorhanden } : { ...LEER, id: neueId(), name: vorname, inhaber: vorname, praefix: vorname ? vorname.split(' ').map((w) => w[0]).join('').toUpperCase() : 'RE' };
   });
   const [wiederhergestellt] = useState(() => !!localStorage.getItem(ENTWURF));
   const setF = (x: Firma | ((a: Firma) => Firma)) => setFRoh((alt) => {
@@ -77,7 +78,7 @@ export function FirmaFormular({ id, neu, start }: { id?: string; neu?: boolean; 
   const [bereich, setBereich] = useState<Bereich | undefined>();
   const s = (k: keyof Firma) => (v: string) => setF({ ...f, [k]: k === 'zahlungszielTage' ? Number(v) || 0 : v });
   const istErste = daten.firmen.length === 0;
-  const zurueck = /^#\/(einstellungen|briefpapier)/.test(location.hash) ? '/firma' : vorhanden ? '/firmen' : '/firma';
+  const zurueck = /^#\/(einstellungen|briefpapier)/.test(location.hash) ? '/firma' : '/';
 
   async function speichern(e: Event) {
     e.preventDefault();
@@ -105,7 +106,7 @@ export function FirmaFormular({ id, neu, start }: { id?: string; neu?: boolean; 
     localStorage.removeItem(ENTWURF);
     if (ok) {
       melde('ok', vorhanden ? 'Gespeichert. Bereits ausgestellte Rechnungen bleiben unverändert.' : `Firma „${x.name}“ angelegt.`);
-      gehe(zurueck);
+      gehe(vorhanden ? zurueck : '/firma');
     }
   }
 
@@ -137,8 +138,8 @@ export function FirmaFormular({ id, neu, start }: { id?: string; neu?: boolean; 
   return (
     <form onSubmit={speichern}>
       <div class="kopfzeile"><div>
-        <h1>{istErste ? 'Willkommen' : neu ? 'Neue Firma' : f.name || 'Firma bearbeiten'}</h1>
-        <p class="unter">{istErste ? 'Zuerst die Firmendaten, dann das Briefpapier. Die zweite Firma legst du danach genauso an.' : 'Firmendaten und Aussehen eurer Rechnungen.'}</p>
+        <h1>{neu ? (vorname ? `${vorname} einrichten` : 'Neue Firma') : f.name || 'Firma bearbeiten'}</h1>
+        <p class="unter">{neu ? 'Zuerst die Firmendaten, dann das Briefpapier. Alles Weitere lässt sich später jederzeit ändern.' : 'Firmendaten und Aussehen eurer Rechnungen.'}</p>
       </div>
         <div class="rechts"><button class="knopf">Speichern</button></div>
       </div>
@@ -274,7 +275,7 @@ export function FirmaFormular({ id, neu, start }: { id?: string; neu?: boolean; 
 
       <div class="leiste">
         <button class="knopf gross">Speichern</button>
-        {!istErste && <a class="knopf zweit" href={`#${zurueck}`} onClick={() => localStorage.removeItem(ENTWURF)}>Abbrechen</a>}
+        {<a class="knopf zweit" href={`#${zurueck}`} onClick={() => localStorage.removeItem(ENTWURF)}>Abbrechen</a>}
       </div>
     </form>
   );

@@ -241,3 +241,53 @@ details.mehr[open]>summary{background:var(--blau-zart)}
 .format-wahl{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:16px}
 .format-wahl .steuerfall b{font-variant-numeric:tabular-nums;font-size:14px}
 @media (max-width:900px){.nummer-vorschau,.format-wahl{grid-template-columns:1fr}}
+/* Startseite: Affirmation */
+.start .ueberschrift-klein{margin:0 0 12px;font-size:13px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--blau)}
+.start h1.affirmation{font-family:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;font-weight:500;font-style:italic;font-size:clamp(24px,3.4vw,36px);line-height:1.25;max-width:760px;margin:0 auto;color:#4a3a32;cursor:pointer;user-select:none;animation:sanft .6s ease}
+@keyframes sanft{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+/* Handy */
+@media (max-width:640px){
+  .start{margin-top:18px}
+  .startkacheln{grid-template-columns:1fr;gap:12px;margin-top:22px}
+  .startkachel{min-height:0;padding:18px 20px;display:grid;grid-template-columns:52px 1fr;column-gap:14px;row-gap:2px;align-items:center}
+  .startkachel .symbol{width:52px;height:52px;margin:0;grid-row:1 / span 3}
+  .startkachel b{font-size:18px}
+  .startkachel .info{margin:0;padding-top:2px}
+}
+.pillen .kurz{display:none}
+.startkachel .info{white-space:normal}
+/* Handy: Kopfleiste, Tabellen, Positionen */
+@media (max-width:640px){
+  .pillen{gap:2px}
+  .pillen a{padding:8px 10px;gap:6px}
+  .pillen .lang{display:none}.pillen .kurz{display:inline}
+  main{overflow-x:hidden}
+  table.liste{display:block;overflow-x:auto;-webkit-overflow-scrolling:touch}
+  table.liste td,table.liste th{white-space:nowrap}
+  table.pos,table.pos tbody{display:block}
+  table.pos tr:first-child{display:none}
+  table.pos tr{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px 10px;padding:14px 0;border-bottom:1px dashed var(--linie);position:relative}
+  table.pos td{padding:0;display:block}
+  table.pos td[data-l]::before{content:attr(data-l);display:block;font-size:12px;color:var(--text2);margin-bottom:4px}
+  table.pos td.p-besch{grid-column:1 / -1;padding-right:34px}
+  table.pos td.p-besch textarea{min-height:56px;height:56px}
+  table.pos td.p-ges{padding-top:0 !important;text-align:left;font-weight:600}
+  table.pos td.p-weg{position:absolute;top:10px;right:0}
+  .summen{width:100%}
+  .rabatt-zeile input,.rabatt-zeile select{flex:1 1 110px;width:auto !important}
+  .steuerwahl{grid-template-columns:1fr}
+  .raster{grid-template-columns:1fr}.raster>*{grid-column:1 / -1 !important}
+  .brief-rechts{max-width:440px;width:100%;container-type:inline-size}
+  .blatt{width:100%;--mm:calc(100cqw/210);height:calc(100cqw*297/210)}
+  .fuss-spalten{grid-template-columns:1fr}
+  .reiter{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 -16px 18px;padding:2px 16px}
+  .reiter a,.reiter button{white-space:nowrap;padding:9px 14px}
+  .kopfzeile{flex-wrap:wrap;gap:12px}
+  .leiste{flex-wrap:wrap}
+}
+@media (max-width:640px){
+  .kacheln{grid-template-columns:1fr 1fr !important;gap:10px}
+  .kacheln>:last-child:nth-child(odd){grid-column:1 / -1}
+  .kachel{padding:14px 16px}
+  .euer td.r,.euer .r{white-space:nowrap}
+}

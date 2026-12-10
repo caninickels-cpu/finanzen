@@ -156,16 +156,16 @@ export function RechnungEditor({ id }: { id?: string }) {
             try { ges = euro(zeileNettoCent({ menge: p.menge || '1', einzelpreisCent: euroZuCent(p.preis), rabattProzent: p.rabatt })); } catch { ges = '–'; }
             return (
               <tr>
-                <td><textarea rows={1} value={p.beschreibung} onInput={(e) => posSetze(i, 'beschreibung', (e.target as HTMLTextAreaElement).value)} /></td>
-                <td><input type="text" value={p.menge} onInput={(e) => posSetze(i, 'menge', (e.target as HTMLInputElement).value)} /></td>
-                <td><select value={p.einheit} onChange={(e) => posSetze(i, 'einheit', (e.target as HTMLSelectElement).value)}>
+                <td class="p-besch" data-l="Beschreibung"><textarea rows={1} value={p.beschreibung} onInput={(e) => posSetze(i, 'beschreibung', (e.target as HTMLTextAreaElement).value)} /></td>
+                <td data-l="Menge"><input type="text" value={p.menge} onInput={(e) => posSetze(i, 'menge', (e.target as HTMLInputElement).value)} /></td>
+                <td data-l="Einheit"><select value={p.einheit} onChange={(e) => posSetze(i, 'einheit', (e.target as HTMLSelectElement).value)}>
                   {EINHEITEN.map((x) => <option value={x.code}>{x.text}</option>)}</select></td>
-                <td><input type="text" value={p.preis} placeholder="0,00" onInput={(e) => posSetze(i, 'preis', (e.target as HTMLInputElement).value)} /></td>
-                <td><input type="text" value={p.rabatt} placeholder="–" onInput={(e) => posSetze(i, 'rabatt', (e.target as HTMLInputElement).value)} /></td>
-                {kat === 'S' && <td><select value={String(p.ustSatz)} onChange={(e) => posSetze(i, 'ustSatz', (e.target as HTMLSelectElement).value)}>
+                <td data-l="Einzelpreis € netto"><input type="text" value={p.preis} placeholder="0,00" onInput={(e) => posSetze(i, 'preis', (e.target as HTMLInputElement).value)} /></td>
+                <td data-l="Rabatt %"><input type="text" value={p.rabatt} placeholder="–" onInput={(e) => posSetze(i, 'rabatt', (e.target as HTMLInputElement).value)} /></td>
+                {kat === 'S' && <td data-l="USt."><select value={String(p.ustSatz)} onChange={(e) => posSetze(i, 'ustSatz', (e.target as HTMLSelectElement).value)}>
                   <option value="19">19 %</option><option value="7">7 %</option></select></td>}
-                <td class="r" style="padding-top:12px">{ges}</td>
-                <td><button type="button" class="weg" title="Entfernen" onClick={() => setPos(pos.length > 1 ? pos.filter((_, j) => j !== i) : [leerePos()])}>×</button></td>
+                <td class="r p-ges" data-l="Gesamt" style="padding-top:12px">{ges}</td>
+                <td class="p-weg"><button type="button" class="weg" title="Entfernen" onClick={() => setPos(pos.length > 1 ? pos.filter((_, j) => j !== i) : [leerePos()])}>×</button></td>
               </tr>
             );
           })}
