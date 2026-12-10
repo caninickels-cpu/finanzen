@@ -9,6 +9,7 @@ import { heute, neueId } from '../speicher/daten';
 import type { EinkaufEintrag } from '../kern/haushalt';
 import { Icon } from '../icons';
 import { datum } from '../ui';
+import { BelegFeld } from './belegfeld';
 
 const neuGewuenscht = () => new URLSearchParams(location.hash.split('?')[1] ?? '').has('neu');
 /** Feld beim Öffnen fokussieren (z. B. nach Tipp auf „+“) */
@@ -210,6 +211,14 @@ function Monat() {
         if (ok) { setBetrag(''); setWofuer(''); setFormOffen(false); if (!tag.startsWith(monat)) setMonat(tag.slice(0, 7)); }
       }}>
         <h2>Ausgabe eintragen</h2>
+        <BelegFeld uebernehmen={(e) => {
+          const felder: string[] = [];
+          if (e.bruttoCent) { setBetrag(euro(e.bruttoCent, false)); felder.push('Betrag'); }
+          if (e.beschreibung) { setWofuer(e.beschreibung); felder.push('Wofür'); }
+          if (e.datum) { setTag(e.datum); felder.push('Datum'); }
+          if (e.hausArt) { setArt(e.hausArt); felder.push('Art'); }
+          return felder;
+        }} />
         <div class="raster">
           <div class="feld s1"><label>Betrag (€)</label><input type="text" inputMode="decimal" ref={betragFeld} value={betrag} onInput={(e) => setBetrag((e.target as HTMLInputElement).value)} placeholder="0,00" required /></div>
           <div class="feld s2"><label>Wofür / Wo</label><input type="text" value={wofuer} onInput={(e) => setWofuer((e.target as HTMLInputElement).value)} placeholder="z. B. REWE, Baumarkt" required /></div>

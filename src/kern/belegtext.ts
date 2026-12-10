@@ -7,6 +7,7 @@ export interface BelegVorschlag {
   datum?: string; // JJJJ-MM-TT
   ustSatz?: 0 | 7 | 19;
   kategorie?: EuerKategorie;
+  hausArt?: 'einkauf' | 'haus' | 'sonstiges';
 }
 
 const BETRAG = /(?<![\d,.])(\d{1,3}(?:[.\s'’]\d{3})+|\d+)[,.](\d{2})(?!\d)/g;
@@ -119,5 +120,12 @@ export function findeHaendler(text: string): { name?: string; kategorie?: EuerKa
 
 export function belegAusText(text: string): BelegVorschlag {
   const h = findeHaendler(text);
-  return { beschreibung: h.name, kategorie: h.kategorie, bruttoCent: findeBetrag(text), datum: findeDatum(text), ustSatz: findeUst(text) };
+  return { beschreibung: h.name, kategorie: h.kategorie, bruttoCent: findeBetrag(text), datum: findeDatum(text), ustSatz: findeUst(text), hausArt: hausArt(text) };
+}
+
+/** Für „Zuhause“: Einkauf (Supermarkt, Drogerie), Haus & Garten (Baumarkt, Möbel) oder Sonstiges */
+export function hausArt(text: string): 'einkauf' | 'haus' | 'sonstiges' | undefined {
+  if (/rewe|edeka|aldi|lidl|penny|netto|kaufland|real\b|globus|norma|tegut|marktkauf|famila|denn'?s|alnatura|bio\s*company|\bdm\b|dm-drogerie|rossmann|müller|budni|metro|supermarkt|bäckerei|baeckerei|metzgerei|getränke|getraenke/i.test(text)) return 'einkauf';
+  if (/bauhaus|hornbach|\bobi\b|toom|hagebau|globus\s*baumarkt|ikea|poco|roller|xxxlutz|höffner|dehner|pflanzen|gartencenter|baumarkt|möbel|moebel/i.test(text)) return 'haus';
+  return undefined;
 }
