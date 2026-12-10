@@ -1,0 +1,182 @@
+import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useApp } from '../app';
+import type { Position, Rechnung } from '../kern/typen';
+import { EINHEITEN } from '../kern/typen';
+import { euro, euroZuCent, summen, zeileNettoCent } from '../kern/betraege';
+import { pruefeRechnung } from '../kern/pruefung';
+import { erzeugeXRechnung } from '../kern/erechnung';
+import { heute, neueId, plusTage } from '../speicher/daten';
+import { pdfUrl } from '../ui';
+
+interface PosEingabe { beschreibung: string; menge: string; einheit: string; preis: string; ustSatz: 19 | 7 }
+
+const leerePos = (): PosEingabe => ({ beschreibung: '', menge: '1', einheit: 'HUR', preis: '', ustSatz: 19 });
+
+function zuPositionen(liste: PosEingabe[]): { positionen: Position[]; fehler: string[] } {
+  const positionen: Position[] = [];
+  const fehler: string[] = [];
+  liste.forEach((p, i) => {
+    if (!p.beschreibung.trim() && !p.preis.trim()) return;
+    try {
+      const pos: Position = { beschreibung: p.beschreibung.trim(), menge: p.menge.trim() || '1', einheit: p.einheit, einzelpreisCent: euroZuCent(p.preis), ustSatz: p.ustSatz };
+      zeileNettoCent(pos);
+      positionen.push(pos);
+    } catch (e) {
+      fehler.push(`Position ${i + 1}: ${(e as Error).message}`);
+    }
+  });
+  return { positionen, fehler };
+}
+
+export function RechnungEditor({ id }: { id?: string }) {
+  const { daten, aktion, gehe, melde } = useApp();
+  const fd = daten.aktiv!;
+  const klein = fd.firma.kleinunternehmer;
+  const vorhanden = id ? fd.entwuerfe.find((x) => x.id === id) : undefined;
+  const params = new URLSearchParams(location.hash.split('?')[1] ?? '');
+
+  const [r, setR] = useState<Rechnung>(() => vorhanden ? structuredClone(vorhanden) : {
+    id: id ?? neueId(), art: 'rechnung', status: 'entwurf', datum: heute(), kundeId: '', positionen: [],
+  });
+  const [pos, setPos] = useState<PosEingabe[]>(() => (vorhanden?.positionen.length
+    ? vorhanden.positionen.map((p) => ({ beschreibung: p.beschreibung, menge: p.menge.replace('.', ','), einheit: p.einheit, preis: euro(p.einzelpreisCent, false), ustSatz: p.ustSatz }))
+    : [leerePos()]));
+  const [pruefung, setPruefung] = useState<{ fehler: string[]; hinweise: string[]; erechnung?: string } | null>(null);
+  const [vorschau, setVorschau] = useState<string>();
+
+  useEffect(() => {
+    const k = params.get('kunde');
+    if (k && fd.kunden.some((x) => x.id === k)) setR((x) => ({ ...x, kundeId: k }));
+  }, []);
+
+  const { positionen, fehler: posFehler } = useMemo(() => zuPositionen(pos), [pos]);
+  const s = summen(positionen, klein);
+  const aktuell = (): Rechnung => ({ ...r, positionen });
+  const setze = (k: keyof Rechnung) => (e: Event) => setR({ ...r, [k]: (e.target as HTMLInputElement).value || undefined });
+  const posSetze = (i: number, k: keyof PosEingabe, v: string) => setPos(pos.map((p, j) => (j === i ? { ...p, [k]: k === 'ustSatz' ? (Number(v) as 19 | 7) : v } : p)));
+
+  async function speichern(still = false) {
+    if (posFehler.length) return melde('fehler', posFehler.join('\n'));
+    const ok = await aktion('Speichere Entwurf …', async () => { await daten.entwurfSpeichern(aktuell()); return true; });
+    if (ok && !still) melde('ok', 'Entwurf gespeichert.');
+    if (ok && !id) history.replaceState(null, '', `#/rechnungen/entwurf/${r.id}`);
+    return ok;
+  }
+
+  async function pruefen() {
+    setVorschau(undefined);
+    const x = aktuell();
+    const kunde = fd.kunden.find((k) => k.id === x.kundeId);
+    const p = pruefeRechnung(x, fd.firma, kunde, heute());
+    p.fehler.unshift(...posFehler);
+    let erechnung: string | undefined;
+    if (!p.fehler.length && kunde) {
+      await aktion('Erzeuge Test-E-Rechnung …', async () => {
+        const probe = { ...x, nummer: `${fd.firma.praefix}-${x.datum.slice(0, 4)}-PROBE`, faelligAm: plusTage(x.datum, fd.firma.zahlungszielTage) };
+        try {
+          await erzeugeXRechnung(probe, fd.firma, kunde);
+          erechnung = 'E-Rechnung (XRechnung + ZUGFeRD) lässt sich erzeugen. Nach dem Ausstellen prüft GitHub sie zusätzlich automatisch mit dem offiziellen KoSIT-Validator.';
+        } catch (e) {
+          p.fehler.push(`E-Rechnung konnte nicht erzeugt werden: ${(e as Error).message}`);
+        }
+      });
+    }
+    setPruefung({ ...p, erechnung });
+    window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+  }
+
+  async function ausstellen() {
+    if (!(await speichern(true))) return;
+    if (!confirm('Rechnung jetzt verbindlich ausstellen?\n\nDanach erhält sie eine feste Nummer und kann nicht mehr geändert werden (Korrektur nur per Storno).')) return;
+    const e = await aktion('Stelle Rechnung aus: Nummer vergeben, ZUGFeRD + XRechnung erzeugen, archivieren …', () => daten.ausstellen(r.id));
+    if (e) {
+      melde('ok', `Rechnung ${e.nummer} ausgestellt und archiviert.`);
+      gehe(`/rechnungen/${e.nummer}`);
+    }
+  }
+
+  return (
+    <>
+      <div class="leiste"><h1 style="margin:0">{vorhanden ? 'Rechnungsentwurf' : 'Neue Rechnung'}</h1><span class="badge b-entwurf">Entwurf – frei änderbar</span></div>
+      <div class="karte"><div class="raster">
+        <div class="feld s3"><label>Kunde *</label>
+          <select value={r.kundeId} onChange={setze('kundeId')}>
+            <option value="">— bitte wählen —</option>
+            {fd.kunden.map((k) => <option value={k.id}>{k.name}{k.ort ? ` (${k.ort})` : ''}</option>)}
+          </select>
+          <a class="hilfe" onClick={async () => { if (await speichern(true)) gehe(`/kunden/neu?zurueck=/rechnungen/entwurf/${r.id}`); }}>+ neuen Kunden anlegen</a>
+        </div>
+        <div class="feld s1"><label>Rechnungsdatum</label><input type="date" value={r.datum} onInput={(e) => setR({ ...r, datum: (e.target as HTMLInputElement).value || heute() })} /></div>
+        <div class="feld s1"><label>Leistung von</label><input type="date" value={r.leistungVon ?? ''} onInput={setze('leistungVon')} /></div>
+        <div class="feld s1"><label>Leistung bis</label><input type="date" value={r.leistungBis ?? ''} onInput={setze('leistungBis')} /></div>
+        <div class="s6 hilfe">Leistungsdatum leer lassen = Leistung am Rechnungsdatum (wird so auf der Rechnung angegeben).</div>
+        <div class="feld s4"><label>Betreff (optional)</label><input type="text" value={r.betreff ?? ''} onInput={setze('betreff')} placeholder="z. B. Webdesign Projekt Sommer" /></div>
+        <div class="feld s2"><label>Ihre Referenz / Bestellnr. (optional)</label><input type="text" value={r.ihreReferenz ?? ''} onInput={setze('ihreReferenz')} /></div>
+        <div class="feld s6"><label>Einleitungstext (optional)</label><textarea value={r.einleitung ?? ''} onInput={setze('einleitung')} placeholder="z. B. Vielen Dank für Ihren Auftrag. Wir berechnen Ihnen folgende Leistungen:" /></div>
+      </div></div>
+
+      <div class="karte">
+        <h2>Positionen</h2>
+        <table class="pos">
+          <tr><th style="width:42%">Beschreibung <span class="hilfe">(1. Zeile = Bezeichnung)</span></th><th style="width:9%">Menge</th><th style="width:12%">Einheit</th><th style="width:14%">Einzelpreis (€ netto)</th>
+            {!klein && <th style="width:9%">USt.</th>}<th class="r" style="width:11%">Gesamt</th><th></th></tr>
+          {pos.map((p, i) => {
+            let ges = '';
+            try { ges = euro(zeileNettoCent({ menge: p.menge || '1', einzelpreisCent: euroZuCent(p.preis) })); } catch { ges = '–'; }
+            return (
+              <tr>
+                <td><textarea rows={1} value={p.beschreibung} onInput={(e) => posSetze(i, 'beschreibung', (e.target as HTMLTextAreaElement).value)} /></td>
+                <td><input type="text" value={p.menge} onInput={(e) => posSetze(i, 'menge', (e.target as HTMLInputElement).value)} /></td>
+                <td><select value={p.einheit} onChange={(e) => posSetze(i, 'einheit', (e.target as HTMLSelectElement).value)}>
+                  {EINHEITEN.map((x) => <option value={x.code}>{x.text}</option>)}</select></td>
+                <td><input type="text" value={p.preis} placeholder="0,00" onInput={(e) => posSetze(i, 'preis', (e.target as HTMLInputElement).value)} /></td>
+                {!klein && <td><select value={String(p.ustSatz)} onChange={(e) => posSetze(i, 'ustSatz', (e.target as HTMLSelectElement).value)}>
+                  <option value="19">19 %</option><option value="7">7 %</option></select></td>}
+                <td class="r" style="padding-top:12px">{ges}</td>
+                <td><button type="button" class="weg" title="Entfernen" onClick={() => setPos(pos.length > 1 ? pos.filter((_, j) => j !== i) : [leerePos()])}>×</button></td>
+              </tr>
+            );
+          })}
+        </table>
+        <button type="button" class="knopf zweit" onClick={() => setPos([...pos, leerePos()])}>+ Position</button>
+        <div class="summen">
+          <div><span>{klein ? 'Gesamtbetrag' : 'Summe netto'}</span><span>{euro(s.nettoCent)}</span></div>
+          {!klein && s.gruppen.map((g) => <div class="grau"><span>zzgl. {g.satz} % USt.</span><span>{euro(g.steuerCent)}</span></div>)}
+          {!klein && <div class="gesamt"><span>Gesamtbetrag</span><span>{euro(s.bruttoCent)}</span></div>}
+          {klein && <div class="hilfe">Kleinunternehmer: keine Umsatzsteuer (§ 19 UStG)</div>}
+        </div>
+      </div>
+
+      <div class="karte"><div class="feld"><label>Bemerkung auf der Rechnung (optional)</label>
+        <textarea value={r.bemerkung ?? ''} onInput={setze('bemerkung')} /></div></div>
+
+      <div class="leiste">
+        <button class="knopf zweit gross" onClick={() => speichern()}>Entwurf speichern</button>
+        <button class="knopf zweit gross" onClick={async () => {
+          setPruefung(null);
+          const b = await aktion('Erzeuge Vorschau …', () => daten.vorschau(aktuell()));
+          if (b) setVorschau(pdfUrl(b));
+        }}>PDF-Vorschau</button>
+        <button class="knopf gross" onClick={pruefen}>Prüfen &amp; ausstellen →</button>
+        {vorhanden && <button class="knopf gefahr" style="margin-left:auto" onClick={async () => {
+          if (!confirm('Entwurf wirklich löschen?')) return;
+          if (await aktion('Lösche Entwurf …', async () => { await daten.entwurfLoeschen(r.id); return true; })) gehe('/rechnungen');
+        }}>Entwurf löschen</button>}
+      </div>
+
+      {pruefung && (
+        <div class="karte">
+          <h2>Prüfung vor dem Ausstellen</h2>
+          {pruefung.fehler.map((x) => <div class="meldung fehler">✗ {x}</div>)}
+          {pruefung.hinweise.map((x) => <div class="meldung warn">! {x}</div>)}
+          {!pruefung.fehler.length && <div class="meldung ok">✓ Alle Pflichtangaben nach § 14 UStG sind vorhanden.</div>}
+          {pruefung.erechnung && <div class="meldung ok">✓ {pruefung.erechnung}</div>}
+          <p class="hilfe">Beim Ausstellen wird die nächste fortlaufende Rechnungsnummer vergeben. Es entstehen ein <b>ZUGFeRD-PDF</b> (PDF mit
+            eingebetteter E-Rechnung – zum Versand an Firmen) und eine <b>XRechnung</b> (XML – für Behörden). Beides wird unveränderlich archiviert.</p>
+          <button class="knopf gross" disabled={pruefung.fehler.length > 0} onClick={ausstellen}>Jetzt verbindlich ausstellen</button>
+        </div>
+      )}
+      {vorschau && <iframe class="vorschau" src={vorschau} />}
+    </>
+  );
+}

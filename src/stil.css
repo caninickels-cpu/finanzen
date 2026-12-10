@@ -1,0 +1,68 @@
+:root{--akzent:#1f3a5f;--akzent2:#2f6fb0;--grund:#f4f6f9;--rand:#dde3ea;--text:#1d2430;--grau:#6b7684;--ok:#1d7a46;--fehler:#b3261e;--warn:#9a6200}
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;font-size:15px;color:var(--text);background:var(--grund)}
+a{color:var(--akzent2);text-decoration:none;cursor:pointer}a:hover{text-decoration:underline}
+header{background:var(--akzent);color:#fff;display:flex;align-items:center;gap:20px;padding:0 20px;min-height:56px;flex-wrap:wrap}
+header .marke{font-weight:700;font-size:17px;white-space:nowrap}
+header nav{display:flex;gap:2px;flex:1;flex-wrap:wrap}
+header nav a{color:#cfe0f3;padding:8px 11px;border-radius:6px}
+header nav a:hover,header nav a.aktiv{background:rgba(255,255,255,.13);color:#fff;text-decoration:none}
+.firmenwahl{display:flex;align-items:center;gap:8px;color:#cfe0f3;font-size:13px}
+.firmenwahl select{font-size:14px;padding:6px 8px;border-radius:6px;border:0;max-width:230px;color:var(--text);background:#fff}
+main{max-width:1100px;margin:26px auto;padding:0 20px 60px}
+h1{font-size:24px;margin:0 0 18px}h2{font-size:17px;margin:26px 0 12px}
+.karte{background:#fff;border:1px solid var(--rand);border-radius:10px;padding:20px;margin-bottom:18px}
+.karte>h2:first-child{margin-top:0}
+.kacheln{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:22px}
+.kachel{background:#fff;border:1px solid var(--rand);border-radius:10px;padding:16px 18px}
+.kachel .wert{font-size:22px;font-weight:700;margin-top:6px}.kachel .lbl{color:var(--grau);font-size:13px}
+.kachel.warn .wert{color:var(--fehler)}
+table.liste{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--rand);border-radius:10px;overflow:hidden}
+table.liste th{text-align:left;font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--grau);background:#fafbfc;padding:10px 12px;border-bottom:1px solid var(--rand)}
+table.liste td{padding:10px 12px;border-bottom:1px solid #eef1f4;vertical-align:top}
+table.liste tr:last-child td{border-bottom:0}
+table.liste tr.klick{cursor:pointer}table.liste tr.klick:hover td{background:#f6f9fd}
+.r{text-align:right}.grau{color:var(--grau)}.klein{font-size:13px}.fett{font-weight:600}
+.badge{display:inline-block;font-size:12px;padding:2px 8px;border-radius:10px;font-weight:600;white-space:nowrap}
+.b-entwurf{background:#eef1f4;color:#4a5563}.b-offen{background:#e3effb;color:#1d5a99}
+.b-storniert{background:#fbe9e7;color:var(--fehler)}.b-bezahlt{background:#e3f4ea;color:var(--ok)}
+.b-ueberfaellig{background:#fdecea;color:var(--fehler)}.b-storno{background:#fff3e0;color:var(--warn)}
+.knopf{display:inline-flex;align-items:center;gap:6px;background:var(--akzent2);color:#fff;border:0;border-radius:7px;padding:9px 16px;font-size:14px;cursor:pointer;font-weight:600;font-family:inherit;text-decoration:none}
+.knopf:hover{filter:brightness(1.08);text-decoration:none}
+.knopf.zweit{background:#fff;color:var(--akzent);border:1px solid var(--rand)}
+.knopf.gefahr{background:#fff;color:var(--fehler);border:1px solid #f0c6c2}
+.knopf.gross{padding:12px 22px;font-size:15px}
+.knopf[disabled]{opacity:.45;cursor:not-allowed;filter:none}
+.leiste{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:16px}
+.leiste .rechts{margin-left:auto;display:flex;gap:10px;flex-wrap:wrap}
+.raster{display:grid;grid-template-columns:repeat(6,1fr);gap:14px 16px}
+.feld{display:flex;flex-direction:column;gap:5px}.feld>label{font-size:13px;color:var(--grau);font-weight:600}
+.s1{grid-column:span 1}.s2{grid-column:span 2}.s3{grid-column:span 3}.s4{grid-column:span 4}.s6{grid-column:span 6}
+input[type=text],input[type=email],input[type=date],input[type=number],input[type=password],input[type=tel],select,textarea{font:inherit;padding:8px 10px;border:1px solid #c9d2dc;border-radius:7px;background:#fff;width:100%;color:inherit}
+input:focus,select:focus,textarea:focus{outline:2px solid #b8d4f0;border-color:var(--akzent2)}
+textarea{min-height:64px;resize:vertical}
+.check{display:flex;gap:8px;align-items:flex-start;font-size:14px;cursor:pointer}.check input{margin-top:3px}
+.hilfe{font-size:12.5px;color:var(--grau)}
+table.pos{width:100%;border-collapse:collapse}
+table.pos th{font-size:12px;color:var(--grau);text-align:left;padding:6px 4px;font-weight:600}
+table.pos td{padding:4px;vertical-align:top}
+table.pos textarea{min-height:38px;height:38px}
+.weg{background:none;border:0;color:#a0a9b4;font-size:20px;cursor:pointer;padding:6px}.weg:hover{color:var(--fehler)}
+.summen{margin-left:auto;width:340px;max-width:100%;margin-top:14px}
+.summen div{display:flex;justify-content:space-between;padding:4px 0}
+.summen .gesamt{border-top:2px solid var(--akzent);font-weight:700;font-size:17px;padding-top:8px;margin-top:4px}
+.meldung{padding:11px 14px;border-radius:8px;margin-bottom:12px;font-size:14px;white-space:pre-line}
+.meldung.ok{background:#e3f4ea;color:var(--ok)}.meldung.fehler{background:#fdecea;color:var(--fehler)}
+.meldung.warn{background:#fff6e5;color:var(--warn)}.meldung.info{background:#e9f1fb;color:#1d5a99}
+.zwei{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+dl.daten{display:grid;grid-template-columns:150px 1fr;gap:6px 12px;margin:0;font-size:14px}
+dl.daten dt{color:var(--grau)}dl.daten dd{margin:0}
+.leer{text-align:center;padding:36px;color:var(--grau)}
+iframe.vorschau{width:100%;height:860px;border:1px solid var(--rand);border-radius:10px;background:#fff}
+.filter a{padding:6px 12px;border-radius:16px;color:var(--grau)}.filter a.aktiv{background:#e3effb;color:#1d5a99;font-weight:600;text-decoration:none}
+.lade{position:fixed;inset:0;background:rgba(244,246,249,.7);display:flex;align-items:center;justify-content:center;z-index:50;font-weight:600;color:var(--akzent);font-size:16px}
+.lade span{background:#fff;padding:16px 24px;border-radius:10px;border:1px solid var(--rand);box-shadow:0 6px 24px rgba(0,0,0,.08)}
+.ablage{border:2px dashed #b8c6d6;border-radius:12px;padding:40px;text-align:center;color:var(--grau);background:#fff;cursor:pointer}
+.ablage.ueber{border-color:var(--akzent2);background:#f2f7fd}
+.anleitung ol{padding-left:20px;line-height:1.7}.anleitung code{background:#eef1f4;padding:1px 6px;border-radius:4px}
+@media(max-width:800px){.kacheln{grid-template-columns:1fr 1fr}.raster{grid-template-columns:1fr 1fr}.s3,.s4,.s6{grid-column:span 2}.zwei{grid-template-columns:1fr}dl.daten{grid-template-columns:110px 1fr}}

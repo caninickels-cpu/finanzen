@@ -1,0 +1,182 @@
+/**
+ * Zugriff auf das private Daten-Repository über die GitHub-API.
+ * Schreibvorgänge laufen als EIN Commit (Git Data API). Hat sich das Repository
+ * zwischenzeitlich geändert, schlägt der Commit fehl (Konflikt) statt etwas zu überschreiben.
+ */
+
+export interface Verbindung {
+  token: string;
+  owner: string;
+  repo: string;
+  branch: string;
+}
+
+export class KonfliktFehler extends Error {
+  constructor() {
+    super('Die Daten wurden zwischenzeitlich geändert (z. B. auf einem anderen Gerät).');
+  }
+}
+
+export class GitHubFehler extends Error {
+  constructor(public status: number, text: string) {
+    super(text);
+  }
+}
+
+const API = 'https://api.github.com';
+
+function b64ausBytes(bytes: Uint8Array): string {
+  let s = '';
+  const block = 0x8000;
+  for (let i = 0; i < bytes.length; i += block) s += String.fromCharCode(...bytes.subarray(i, i + block));
+  return btoa(s);
+}
+
+function bytesAusB64(b64: string): Uint8Array {
+  const s = atob(b64.replace(/\s/g, ''));
+  const out = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
+  return out;
+}
+
+export interface Speicher {
+  v: Verbindung;
+  pruefen(): Promise<{ privat: boolean; schreiben: boolean; login: string }>;
+  kopf(): Promise<string>;
+  alleDateien(commitSha?: string): Promise<{ sha: string; dateien: Map<string, string> }>;
+  blobBytes(blobSha: string): Promise<Uint8Array>;
+  blobText(blobSha: string): Promise<string>;
+  commit(basisSha: string, nachricht: string, dateien: { pfad: string; inhalt: string | Uint8Array }[], loeschen?: string[]): Promise<string>;
+  verlauf(pfad: string, anzahl?: number): Promise<{ sha: string; datum: string; autor: string; nachricht: string }[]>;
+  pruefStatus(commitSha: string): Promise<'ok' | 'fehler' | 'laeuft' | 'unbekannt'>;
+}
+
+export class GitHubSpeicher implements Speicher {
+  constructor(public v: Verbindung) {}
+
+  private async api<T = any>(pfad: string, init: RequestInit = {}, roh = false): Promise<T> {
+    const res = await fetch(`${API}${pfad}`, {
+      ...init,
+      cache: 'no-store',
+      headers: {
+        Authorization: `Bearer ${this.v.token}`,
+        Accept: roh ? 'application/vnd.github.raw+json' : 'application/vnd.github+json',
+        'X-GitHub-Api-Version': '2022-11-28',
+        ...(init.body ? { 'Content-Type': 'application/json' } : {}),
+        ...(init.headers ?? {}),
+      },
+    });
+    if (!res.ok) {
+      let text = res.statusText;
+      try {
+        text = (await res.json()).message ?? text;
+      } catch {
+        /* leer */
+      }
+      if (res.status === 401) text = 'Der Zugangsschlüssel (Token) ist ungültig oder abgelaufen.';
+      if (res.status === 404 && pfad.endsWith(`/repos/${this.v.owner}/${this.v.repo}`))
+        text = 'Repository nicht gefunden oder der Token hat keinen Zugriff darauf.';
+      throw new GitHubFehler(res.status, text);
+    }
+    if (roh) return (await res.arrayBuffer()) as any;
+    return res.status === 204 ? (undefined as any) : await res.json();
+  }
+
+  private get basis() {
+    return `/repos/${encodeURIComponent(this.v.owner)}/${encodeURIComponent(this.v.repo)}`;
+  }
+
+  /** Prüft Token + Repository + Schreibrecht. */
+  async pruefen(): Promise<{ privat: boolean; schreiben: boolean; login: string }> {
+    const [repo, user] = await Promise.all([this.api(this.basis), this.api('/user')]);
+    return { privat: !!repo.private, schreiben: !!repo.permissions?.push, login: user.login };
+  }
+
+  async kopf(): Promise<string> {
+    const ref = await this.api(`${this.basis}/git/ref/heads/${encodeURIComponent(this.v.branch)}`);
+    return ref.object.sha;
+  }
+
+  /** Alle Dateipfade (rekursiv) – eine Anfrage. */
+  async alleDateien(commitSha?: string): Promise<{ sha: string; dateien: Map<string, string> }> {
+    const sha = commitSha ?? (await this.kopf());
+    const commit = await this.api(`${this.basis}/git/commits/${sha}`);
+    const baum = await this.api(`${this.basis}/git/trees/${commit.tree.sha}?recursive=1`);
+    const dateien = new Map<string, string>();
+    for (const e of baum.tree) if (e.type === 'blob') dateien.set(e.path, e.sha);
+    return { sha, dateien };
+  }
+
+  async blobBytes(blobSha: string): Promise<Uint8Array> {
+    const b = await this.api(`${this.basis}/git/blobs/${blobSha}`);
+    return bytesAusB64(b.content);
+  }
+
+  async blobText(blobSha: string): Promise<string> {
+    return new TextDecoder().decode(await this.blobBytes(blobSha));
+  }
+
+  /**
+   * Schreibt mehrere Dateien als einen Commit auf Basis von `basisSha`.
+   * Wirft KonfliktFehler, wenn der Branch inzwischen weitergezogen ist.
+   */
+  async commit(
+    basisSha: string,
+    nachricht: string,
+    dateien: { pfad: string; inhalt: string | Uint8Array }[],
+    loeschen: string[] = [],
+  ): Promise<string> {
+    const basisCommit = await this.api(`${this.basis}/git/commits/${basisSha}`);
+    const eintraege: any[] = [];
+    for (const d of dateien) {
+      const bytes = typeof d.inhalt === 'string' ? new TextEncoder().encode(d.inhalt) : d.inhalt;
+      const blob = await this.api(`${this.basis}/git/blobs`, {
+        method: 'POST',
+        body: JSON.stringify({ content: b64ausBytes(bytes), encoding: 'base64' }),
+      });
+      eintraege.push({ path: d.pfad, mode: '100644', type: 'blob', sha: blob.sha });
+    }
+    for (const p of loeschen) eintraege.push({ path: p, mode: '100644', type: 'blob', sha: null });
+    const baum = await this.api(`${this.basis}/git/trees`, {
+      method: 'POST',
+      body: JSON.stringify({ base_tree: basisCommit.tree.sha, tree: eintraege }),
+    });
+    const neu = await this.api(`${this.basis}/git/commits`, {
+      method: 'POST',
+      body: JSON.stringify({ message: nachricht, tree: baum.sha, parents: [basisSha] }),
+    });
+    try {
+      await this.api(`${this.basis}/git/refs/heads/${encodeURIComponent(this.v.branch)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ sha: neu.sha, force: false }),
+      });
+    } catch (e) {
+      if (e instanceof GitHubFehler && (e.status === 422 || e.status === 409)) throw new KonfliktFehler();
+      throw e;
+    }
+    return neu.sha;
+  }
+
+  /** Commits, die eine Datei/einen Ordner betreffen (für das Änderungsprotokoll). */
+  async verlauf(pfad: string, anzahl = 100): Promise<{ sha: string; datum: string; autor: string; nachricht: string }[]> {
+    const liste = await this.api(`${this.basis}/commits?path=${encodeURIComponent(pfad)}&per_page=${anzahl}&sha=${encodeURIComponent(this.v.branch)}`);
+    return liste.map((c: any) => ({
+      sha: c.sha,
+      datum: c.commit.author?.date ?? c.commit.committer?.date,
+      autor: c.author?.login ?? c.commit.author?.name ?? '',
+      nachricht: c.commit.message,
+    }));
+  }
+
+  /** Ergebnis der automatischen E-Rechnungs-Prüfung (Commit-Status aus GitHub Actions). */
+  async pruefStatus(commitSha: string): Promise<'ok' | 'fehler' | 'laeuft' | 'unbekannt'> {
+    try {
+      const s = await this.api(`${this.basis}/commits/${commitSha}/status`);
+      const e = s.statuses?.find((x: any) => x.context === 'E-Rechnung');
+      if (!e) return 'unbekannt';
+      return e.state === 'success' ? 'ok' : e.state === 'pending' ? 'laeuft' : 'fehler';
+    } catch {
+      return 'unbekannt';
+    }
+  }
+}

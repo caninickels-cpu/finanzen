@@ -1,0 +1,452 @@
+/**
+ * Fachliche Datenhaltung im Daten-Repository.
+ *
+ * Aufbau je Firma:
+ *   firmen/<id>/firma.json          Stammdaten
+ *   firmen/<id>/logo.png|jpg        optionales Logo
+ *   firmen/<id>/kunden.json         Kundenliste
+ *   firmen/<id>/entwuerfe.json      Rechnungsentwürfe (frei änderbar)
+ *   firmen/<id>/index.json          Nummernkreise + Übersicht ausgestellter Rechnungen (Status, Zahlung)
+ *   firmen/<id>/rechnungen/<jahr>/<nummer>.json|.pdf|.xml
+ *                                   Ausgestellte Rechnungen – werden NIE wieder geändert (GoBD).
+ *                                   .pdf = ZUGFeRD (PDF/A-3 mit XML), .xml = XRechnung
+ */
+import { KonfliktFehler, type Speicher } from './github';
+import type { Firma, Kunde, Rechnung } from '../kern/typen';
+import { summen } from '../kern/betraege';
+import { erzeugeRechnungsPdf, type Schriften } from '../kern/pdf';
+import { erzeugeXRechnung, erzeugeZugferd } from '../kern/erechnung';
+import { pruefeRechnung } from '../kern/pruefung';
+
+export interface IndexEintrag {
+  id: string;
+  nummer: string;
+  art: 'rechnung' | 'storno';
+  status: 'ausgestellt' | 'storniert';
+  datum: string;
+  faelligAm?: string;
+  kundeId: string;
+  kundeName: string;
+  nettoCent: number;
+  bruttoCent: number;
+  pfad: string; // ohne Endung
+  sha256: { pdf: string; xml: string; json: string };
+  commit?: string;
+  ausgestelltAm: string;
+  ausgestelltVon: string;
+  bezahltAm?: string;
+  stornoNummer?: string;
+  bezugNummer?: string;
+}
+
+export interface FirmenIndex {
+  nummernkreis: Record<string, number>;
+  rechnungen: IndexEintrag[];
+}
+
+export interface EingangEintrag {
+  id: string;
+  pfad: string;
+  originalName: string;
+  nummer: string;
+  absender: string;
+  datum: string;
+  betrag: string;
+  waehrung: string;
+  faellig?: string;
+  sha256: string;
+  abgelegtAm: string;
+  abgelegtVon: string;
+  commit?: string;
+  bezahltAm?: string;
+}
+
+export interface FirmenDaten {
+  firma: Firma;
+  eingang: EingangEintrag[];
+  kunden: Kunde[];
+  entwuerfe: Rechnung[];
+  index: FirmenIndex;
+  logo?: { bytes: Uint8Array; typ: 'png' | 'jpg' };
+}
+
+export function neueId(): string {
+  return crypto.randomUUID().replace(/-/g, '').slice(0, 10);
+}
+
+export function heute(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+export function plusTage(iso: string, tage: number): string {
+  const d = new Date(iso + 'T12:00:00');
+  d.setDate(d.getDate() + tage);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+async function sha256(bytes: Uint8Array | string): Promise<string> {
+  const b = typeof bytes === 'string' ? new TextEncoder().encode(bytes) : bytes;
+  const h = await crypto.subtle.digest('SHA-256', b as BufferSource);
+  return [...new Uint8Array(h)].map((x) => x.toString(16).padStart(2, '0')).join('');
+}
+
+const merkzettel = {
+  get: (k: string) => { try { return globalThis.localStorage?.getItem(k) ?? undefined; } catch { return undefined; } },
+  set: (k: string, v: string) => { try { globalThis.localStorage?.setItem(k, v); } catch { /* egal */ } },
+};
+
+const json = (x: unknown) => JSON.stringify(x, null, 2) + '\n';
+const LEER_INDEX: FirmenIndex = { nummernkreis: {}, rechnungen: [] };
+
+type Lesen = (pfad: string) => Promise<any | undefined>;
+type Aenderung = { dateien: { pfad: string; inhalt: string | Uint8Array }[]; loeschen?: string[] };
+
+export class Daten {
+  firmen: Firma[] = [];
+  aktiv?: FirmenDaten;
+  private dateien = new Map<string, string>();
+  kopf = '';
+
+  constructor(public gh: Speicher, private schriften: () => Promise<Schriften>, public benutzer: string) {}
+
+  private async jsonLesen(pfad: string, dateien = this.dateien): Promise<any | undefined> {
+    const sha = dateien.get(pfad);
+    if (!sha) return undefined;
+    return JSON.parse(await this.gh.blobText(sha));
+  }
+
+  /** Lädt Firmenliste (und die aktive Firma). */
+  async laden(firmaId?: string): Promise<void> {
+    const { sha, dateien } = await this.gh.alleDateien();
+    this.kopf = sha;
+    this.dateien = dateien;
+    const pfade = [...dateien.keys()].filter((p) => /^firmen\/[^/]+\/firma\.json$/.test(p));
+    this.firmen = (await Promise.all(pfade.map((p) => this.jsonLesen(p)))).sort((a, b) => a.name.localeCompare(b.name, 'de'));
+    const id = firmaId ?? this.aktiv?.firma.id ?? merkzettel.get('rechnungen.firma') ?? this.firmen[0]?.id;
+    const firma = this.firmen.find((f) => f.id === id) ?? this.firmen[0];
+    this.aktiv = firma ? await this.firmaLaden(firma) : undefined;
+    if (firma) merkzettel.set('rechnungen.firma', firma.id);
+  }
+
+  private async firmaLaden(firma: Firma): Promise<FirmenDaten> {
+    const b = `firmen/${firma.id}`;
+    const [kunden, entwuerfe, index, eingang] = await Promise.all([
+      this.jsonLesen(`${b}/kunden.json`),
+      this.jsonLesen(`${b}/entwuerfe.json`),
+      this.jsonLesen(`${b}/index.json`),
+      this.jsonLesen(`${b}/eingang.json`),
+    ]);
+    let logo: FirmenDaten['logo'];
+    for (const typ of ['png', 'jpg'] as const) {
+      const sha = this.dateien.get(`${b}/logo.${typ}`);
+      if (sha) logo = { bytes: await this.gh.blobBytes(sha), typ };
+    }
+    return { firma, kunden: kunden ?? [], entwuerfe: entwuerfe ?? [], index: index ?? structuredClone(LEER_INDEX), eingang: eingang ?? [], logo };
+  }
+
+  /** Führt eine Änderung als einen Commit aus; bei Konflikt mit frischem Stand bis zu 3x wiederholen. */
+  async transaktion(nachricht: string, fn: (lesen: Lesen) => Promise<Aenderung>): Promise<string> {
+    let letzter: unknown;
+    for (let versuch = 0; versuch < 3; versuch++) {
+      const { sha, dateien } = await this.gh.alleDateien();
+      const lesen: Lesen = (p) => this.jsonLesen(p, dateien);
+      const a = await fn(lesen);
+      try {
+        const neu = await this.gh.commit(sha, nachricht, a.dateien, a.loeschen);
+        await this.laden();
+        return neu;
+      } catch (e) {
+        letzter = e;
+        if (!(e instanceof KonfliktFehler)) throw e;
+      }
+    }
+    throw letzter;
+  }
+
+  private fid(): string {
+    if (!this.aktiv) throw new Error('Keine Firma ausgewählt.');
+    return this.aktiv.firma.id;
+  }
+
+  // ------------------------------------------------------------- Firmen ----
+  async firmaSpeichern(f: Firma, logo?: { bytes: Uint8Array; typ: 'png' | 'jpg' } | null): Promise<void> {
+    const neu = !this.firmen.some((x) => x.id === f.id);
+    const b = `firmen/${f.id}`;
+    await this.transaktion(`${neu ? 'Firma angelegt' : 'Firmendaten geändert'}: ${f.name}`, async () => {
+      const dateien: Aenderung['dateien'] = [{ pfad: `${b}/firma.json`, inhalt: json(f) }];
+      const loeschen: string[] = [];
+      if (neu) {
+        dateien.push({ pfad: `${b}/kunden.json`, inhalt: json([]) });
+        dateien.push({ pfad: `${b}/entwuerfe.json`, inhalt: json([]) });
+        dateien.push({ pfad: `${b}/index.json`, inhalt: json(LEER_INDEX) });
+      }
+      if (logo) {
+        dateien.push({ pfad: `${b}/logo.${logo.typ}`, inhalt: logo.bytes });
+        const anderer = `${b}/logo.${logo.typ === 'png' ? 'jpg' : 'png'}`;
+        if (this.dateien.has(anderer)) loeschen.push(anderer);
+      } else if (logo === null) {
+        for (const t of ['png', 'jpg']) if (this.dateien.has(`${b}/logo.${t}`)) loeschen.push(`${b}/logo.${t}`);
+      }
+      return { dateien, loeschen };
+    });
+    await this.laden(f.id);
+  }
+
+  // ------------------------------------------------------------- Kunden ----
+  async kundeSpeichern(k: Kunde): Promise<Kunde> {
+    const pfad = `firmen/${this.fid()}/kunden.json`;
+    let gespeichert = k;
+    await this.transaktion(`Kunde gespeichert: ${k.name}`, async (lesen) => {
+      const liste: Kunde[] = (await lesen(pfad)) ?? [];
+      if (!k.kundennummer) {
+        const max = liste.reduce((m, x) => Math.max(m, Number(x.kundennummer.replace(/\D/g, '')) || 0), 0);
+        gespeichert = { ...k, kundennummer: `K${String(max + 1).padStart(4, '0')}` };
+      }
+      const i = liste.findIndex((x) => x.id === k.id);
+      if (i >= 0) liste[i] = gespeichert;
+      else liste.push(gespeichert);
+      liste.sort((a, b) => a.name.localeCompare(b.name, 'de'));
+      return { dateien: [{ pfad, inhalt: json(liste) }] };
+    });
+    return gespeichert;
+  }
+
+  // ---------------------------------------------------------- Entwürfe ----
+  async entwurfSpeichern(r: Rechnung): Promise<void> {
+    const pfad = `firmen/${this.fid()}/entwuerfe.json`;
+    await this.transaktion(`Entwurf gespeichert`, async (lesen) => {
+      const liste: Rechnung[] = (await lesen(pfad)) ?? [];
+      const i = liste.findIndex((x) => x.id === r.id);
+      if (i >= 0) liste[i] = r;
+      else liste.unshift(r);
+      return { dateien: [{ pfad, inhalt: json(liste) }] };
+    });
+  }
+
+  async entwurfLoeschen(id: string): Promise<void> {
+    const pfad = `firmen/${this.fid()}/entwuerfe.json`;
+    await this.transaktion(`Entwurf gelöscht`, async (lesen) => {
+      const liste: Rechnung[] = (await lesen(pfad)) ?? [];
+      return { dateien: [{ pfad, inhalt: json(liste.filter((x) => x.id !== id)) }] };
+    });
+  }
+
+  // -------------------------------------------------------- Ausstellen ----
+  /**
+   * Stellt einen Entwurf aus: vergibt lückenlos die nächste Nummer, erzeugt ZUGFeRD-PDF und
+   * XRechnung und legt alles in EINEM Commit unveränderlich ab.
+   */
+  async ausstellen(entwurfId: string): Promise<IndexEintrag> {
+    const fd = this.aktiv!;
+    const b = `firmen/${fd.firma.id}`;
+    const schriften = await this.schriften();
+    let ergebnis!: IndexEintrag;
+    await this.transaktion('Rechnung ausgestellt', async (lesen) => {
+      const firma: Firma = await lesen(`${b}/firma.json`);
+      const entwuerfe: Rechnung[] = (await lesen(`${b}/entwuerfe.json`)) ?? [];
+      const kunden: Kunde[] = (await lesen(`${b}/kunden.json`)) ?? [];
+      const index: FirmenIndex = (await lesen(`${b}/index.json`)) ?? structuredClone(LEER_INDEX);
+      const entwurf = entwuerfe.find((x) => x.id === entwurfId);
+      if (!entwurf) throw new Error('Entwurf nicht gefunden – wurde er schon ausgestellt?');
+      const kunde = kunden.find((k) => k.id === entwurf.kundeId);
+      const p = pruefeRechnung(entwurf, firma, kunde, heute());
+      if (p.fehler.length) throw new Error(p.fehler.join('\n'));
+
+      const jahr = entwurf.datum.slice(0, 4);
+      const lfd = (index.nummernkreis[jahr] ?? 0) + 1;
+      const nummer = `${firma.praefix || 'RE'}-${jahr}-${String(lfd).padStart(4, '0')}`;
+      const r: Rechnung = {
+        ...entwurf,
+        status: 'ausgestellt',
+        nummer,
+        faelligAm: plusTage(entwurf.datum, firma.zahlungszielTage),
+        firma,
+        kunde: kunde!,
+        ausgestelltAm: new Date().toISOString(),
+      };
+      const dok = await this.dokumente(r, firma, kunde!, schriften, fd.logo);
+      const pfad = `${b}/rechnungen/${jahr}/${nummer}`;
+      if (this.dateien.has(`${pfad}.json`)) throw new Error(`Rechnungsnummer ${nummer} existiert bereits.`);
+      const s = summen(r.positionen, firma.kleinunternehmer);
+      ergebnis = {
+        id: r.id, nummer, art: 'rechnung', status: 'ausgestellt', datum: r.datum, faelligAm: r.faelligAm,
+        kundeId: kunde!.id, kundeName: kunde!.name, nettoCent: s.nettoCent, bruttoCent: s.bruttoCent,
+        pfad, sha256: dok.sha, ausgestelltAm: r.ausgestelltAm!, ausgestelltVon: this.benutzer,
+      };
+      index.nummernkreis[jahr] = lfd;
+      index.rechnungen.unshift(ergebnis);
+      return {
+        dateien: [
+          { pfad: `${pfad}.json`, inhalt: dok.json },
+          { pfad: `${pfad}.pdf`, inhalt: dok.pdf },
+          { pfad: `${pfad}.xml`, inhalt: dok.xml },
+          { pfad: `${b}/index.json`, inhalt: json(index) },
+          { pfad: `${b}/entwuerfe.json`, inhalt: json(entwuerfe.filter((x) => x.id !== entwurfId)) },
+        ],
+      };
+    }).then(async (sha) => {
+      ergebnis.commit = sha;
+      await this.indexAendern(`Prüf-Referenz ${ergebnis.nummer}`, (i) => {
+        const e = i.rechnungen.find((x) => x.nummer === ergebnis.nummer);
+        if (e) e.commit = sha;
+      });
+    });
+    return ergebnis;
+  }
+
+  private async dokumente(r: Rechnung, firma: Firma, kunde: Kunde, schriften: Schriften, logo?: FirmenDaten['logo']) {
+    const sicht = await erzeugeRechnungsPdf(r, firma, kunde, schriften, logo ? { logo: logo.bytes, logoTyp: logo.typ } : {});
+    const pdf = await erzeugeZugferd(r, firma, kunde, sicht);
+    const xml = await erzeugeXRechnung(r, firma, kunde);
+    const jsonText = json(r);
+    return {
+      pdf,
+      xml,
+      json: jsonText,
+      sha: { pdf: await sha256(pdf), xml: await sha256(xml), json: await sha256(jsonText) },
+    };
+  }
+
+  /** Vorschau-PDF (mit ENTWURF-Wasserzeichen), ohne etwas zu speichern. */
+  async vorschau(r: Rechnung): Promise<Uint8Array> {
+    const fd = this.aktiv!;
+    const kunde = fd.kunden.find((k) => k.id === r.kundeId);
+    const v = { ...r, faelligAm: plusTage(r.datum, fd.firma.zahlungszielTage) };
+    return erzeugeRechnungsPdf(v, fd.firma, kunde, await this.schriften(), {
+      entwurf: true,
+      ...(fd.logo ? { logo: fd.logo.bytes, logoTyp: fd.logo.typ } : {}),
+    });
+  }
+
+  private async indexAendern(nachricht: string, fn: (i: FirmenIndex) => void): Promise<void> {
+    const pfad = `firmen/${this.fid()}/index.json`;
+    await this.transaktion(nachricht, async (lesen) => {
+      const i: FirmenIndex = (await lesen(pfad)) ?? structuredClone(LEER_INDEX);
+      fn(i);
+      return { dateien: [{ pfad, inhalt: json(i) }] };
+    });
+  }
+
+  async zahlung(nummer: string, bezahltAm: string | null): Promise<void> {
+    await this.indexAendern(bezahltAm ? `Zahlung erfasst: ${nummer}` : `Zahlung zurückgesetzt: ${nummer}`, (i) => {
+      const e = i.rechnungen.find((x) => x.nummer === nummer);
+      if (!e) throw new Error('Rechnung nicht gefunden.');
+      if (bezahltAm) e.bezahltAm = bezahltAm;
+      else delete e.bezahltAm;
+    });
+  }
+
+  /** Storno: neue Rechnung (Typ 384) mit negativen Mengen und eigener Nummer. */
+  async stornieren(nummer: string, grund: string): Promise<IndexEintrag> {
+    const fd = this.aktiv!;
+    const b = `firmen/${fd.firma.id}`;
+    const schriften = await this.schriften();
+    let ergebnis!: IndexEintrag;
+    const sha = await this.transaktion(`Rechnung storniert: ${nummer}`, async (lesen) => {
+      const index: FirmenIndex = await lesen(`${b}/index.json`);
+      const orig = index.rechnungen.find((x) => x.nummer === nummer);
+      if (!orig || orig.status !== 'ausgestellt' || orig.art !== 'rechnung') throw new Error('Nur offene, ausgestellte Rechnungen können storniert werden.');
+      const original: Rechnung = await lesen(`${orig.pfad}.json`);
+      const firmaAktuell: Firma = await lesen(`${b}/firma.json`);
+      // Steuerliche Behandlung wie im Original, Anschrift/Bank aktuell
+      const firma: Firma = { ...firmaAktuell, kleinunternehmer: original.firma!.kleinunternehmer };
+      const datum = heute();
+      const jahr = datum.slice(0, 4);
+      const lfd = (index.nummernkreis[jahr] ?? 0) + 1;
+      const sNummer = `${firma.praefix || 'RE'}-${jahr}-${String(lfd).padStart(4, '0')}`;
+      const st: Rechnung = {
+        id: neueId(), art: 'storno', status: 'ausgestellt', nummer: sNummer, datum,
+        leistungVon: original.leistungVon, leistungBis: original.leistungBis,
+        kundeId: original.kundeId, ihreReferenz: original.ihreReferenz,
+        positionen: original.positionen.map((p) => ({ ...p, menge: p.menge.startsWith('-') ? p.menge.slice(1) : '-' + p.menge })),
+        bezug: { nummer: original.nummer!, datum: original.datum },
+        bemerkung: grund ? `Grund: ${grund}` : undefined,
+        firma, kunde: original.kunde, ausgestelltAm: new Date().toISOString(),
+      };
+      const dok = await this.dokumente(st, firma, original.kunde!, schriften, fd.logo);
+      const pfad = `${b}/rechnungen/${jahr}/${sNummer}`;
+      const s = summen(st.positionen, firma.kleinunternehmer);
+      ergebnis = {
+        id: st.id, nummer: sNummer, art: 'storno', status: 'ausgestellt', datum, kundeId: st.kundeId,
+        kundeName: original.kunde!.name, nettoCent: s.nettoCent, bruttoCent: s.bruttoCent, pfad, sha256: dok.sha,
+        ausgestelltAm: st.ausgestelltAm!, ausgestelltVon: this.benutzer, bezugNummer: nummer,
+      };
+      orig.status = 'storniert';
+      orig.stornoNummer = sNummer;
+      index.nummernkreis[jahr] = lfd;
+      index.rechnungen.unshift(ergebnis);
+      return {
+        dateien: [
+          { pfad: `${pfad}.json`, inhalt: dok.json },
+          { pfad: `${pfad}.pdf`, inhalt: dok.pdf },
+          { pfad: `${pfad}.xml`, inhalt: dok.xml },
+          { pfad: `${b}/index.json`, inhalt: json(index) },
+        ],
+      };
+    });
+    await this.indexAendern(`Prüf-Referenz ${ergebnis.nummer}`, (i) => {
+      const e = i.rechnungen.find((x) => x.nummer === ergebnis.nummer);
+      if (e) e.commit = sha;
+    });
+    return { ...ergebnis, commit: sha };
+  }
+
+  // ----------------------------------------------------------- Eingang ----
+  /** Erhaltene E-Rechnung im Originalformat unveränderlich archivieren (GoBD). */
+  async eingangAblegen(datei: { name: string; bytes: Uint8Array }, info: { nummer: string; absender: string; datum: string; betrag: string; waehrung: string; faellig?: string }): Promise<EingangEintrag> {
+    const b = `firmen/${this.fid()}`;
+    const hash = await sha256(datei.bytes);
+    const endung = (datei.name.match(/\.(xml|pdf)$/i)?.[1] ?? 'xml').toLowerCase();
+    const sauber = (x: string) => x.replace(/[^\p{L}\p{N}._-]+/gu, '_').replace(/_+/g, '_').slice(0, 60);
+    const jahr = (info.datum || heute()).slice(0, 4);
+    const pfad = `${b}/eingang/${jahr}/${info.datum}_${sauber(info.absender)}_${sauber(info.nummer)}_${hash.slice(0, 8)}.${endung}`;
+    let eintrag!: EingangEintrag;
+    const sha = await this.transaktion(`Eingangsrechnung abgelegt: ${info.nummer} von ${info.absender}`, async (lesen) => {
+      const liste: EingangEintrag[] = (await lesen(`${b}/eingang.json`)) ?? [];
+      if (liste.some((x) => x.sha256 === hash)) throw new Error('Diese Datei ist bereits im Archiv abgelegt.');
+      eintrag = { id: neueId(), pfad, originalName: datei.name, ...info, sha256: hash, abgelegtAm: new Date().toISOString(), abgelegtVon: this.benutzer };
+      liste.unshift(eintrag);
+      return { dateien: [{ pfad, inhalt: datei.bytes }, { pfad: `${b}/eingang.json`, inhalt: json(liste) }] };
+    });
+    await this.transaktion(`Prüf-Referenz Eingang ${info.nummer}`, async (lesen) => {
+      const liste: EingangEintrag[] = (await lesen(`${b}/eingang.json`)) ?? [];
+      const e = liste.find((x) => x.id === eintrag.id);
+      if (e) e.commit = sha;
+      return { dateien: [{ pfad: `${b}/eingang.json`, inhalt: json(liste) }] };
+    });
+    return { ...eintrag, commit: sha };
+  }
+
+  async eingangBezahlt(id: string, datum: string | null): Promise<void> {
+    const pfad = `firmen/${this.fid()}/eingang.json`;
+    await this.transaktion(datum ? 'Eingangsrechnung bezahlt' : 'Zahlung Eingangsrechnung zurückgesetzt', async (lesen) => {
+      const liste: EingangEintrag[] = (await lesen(pfad)) ?? [];
+      const e = liste.find((x) => x.id === id);
+      if (!e) throw new Error('Eingangsrechnung nicht gefunden.');
+      if (datum) e.bezahltAm = datum;
+      else delete e.bezahltAm;
+      return { dateien: [{ pfad, inhalt: json(liste) }] };
+    });
+  }
+
+  /** Archivdatei laden und gegen die beim Ausstellen gespeicherte Prüfsumme kontrollieren. */
+  async archivDatei(e: IndexEintrag, typ: 'pdf' | 'xml' | 'json'): Promise<{ bytes: Uint8Array; unveraendert: boolean }> {
+    const sha = this.dateien.get(`${e.pfad}.${typ}`);
+    if (!sha) throw new Error(`Archivdatei ${e.pfad}.${typ} fehlt!`);
+    const bytes = await this.gh.blobBytes(sha);
+    return { bytes, unveraendert: (await sha256(bytes)) === e.sha256[typ] };
+  }
+
+  /** Gesamtes Archiv der aktiven Firma als Dateiliste (für den Export). */
+  archivPfade(): string[] {
+    const b = `firmen/${this.fid()}/`;
+    return [...this.dateien.keys()].filter((p) => p.startsWith(b)).sort();
+  }
+
+  async dateiBytes(pfad: string): Promise<Uint8Array> {
+    const sha = this.dateien.get(pfad);
+    if (!sha) throw new Error(`Datei fehlt: ${pfad}`);
+    return this.gh.blobBytes(sha);
+  }
+}

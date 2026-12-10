@@ -1,0 +1,54 @@
+import type { IndexEintrag } from './speicher/daten';
+import { heute } from './speicher/daten';
+
+export function datum(iso?: string): string {
+  if (!iso) return '';
+  const [j, m, t] = iso.slice(0, 10).split('-');
+  return `${t}.${m}.${j}`;
+}
+
+export function herunterladen(bytes: Uint8Array | string, name: string, typ: string) {
+  const blob = new Blob([bytes as BlobPart], { type: typ });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+export function pdfUrl(bytes: Uint8Array): string {
+  return URL.createObjectURL(new Blob([bytes as BlobPart], { type: 'application/pdf' }));
+}
+
+export function StatusBadge({ e }: { e: IndexEintrag }) {
+  if (e.art === 'storno') return <span class="badge b-storno">Storno</span>;
+  if (e.status === 'storniert') return <span class="badge b-storniert">storniert</span>;
+  if (e.bezahltAm) return <span class="badge b-bezahlt">bezahlt</span>;
+  if (e.faelligAm && e.faelligAm < heute()) return <span class="badge b-ueberfaellig">überfällig</span>;
+  return <span class="badge b-offen">offen</span>;
+}
+
+export function Feld(p: {
+  label: string;
+  wert?: string | number;
+  setze: (v: string) => void;
+  typ?: string;
+  breite?: number;
+  pflicht?: boolean;
+  platzhalter?: string;
+  hilfe?: string;
+  mehrzeilig?: boolean;
+}) {
+  return (
+    <div class={`feld s${p.breite ?? 2}`}>
+      <label>{p.label}{p.pflicht ? ' *' : ''}</label>
+      {p.mehrzeilig ? (
+        <textarea value={p.wert ?? ''} placeholder={p.platzhalter} onInput={(e) => p.setze((e.target as HTMLTextAreaElement).value)} />
+      ) : (
+        <input type={(p.typ ?? 'text') as any} value={p.wert ?? ''} placeholder={p.platzhalter} onInput={(e) => p.setze((e.target as HTMLInputElement).value)} />
+      )}
+      {p.hilfe && <span class="hilfe">{p.hilfe}</span>}
+    </div>
+  );
+}

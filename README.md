@@ -9,8 +9,15 @@ Die App läuft komplett im Browser; die Daten liegen in einem **privaten** GitHu
 - [x] Sichtbares Rechnungs-PDF nach DIN 5008, Schriften eingebettet
 - [x] Testfälle: regelbesteuert 19 %/7 %, Kleinunternehmer (§ 19 UStG), Behörde mit Leitweg-ID, Storno (384)
 - [x] Automatische Prüfung mit KoSIT-Validator und Mustang (GitHub Actions)
-- [ ] Oberfläche: Firmen, Kunden, Rechnungen, Ausstellen, Archiv im Daten-Repository
-- [ ] Viewer für eingehende E-Rechnungen
+- [x] Oberfläche: Firmen (mehrere), Kunden, Rechnungen, Prüfen & Ausstellen, Storno, Zahlungsstatus
+- [x] Ablage im privaten Daten-Repository: jede Änderung ein Commit, Konfliktschutz für lückenlose Nummern
+- [x] Eingangsrechnungen lesen und im Original archivieren (inkl. automatischer KoSIT-/Mustang-Prüfung)
+- [x] Export (ZIP mit allen Rechnungen + Rechnungsausgangsbuch als CSV), Änderungsprotokoll
+- [x] Demo-Modus zum Ausprobieren ohne GitHub-Token
+
+## Benutzung
+
+App öffnen: **https://caninickels-cpu.github.io/rechnungen-app/** – beim ersten Mal einen Token anlegen (Anleitung steht in der App).
 
 ## Entwicklung
 
