@@ -83,6 +83,70 @@ export interface Position {
   einheit: string; // UN/ECE Rec. 20 Code, z. B. HUR, C62
   einzelpreisCent: number;
   ustSatz: UstSatz;
+  /** Rabatt auf diese Position in Prozent, z. B. "10" oder "12,5" */
+  rabattProzent?: string;
+}
+
+/** Steuerliche Behandlung der ganzen Rechnung */
+export type Steuerfall = 'inland' | 'eu_leistung' | 'eu_lieferung' | 'ausfuhr' | 'drittland_leistung';
+
+export interface SteuerfallInfo {
+  wert: Steuerfall;
+  titel: string;
+  kurz: string;
+  /** Umsatzsteuer-Kategorie nach EN 16931 (UNCL 5305) */
+  kategorie: 'S' | 'AE' | 'K' | 'G' | 'O';
+  /** Pflichthinweis auf der Rechnung */
+  hinweis: string;
+  /** Befreiungsgrund in der E-Rechnung (BT-120) */
+  grund?: string;
+  grundCode?: string;
+  kundeUstIdPflicht: boolean;
+  firmaUstIdPflicht: boolean;
+}
+
+export const STEUERFAELLE: SteuerfallInfo[] = [
+  { wert: 'inland', titel: 'Inland', kurz: '19 % / 7 %', kategorie: 'S', hinweis: '', kundeUstIdPflicht: false, firmaUstIdPflicht: false },
+  {
+    wert: 'eu_leistung', titel: 'EU-Firmenkunde – Dienstleistung', kurz: '0 % · Reverse Charge', kategorie: 'AE',
+    hinweis: 'Steuerschuldnerschaft des Leistungsempfängers (Reverse Charge) – die Umsatzsteuer schuldet der Leistungsempfänger.',
+    grund: 'Steuerschuldnerschaft des Leistungsempfängers', grundCode: 'VATEX-EU-AE', kundeUstIdPflicht: true, firmaUstIdPflicht: true,
+  },
+  {
+    wert: 'eu_lieferung', titel: 'EU-Firmenkunde – Warenlieferung', kurz: '0 % · innergemeinschaftliche Lieferung', kategorie: 'K',
+    hinweis: 'Steuerfreie innergemeinschaftliche Lieferung (§ 4 Nr. 1 Buchst. b i. V. m. § 6a UStG).',
+    grund: 'Steuerfreie innergemeinschaftliche Lieferung', grundCode: 'VATEX-EU-IC', kundeUstIdPflicht: true, firmaUstIdPflicht: true,
+  },
+  {
+    wert: 'ausfuhr', titel: 'Außerhalb der EU – Warenlieferung', kurz: '0 % · Ausfuhrlieferung', kategorie: 'G',
+    hinweis: 'Steuerfreie Ausfuhrlieferung (§ 4 Nr. 1 Buchst. a i. V. m. § 6 UStG).',
+    grund: 'Steuerfreie Ausfuhrlieferung', grundCode: 'VATEX-EU-G', kundeUstIdPflicht: false, firmaUstIdPflicht: true,
+  },
+  {
+    wert: 'drittland_leistung', titel: 'Außerhalb der EU – Dienstleistung', kurz: '0 % · nicht im Inland steuerbar', kategorie: 'O',
+    hinweis: 'Nicht im Inland steuerbare Leistung (Leistungsort im Ausland, § 3a Abs. 2 UStG).',
+    grund: 'Nicht im Inland steuerbare Leistung', grundCode: 'VATEX-EU-O', kundeUstIdPflicht: false, firmaUstIdPflicht: false,
+  },
+];
+
+export const steuerfallInfo = (w?: Steuerfall) => STEUERFAELLE.find((x) => x.wert === (w ?? 'inland'))!;
+
+export const LAENDER: Record<string, string> = {
+  DE: 'Deutschland', AT: 'Österreich', CH: 'Schweiz', LI: 'Liechtenstein', NL: 'Niederlande', BE: 'Belgien', LU: 'Luxemburg', FR: 'Frankreich',
+  IT: 'Italien', ES: 'Spanien', PT: 'Portugal', DK: 'Dänemark', SE: 'Schweden', FI: 'Finnland', PL: 'Polen', CZ: 'Tschechien',
+  SK: 'Slowakei', HU: 'Ungarn', SI: 'Slowenien', HR: 'Kroatien', RO: 'Rumänien', BG: 'Bulgarien', GR: 'Griechenland', IE: 'Irland',
+  EE: 'Estland', LV: 'Lettland', LT: 'Litauen', MT: 'Malta', CY: 'Zypern', GB: 'Vereinigtes Königreich', NO: 'Norwegen',
+  US: 'USA', CA: 'Kanada', AU: 'Australien', TR: 'Türkei', AE: 'Vereinigte Arabische Emirate', CN: 'China', JP: 'Japan',
+};
+
+export const EU_LAENDER = ['AT', 'BE', 'BG', 'CY', 'CZ', 'DE', 'DK', 'EE', 'ES', 'FI', 'FR', 'GR', 'HR', 'HU', 'IE', 'IT', 'LT', 'LU', 'LV', 'MT', 'NL', 'PL', 'PT', 'RO', 'SE', 'SI', 'SK'];
+
+/** Rabatt auf die gesamte Rechnung */
+export interface Gesamtrabatt {
+  art: 'prozent' | 'betrag';
+  /** "5" (Prozent) bzw. "50,00" (Euro, netto) */
+  wert: string;
+  text?: string;
 }
 
 export type RechnungsArt = 'rechnung' | 'storno';
@@ -103,6 +167,8 @@ export interface Rechnung {
   ihreReferenz?: string; // Bestellnummer o. ä. des Kunden (BT-10, falls keine Leitweg-ID)
   kundeId: string;
   positionen: Position[];
+  steuerfall?: Steuerfall;
+  rabatt?: Gesamtrabatt;
   bezug?: { nummer: string; datum: string }; // bei Storno: Originalrechnung
   /** Abbilder der Stammdaten zum Zeitpunkt des Ausstellens */
   firma?: Firma;

@@ -3,7 +3,8 @@
  * Mengen werden auf 4 Nachkommastellen skaliert, Beträge in Cent geführt.
  * Umsatzsteuer je Steuersatz auf die Summe der Nettobeträge (EN 16931, BR-CO-17).
  */
-import type { Position } from './typen';
+import type { Gesamtrabatt, Position, Steuerfall } from './typen';
+import { steuerfallInfo } from './typen';
 
 const SKALA = 10000n;
 
@@ -40,39 +41,121 @@ function rundeDiv(a: bigint, b: bigint): bigint {
   return neg ? -q : q;
 }
 
-export function zeileNettoCent(p: Pick<Position, 'menge' | 'einzelpreisCent'>): number {
+/** "12,5" -> 1250 (Hundertstel-Prozent). Leer = 0. Erlaubt 0–100 mit max. 2 Nachkommastellen. */
+export function prozentSkaliert(p?: string): number {
+  let s = String(p ?? '').trim().replace(/\s|%/g, '');
+  if (!s) return 0;
+  s = s.replace(',', '.');
+  if (!/^\d+(\.\d{1,2})?$/.test(s)) throw new Error(`Ungültiger Prozentwert: ${p}`);
+  const [g, b = ''] = s.split('.');
+  const v = Number(g) * 100 + Number((b + '00').slice(0, 2));
+  if (v > 10000) throw new Error(`Rabatt über 100 %: ${p}`);
+  return v;
+}
+
+/** "12.5" für XML aus "12,5" */
+export function prozentXml(p?: string): string {
+  const v = prozentSkaliert(p);
+  const g = Math.floor(v / 100), b = String(v % 100).padStart(2, '0').replace(/0+$/, '');
+  return b ? `${g}.${b}` : String(g);
+}
+
+/** Menge × Einzelpreis (vor Rabatt) */
+export function zeileBruttoCent(p: Pick<Position, 'menge' | 'einzelpreisCent'>): number {
   return Number(rundeDiv(mengeSkaliert(p.menge) * BigInt(p.einzelpreisCent), SKALA));
 }
 
+/** Rabattbetrag einer Position (gleiches Vorzeichen wie die Zeile) */
+export function zeileRabattCent(p: Pick<Position, 'menge' | 'einzelpreisCent' | 'rabattProzent'>): number {
+  const bp = prozentSkaliert(p.rabattProzent);
+  if (!bp) return 0;
+  return Number(rundeDiv(BigInt(zeileBruttoCent(p)) * BigInt(bp), 10000n));
+}
+
+/** Nettobetrag der Position nach Positionsrabatt (BT-131) */
+export function zeileNettoCent(p: Pick<Position, 'menge' | 'einzelpreisCent' | 'rabattProzent'>): number {
+  return zeileBruttoCent(p) - zeileRabattCent(p);
+}
+
+export type Kategorie = 'S' | 'E' | 'AE' | 'K' | 'G' | 'O';
+
 export interface SteuerGruppe {
-  kategorie: 'S' | 'E';
+  kategorie: Kategorie;
   satz: number;
+  /** Summe der Positionen dieser Gruppe */
+  positionenCent: number;
+  /** Anteil des Gesamtrabatts */
+  rabattCent: number;
+  /** Bemessungsgrundlage = Positionen − Rabatt */
   basisCent: number;
   steuerCent: number;
 }
 
 export interface Summen {
+  /** Summe aller Positionen (nach Positionsrabatten) */
+  positionenCent: number;
+  /** Gesamtrabatt */
+  rabattCent: number;
   nettoCent: number;
   ustCent: number;
   bruttoCent: number;
   gruppen: SteuerGruppe[];
 }
 
-export function summen(positionen: Position[], kleinunternehmer: boolean): Summen {
+export interface Berechenbar {
+  positionen: Position[];
+  steuerfall?: Steuerfall;
+  rabatt?: Gesamtrabatt;
+}
+
+export function kategorieVon(r: Pick<Berechenbar, 'steuerfall'>, kleinunternehmer: boolean): Kategorie {
+  if (kleinunternehmer) return 'E';
+  return steuerfallInfo(r.steuerfall).kategorie;
+}
+
+export function satzVon(p: Pick<Position, 'ustSatz'>, kategorie: Kategorie): number {
+  return kategorie === 'S' ? p.ustSatz : 0;
+}
+
+export function summen(r: Berechenbar, kleinunternehmer: boolean): Summen {
+  const kategorie = kategorieVon(r, kleinunternehmer);
   const map = new Map<string, SteuerGruppe>();
-  for (const p of positionen) {
-    const kategorie = kleinunternehmer ? 'E' : 'S';
-    const satz = kleinunternehmer ? 0 : p.ustSatz;
+  for (const p of r.positionen) {
+    const satz = satzVon(p, kategorie);
     const key = `${kategorie}${satz}`;
-    const g = map.get(key) ?? { kategorie, satz, basisCent: 0, steuerCent: 0 };
-    g.basisCent += zeileNettoCent(p);
+    const g = map.get(key) ?? { kategorie, satz, positionenCent: 0, rabattCent: 0, basisCent: 0, steuerCent: 0 };
+    g.positionenCent += zeileNettoCent(p);
     map.set(key, g);
   }
   const gruppen = [...map.values()].sort((a, b) => b.satz - a.satz);
-  for (const g of gruppen) g.steuerCent = Number(rundeDiv(BigInt(g.basisCent) * BigInt(g.satz), 100n));
-  const nettoCent = gruppen.reduce((s, g) => s + g.basisCent, 0);
+  const positionenCent = gruppen.reduce((s, g) => s + g.positionenCent, 0);
+
+  // Gesamtrabatt auf die Steuergruppen verteilen (BG-20 braucht je Steuersatz einen eigenen Abschlag)
+  let rabattCent = 0;
+  if (r.rabatt && r.rabatt.wert?.trim()) {
+    if (r.rabatt.art === 'prozent') {
+      const bp = prozentSkaliert(r.rabatt.wert);
+      for (const g of gruppen) g.rabattCent = Number(rundeDiv(BigInt(g.positionenCent) * BigInt(bp), 10000n));
+    } else {
+      let gesamt = Math.abs(euroZuCent(r.rabatt.wert));
+      if (positionenCent < 0) gesamt = -gesamt; // Storno: Vorzeichen folgt der Rechnung
+      if (Math.abs(gesamt) > Math.abs(positionenCent)) throw new Error('Der Rabatt ist höher als die Rechnungssumme.');
+      let rest = gesamt;
+      gruppen.forEach((g, i) => {
+        const teil = i === gruppen.length - 1 || !positionenCent ? rest : Number(rundeDiv(BigInt(gesamt) * BigInt(g.positionenCent), BigInt(positionenCent)));
+        g.rabattCent = teil;
+        rest -= teil;
+      });
+    }
+    rabattCent = gruppen.reduce((s, g) => s + g.rabattCent, 0);
+  }
+  for (const g of gruppen) {
+    g.basisCent = g.positionenCent - g.rabattCent;
+    g.steuerCent = Number(rundeDiv(BigInt(g.basisCent) * BigInt(g.satz), 100n));
+  }
+  const nettoCent = positionenCent - rabattCent;
   const ustCent = gruppen.reduce((s, g) => s + g.steuerCent, 0);
-  return { nettoCent, ustCent, bruttoCent: nettoCent + ustCent, gruppen };
+  return { positionenCent, rabattCent, nettoCent, ustCent, bruttoCent: nettoCent + ustCent, gruppen };
 }
 
 /** Cent -> "1234.56" (für XML) */

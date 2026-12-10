@@ -40,7 +40,7 @@ export function RechnungenListe() {
         {entwuerfe.map((x) => (
           <tr class="klick" onClick={() => gehe(`/rechnungen/entwurf/${x.id}`)}>
             <td class="grau">Entwurf</td><td>{fd.kunden.find((k) => k.id === x.kundeId)?.name ?? '—'}</td><td>{datum(x.datum)}</td>
-            <td><span class="badge b-entwurf">Entwurf</span></td><td class="r zahlen">{euro(summen(x.positionen, fd.firma.kleinunternehmer).bruttoCent)}</td><td class="pfeil"><Icon n="pfeil" groesse={16} /></td>
+            <td><span class="badge b-entwurf">Entwurf</span></td><td class="r zahlen">{euro(summen(x, fd.firma.kleinunternehmer).bruttoCent)}</td><td class="pfeil"><Icon n="pfeil" groesse={16} /></td>
           </tr>
         ))}
         {rechnungen.map((e) => (

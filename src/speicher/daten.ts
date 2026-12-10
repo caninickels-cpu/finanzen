@@ -308,7 +308,7 @@ export class Daten {
       const dok = await this.dokumente(r, firma, kunde!, schriften, fd.logo);
       const pfad = `${b}/rechnungen/${jahr}/${nummer}`;
       if (this.dateien.has(`${pfad}.json`)) throw new Error(`Rechnungsnummer ${nummer} existiert bereits.`);
-      const s = summen(r.positionen, firma.kleinunternehmer);
+      const s = summen(r, firma.kleinunternehmer);
       ergebnis = {
         id: r.id, nummer, art: 'rechnung', status: 'ausgestellt', datum: r.datum, faelligAm: r.faelligAm,
         kundeId: kunde!.id, kundeName: kunde!.name, nettoCent: s.nettoCent, bruttoCent: s.bruttoCent,
@@ -415,13 +415,14 @@ export class Daten {
         leistungVon: original.leistungVon, leistungBis: original.leistungBis,
         kundeId: original.kundeId, ihreReferenz: original.ihreReferenz,
         positionen: original.positionen.map((p) => ({ ...p, menge: p.menge.startsWith('-') ? p.menge.slice(1) : '-' + p.menge })),
+        steuerfall: original.steuerfall, rabatt: original.rabatt,
         bezug: { nummer: original.nummer!, datum: original.datum },
         bemerkung: grund ? `Grund: ${grund}` : undefined,
         firma, kunde: original.kunde, ausgestelltAm: new Date().toISOString(),
       };
       const dok = await this.dokumente(st, firma, original.kunde!, schriften, fd.logo);
       const pfad = `${b}/rechnungen/${jahr}/${sNummer}`;
-      const s = summen(st.positionen, firma.kleinunternehmer);
+      const s = summen(st, firma.kleinunternehmer);
       ergebnis = {
         id: st.id, nummer: sNummer, art: 'storno', status: 'ausgestellt', datum, kundeId: st.kundeId,
         kundeName: original.kunde!.name, nettoCent: s.nettoCent, bruttoCent: s.bruttoCent, pfad, sha256: dok.sha,

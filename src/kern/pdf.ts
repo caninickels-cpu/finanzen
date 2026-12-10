@@ -6,7 +6,8 @@ import { PDFDocument, rgb, degrees, type PDFFont, type PDFPage } from '@cantoo/p
 import * as fontkit from 'fontkit';
 import type { Firma, Kunde, Rechnung } from './typen';
 import { einheitText } from './typen';
-import { euro, mengeDe, summen, zeileNettoCent } from './betraege';
+import { euro, kategorieVon, mengeDe, prozentSkaliert, summen, zeileNettoCent, zeileRabattCent } from './betraege';
+import { LAENDER, steuerfallInfo } from './typen';
 import { datumDe, KLEINUNTERNEHMER_HINWEIS } from './erechnung';
 
 export interface Schriften {
@@ -146,7 +147,7 @@ export async function erzeugeRechnungsPdf(
   seite.drawText(absender, { x: LINKS, y: A4.h - 50 * MM, size: 7, font: n, color: GRAU, maxWidth: 85 * MM });
   seite.drawLine({ start: { x: LINKS, y: A4.h - 51 * MM }, end: { x: LINKS + 85 * MM, y: A4.h - 51 * MM }, thickness: 0.3, color: GRAU });
   let y = A4.h - 57 * MM;
-  const adr = [k0.name, k0.zusatz, k0.strasse, `${k0.plz} ${k0.ort}`.trim(), k0.land && k0.land !== 'DE' ? k0.land : ''].filter(Boolean) as string[];
+  const adr = [k0.name, k0.zusatz, k0.strasse, `${k0.plz} ${k0.ort}`.trim(), k0.land && k0.land !== 'DE' ? (LAENDER[k0.land.toUpperCase()] ?? k0.land).toUpperCase() : ''].filter(Boolean) as string[];
   for (const z of adr) {
     seite.drawText(z, { x: LINKS, y, size: 10, font: n, color: SCHWARZ, maxWidth: 85 * MM });
     y -= 4.6 * MM;
@@ -192,7 +193,9 @@ export async function erzeugeRechnungsPdf(
   }
 
   // Positionstabelle
-  const mitUst = !klein && new Set(r.positionen.map((p) => p.ustSatz)).size > 1;
+  const kat = kategorieVon(r, klein);
+  const fall = steuerfallInfo(r.steuerfall);
+  const mitUst = kat === 'S' && new Set(r.positionen.map((p) => p.ustSatz)).size > 1;
   const sp = mitUst
     ? { pos: 0, besch: 12 * MM, menge: INHALT_B - 64 * MM, preis: INHALT_B - 40 * MM, ust: INHALT_B - 26 * MM, ges: INHALT_B }
     : { pos: 0, besch: 12 * MM, menge: INHALT_B - 52 * MM, preis: INHALT_B - 28 * MM, ust: 0, ges: INHALT_B };
@@ -212,6 +215,7 @@ export async function erzeugeRechnungsPdf(
   tabKopf();
   r.positionen.forEach((p, i) => {
     const zeilen = umbrechen(p.beschreibung, n, 9, beschBreite);
+    if (prozentSkaliert(p.rabattProzent)) zeilen.push(`abzgl. ${p.rabattProzent!.replace('.', ',')} % Rabatt (${euro(-zeileRabattCent(p))})`);
     const hoehe = zeilen.length * 11.5 + 8;
     const seiteVorher = k.seite;
     platz(k, hoehe);
@@ -229,12 +233,18 @@ export async function erzeugeRechnungsPdf(
   });
 
   // Summen
-  const sm = summen(r.positionen, klein);
+  const sm = summen(r, klein);
   const zeilen: [string, string, boolean][] = [];
+  if (sm.rabattCent) {
+    zeilen.push(['Zwischensumme', euro(sm.positionenCent), false]);
+    const rt = r.rabatt?.text?.trim() || 'Rabatt';
+    zeilen.push([r.rabatt?.art === 'prozent' ? `abzgl. ${rt} ${r.rabatt.wert.replace('.', ',')} %` : `abzgl. ${rt}`, euro(-sm.rabattCent), false]);
+  }
   if (klein) zeilen.push(['Gesamtbetrag', euro(sm.bruttoCent), true]);
   else {
     zeilen.push(['Summe netto', euro(sm.nettoCent), false]);
-    for (const g of sm.gruppen) zeilen.push([`zzgl. ${g.satz} % USt. auf ${euro(g.basisCent)}`, euro(g.steuerCent), false]);
+    if (kat === 'S') for (const g of sm.gruppen) zeilen.push([`zzgl. ${g.satz} % USt. auf ${euro(g.basisCent)}`, euro(g.steuerCent), false]);
+    else zeilen.push([kat === 'O' ? 'Umsatzsteuer (nicht steuerbar)' : 'Umsatzsteuer 0 %', euro(0), false]);
     zeilen.push(['Gesamtbetrag', euro(sm.bruttoCent), true]);
   }
   platz(k, zeilen.length * 15 + 20);
@@ -254,6 +264,12 @@ export async function erzeugeRechnungsPdf(
   // Hinweise
   const hinweise: string[] = [];
   if (klein) hinweise.push(KLEINUNTERNEHMER_HINWEIS);
+  else if (fall.hinweis) {
+    hinweise.push(fall.hinweis);
+    // § 14a Abs. 1 / Abs. 3 UStG: USt-IdNr. beider Seiten angeben
+    if (kat === 'AE' || kat === 'K')
+      hinweise.push(`USt-IdNr. Leistungsempfänger: ${k0.ustIdNr ?? '—'} · Unsere USt-IdNr.: ${firma.ustIdNr ?? '—'}`);
+  }
   if (r.art === 'storno') hinweise.push(`Diese Stornorechnung hebt die Rechnung ${r.bezug?.nummer ?? ''} vom ${r.bezug ? datumDe(r.bezug.datum) : ''} vollständig auf.`);
   else if (r.faelligAm && sm.bruttoCent > 0)
     hinweise.push(`Bitte überweisen Sie den Betrag von ${euro(sm.bruttoCent)} bis zum ${datumDe(r.faelligAm)} unter Angabe der Rechnungsnummer ${r.nummer ?? ''} auf das unten genannte Konto.`);

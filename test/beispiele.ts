@@ -44,3 +44,43 @@ export const storno: Rechnung = {
   bezug: { nummer: 'RE-2026-0001', datum: '2026-12-10' }, bemerkung: 'Grund: Falscher Leistungszeitraum',
   positionen: rechnungGemischt.positionen.map((p) => ({ ...p, menge: '-' + p.menge })),
 };
+
+// ---- Ausland & Rabatte ----
+export const kundeEU: Kunde = {
+  id: 'k3', kundennummer: 'K0003', name: 'Design Studio Wien GmbH', strasse: 'Mariahilfer Straße 10', plz: '1070',
+  ort: 'Wien', land: 'AT', email: 'office@studio-wien.at', ustIdNr: 'ATU12345678', istUnternehmen: true,
+};
+export const kundeCH: Kunde = {
+  id: 'k4', kundennummer: 'K0004', name: 'Alpen Consulting AG', strasse: 'Bahnhofstrasse 1', plz: '8001',
+  ort: 'Zürich', land: 'CH', email: 'info@alpen-consulting.ch', istUnternehmen: true,
+};
+const auslandBasis = { art: 'rechnung' as const, status: 'ausgestellt' as const, datum: '2026-12-10', faelligAm: '2026-12-24', leistungVon: '2026-12-01' };
+export const rechnungReverseCharge: Rechnung = {
+  ...auslandBasis, id: 'r5', nummer: 'RE-2026-0005', kundeId: 'k3', steuerfall: 'eu_leistung',
+  positionen: [{ beschreibung: 'Webdesign Landingpage', menge: '10', einheit: 'HUR', einzelpreisCent: 9000, ustSatz: 19, rabattProzent: '10' }],
+};
+export const rechnungIgLieferung: Rechnung = {
+  ...auslandBasis, id: 'r6', nummer: 'RE-2026-0006', kundeId: 'k3', steuerfall: 'eu_lieferung',
+  positionen: [{ beschreibung: 'Druckerzeugnisse Flyer', menge: '500', einheit: 'C62', einzelpreisCent: 35, ustSatz: 7 }],
+};
+export const rechnungAusfuhr: Rechnung = {
+  ...auslandBasis, id: 'r7', nummer: 'RE-2026-0007', kundeId: 'k4', steuerfall: 'ausfuhr',
+  positionen: [{ beschreibung: 'Bildband Edition', menge: '3', einheit: 'C62', einzelpreisCent: 4900, ustSatz: 7 }],
+};
+export const rechnungDrittlandLeistung: Rechnung = {
+  ...auslandBasis, id: 'r8', nummer: 'RE-2026-0008', kundeId: 'k4', steuerfall: 'drittland_leistung',
+  positionen: [{ beschreibung: 'Beratung Markenauftritt', menge: '6', einheit: 'HUR', einzelpreisCent: 12000, ustSatz: 19 }],
+};
+export const rechnungRabattProzent: Rechnung = {
+  ...rechnungGemischt, id: 'r9', nummer: 'RE-2026-0009',
+  positionen: rechnungGemischt.positionen.map((p, i) => (i === 0 ? { ...p, rabattProzent: '12,5' } : p)),
+  rabatt: { art: 'prozent', wert: '3', text: 'Treuerabatt' },
+};
+export const rechnungRabattBetrag: Rechnung = {
+  ...rechnungGemischt, id: 'r10', nummer: 'RE-2026-0010', rabatt: { art: 'betrag', wert: '100,00' },
+};
+export const stornoRabatt: Rechnung = {
+  ...rechnungRabattBetrag, id: 'r11', art: 'storno', nummer: 'RE-2026-0011', datum: '2026-12-11', faelligAm: undefined,
+  bezug: { nummer: 'RE-2026-0010', datum: '2026-12-10' },
+  positionen: rechnungRabattBetrag.positionen.map((p) => ({ ...p, menge: '-' + p.menge })),
+};

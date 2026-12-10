@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks';
 import { useApp } from '../app';
 import type { Kunde } from '../kern/typen';
+import { LAENDER } from '../kern/typen';
 import { pruefeKunde } from '../kern/pruefung';
 import { neueId } from '../speicher/daten';
 import { Feld, datum, StatusBadge } from '../ui';
@@ -92,7 +93,7 @@ export function KundeAkte({ id }: { id: string }) {
               {entwuerfe.map((x) => (
                 <tr class="klick" onClick={() => gehe(`/rechnungen/entwurf/${x.id}`)}>
                   <td class="grau">Entwurf</td><td>{datum(x.datum)}</td><td><span class="badge b-entwurf">Entwurf</span></td>
-                  <td class="r zahlen">{euro(summen(x.positionen, fd.firma.kleinunternehmer).bruttoCent)}</td><td class="pfeil"><Icon n="pfeil" groesse={16} /></td>
+                  <td class="r zahlen">{euro(summen(x, fd.firma.kleinunternehmer).bruttoCent)}</td><td class="pfeil"><Icon n="pfeil" groesse={16} /></td>
                 </tr>
               ))}
               {r.map((e) => (
@@ -106,7 +107,7 @@ export function KundeAkte({ id }: { id: string }) {
         </div>
         <div class="karte">
           <h2>Kontakt</h2>
-          <div>{k.name}</div>{k.zusatz && <div>{k.zusatz}</div>}<div>{k.strasse}</div><div>{k.plz} {k.ort}</div>{k.land !== 'DE' && <div>{k.land}</div>}
+          <div>{k.name}</div>{k.zusatz && <div>{k.zusatz}</div>}<div>{k.strasse}</div><div>{k.plz} {k.ort}</div>{k.land !== 'DE' && <div>{LAENDER[k.land] ?? k.land}</div>}
           <dl class="daten" style="margin-top:14px;grid-template-columns:90px 1fr">
             {k.email && <><dt>E-Mail</dt><dd><a href={`mailto:${k.email}`}>{k.email}</a></dd></>}
             {k.ustIdNr && <><dt>USt-IdNr.</dt><dd>{k.ustIdNr}</dd></>}
@@ -151,10 +152,15 @@ export function KundeFormular({ id }: { id?: string }) {
         <Feld label="Zusatz (Ansprechpartner, Abteilung)" wert={k.zusatz} setze={s('zusatz')} breite={6} />
         <Feld label="Straße und Hausnr." wert={k.strasse} setze={s('strasse')} breite={3} pflicht />
         <Feld label="PLZ" wert={k.plz} setze={s('plz')} breite={1} pflicht />
-        <Feld label="Ort" wert={k.ort} setze={s('ort')} breite={1} pflicht />
-        <Feld label="Land" wert={k.land} setze={s('land')} breite={1} hilfe="DE, AT, …" />
+        <Feld label="Ort" wert={k.ort} setze={s('ort')} breite={2} pflicht />
+        <div class="feld s2"><label>Land</label>
+          <select value={(k.land || 'DE').toUpperCase()} onChange={(e) => setK({ ...k, land: (e.target as HTMLSelectElement).value })}>
+            {Object.entries(LAENDER).sort((a, b) => (a[0] === 'DE' ? -1 : b[0] === 'DE' ? 1 : a[1].localeCompare(b[1], 'de'))).map(([c, n]) => <option value={c}>{n}</option>)}
+            {!LAENDER[(k.land || 'DE').toUpperCase()] && <option value={k.land}>{k.land}</option>}
+          </select></div>
         <Feld label="E-Mail für Rechnungen" wert={k.email} setze={s('email')} typ="email" breite={3} hilfe="Pflicht für die E-Rechnung (außer bei Behörden mit Leitweg-ID)" />
-        <Feld label="USt-IdNr. des Kunden" wert={k.ustIdNr} setze={s('ustIdNr')} breite={3} />
+        <Feld label="USt-IdNr. des Kunden" wert={k.ustIdNr} setze={s('ustIdNr')} breite={3}
+          hilfe={k.land && k.land !== 'DE' ? 'Bei Firmenkunden in der EU Pflicht für Rechnungen ohne deutsche USt. (Reverse Charge)' : undefined} />
         <label class="check s3">
           <input type="checkbox" checked={k.istUnternehmen} onChange={(e) => setK({ ...k, istUnternehmen: (e.target as HTMLInputElement).checked })} />
           <span>Kunde ist ein Unternehmen<br /><span class="hilfe">Bei Unternehmen ist die E-Rechnung Pflicht (B2B).</span></span>

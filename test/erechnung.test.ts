@@ -31,6 +31,13 @@ const faelle: [string, any, any, any][] = [
   ['2-kleinunternehmer', B.rechnungKlein, B.firmaKlein, B.kundeFirma],
   ['3-behoerde-leitweg', B.rechnungBehoerde, B.firmaRegel, B.kundeBehoerde],
   ['4-storno', B.storno, B.firmaRegel, B.kundeFirma],
+  ['5-eu-reverse-charge', B.rechnungReverseCharge, B.firmaRegel, B.kundeEU],
+  ['6-eu-ig-lieferung', B.rechnungIgLieferung, B.firmaRegel, B.kundeEU],
+  ['7-ausfuhr-drittland', B.rechnungAusfuhr, B.firmaRegel, B.kundeCH],
+  ['8-drittland-leistung', B.rechnungDrittlandLeistung, B.firmaRegel, B.kundeCH],
+  ['9-rabatt-prozent', B.rechnungRabattProzent, B.firmaRegel, B.kundeFirma],
+  ['10-rabatt-betrag', B.rechnungRabattBetrag, B.firmaRegel, B.kundeFirma],
+  ['11-storno-mit-rabatt', B.stornoRabatt, B.firmaRegel, B.kundeFirma],
 ];
 
 let fehler = 0;

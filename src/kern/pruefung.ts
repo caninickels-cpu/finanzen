@@ -1,6 +1,7 @@
 /** Prüfung der Pflichtangaben vor dem Ausstellen (§ 14 UStG + XRechnung/EN 16931). */
 import type { Firma, Kunde, Rechnung } from './typen';
-import { mengeSkaliert } from './betraege';
+import { EU_LAENDER, steuerfallInfo } from './typen';
+import { mengeSkaliert, prozentSkaliert, summen } from './betraege';
 
 export interface Pruefergebnis {
   fehler: string[];
@@ -62,6 +63,25 @@ export function pruefeRechnung(r: Rechnung, firma: Firma, kunde: Kunde | undefin
       fehler.push(`Position ${i + 1}: ${(e as Error).message}`);
     }
   });
+  try { summen(r, firma.kleinunternehmer); } catch (e) { fehler.push((e as Error).message); }
+  r.positionen.forEach((p, i) => { try { prozentSkaliert(p.rabattProzent); } catch (e) { fehler.push(`Position ${i + 1}: ${(e as Error).message}`); } });
+  if (!firma.kleinunternehmer && r.steuerfall && r.steuerfall !== 'inland') {
+    const fall = steuerfallInfo(r.steuerfall);
+    const land = (kunde?.land || 'DE').toUpperCase();
+    const eu = EU_LAENDER.includes(land) && land !== 'DE';
+    if (fall.firmaUstIdPflicht && !firma.ustIdNr?.trim()) fehler.push(`${fall.titel}: In den Firmendaten fehlt eure USt-IdNr. – sie ist hier Pflicht.`);
+    if (fall.kundeUstIdPflicht && !kunde?.ustIdNr?.trim()) fehler.push(`${fall.titel}: Beim Kunden fehlt die USt-IdNr. – ohne sie darf keine 0-%-Rechnung gestellt werden.`);
+    if (kunde && (r.steuerfall === 'eu_leistung' || r.steuerfall === 'eu_lieferung') && !eu)
+      fehler.push(`${fall.titel}: Der Kunde sitzt laut Anschrift nicht in einem anderen EU-Land (Land: ${land}).`);
+    if (kunde && (r.steuerfall === 'ausfuhr' || r.steuerfall === 'drittland_leistung') && EU_LAENDER.includes(land))
+      fehler.push(`${fall.titel}: Der Kunde sitzt laut Anschrift in der EU (Land: ${land}).`);
+    if (r.steuerfall === 'drittland_leistung' && kunde && !kunde.istUnternehmen)
+      hinweise.push('Bei Privatkunden außerhalb der EU ist der Leistungsort nicht immer im Ausland – im Zweifel mit dem Steuerberater klären.');
+    if (r.steuerfall === 'eu_leistung' || r.steuerfall === 'eu_lieferung')
+      hinweise.push('Nicht vergessen: Umsätze an EU-Firmenkunden gehören in die Zusammenfassende Meldung (ZM) beim BZSt.');
+  } else if (!firma.kleinunternehmer && kunde && kunde.land && kunde.land.toUpperCase() !== 'DE' && kunde.istUnternehmen) {
+    hinweise.push('Der Kunde sitzt im Ausland – soll wirklich deutsche Umsatzsteuer berechnet werden? Sonst oben unter „Steuer“ den Auslandsfall wählen.');
+  }
   if (r.leistungVon && r.leistungBis && r.leistungBis < r.leistungVon)
     fehler.push('Leistungszeitraum: Ende liegt vor Beginn.');
   if (r.datum > heute) hinweise.push('Das Rechnungsdatum liegt in der Zukunft.');

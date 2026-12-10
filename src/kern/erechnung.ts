@@ -7,7 +7,8 @@
 import { InvoiceService } from '@e-invoice-eu/core';
 import type { Invoice } from '@e-invoice-eu/core';
 import type { Firma, Kunde, Rechnung } from './typen';
-import { betragXml, mengeText, summen, zeileNettoCent } from './betraege';
+import { steuerfallInfo } from './typen';
+import { betragXml, kategorieVon, mengeText, prozentSkaliert, prozentXml, satzVon, summen, zeileBruttoCent, zeileNettoCent, zeileRabattCent } from './betraege';
 
 export const KLEINUNTERNEHMER_HINWEIS = 'Gemäß § 19 UStG wird keine Umsatzsteuer berechnet (Kleinunternehmerregelung).';
 
@@ -53,16 +54,25 @@ function nameUndBeschreibung(text: string): { name: string; beschreibung?: strin
 export function baueInvoice(r: Rechnung, firma: Firma, kunde: Kunde, format: Format): Invoice {
   if (!r.nummer) throw new Error('Rechnungsnummer fehlt – erst beim Ausstellen vergeben.');
   const klein = firma.kleinunternehmer;
-  const s = summen(r.positionen, klein);
+  const s = summen(r, klein);
   const istStorno = r.art === 'storno';
+  const kat = kategorieVon(r, klein);
+  const fall = steuerfallInfo(r.steuerfall);
+  const nichtSteuerbar = kat === 'O';
+  const prozent = (satz: number) => (nichtSteuerbar ? undefined : String(satz));
+  const befreiung = kat === 'E'
+    ? { 'cbc:TaxExemptionReason': 'Kleinunternehmer gemäß § 19 UStG' }
+    : kat !== 'S' ? { 'cbc:TaxExemptionReasonCode': fall.grundCode, 'cbc:TaxExemptionReason': fall.grund } : {};
 
   const notizen: string[] = [];
   if (klein) notizen.push(KLEINUNTERNEHMER_HINWEIS);
+  else if (fall.hinweis) notizen.push(fall.hinweis);
   if (istStorno && r.bezug) notizen.push(`Stornorechnung zu Rechnung ${r.bezug.nummer} vom ${r.bezug.datum}.`);
   if (r.bemerkung) notizen.push(r.bemerkung);
 
   const steuerSchemata: any[] = [];
-  if (firma.ustIdNr) steuerSchemata.push({ 'cbc:CompanyID': firma.ustIdNr.replace(/\s/g, ''), 'cac:TaxScheme': { 'cbc:ID': 'VAT' } });
+  // Nicht steuerbar (O): keine USt-IdNr. von Verkäufer/Käufer (BR-O-02)
+  if (firma.ustIdNr && !nichtSteuerbar) steuerSchemata.push({ 'cbc:CompanyID': firma.ustIdNr.replace(/\s/g, ''), 'cac:TaxScheme': { 'cbc:ID': 'VAT' } });
   if (firma.steuernummer) steuerSchemata.push({ 'cbc:CompanyID': firma.steuernummer, 'cac:TaxScheme': { 'cbc:ID': 'FC' } });
 
   const kaeuferEndpunkt = kunde.leitwegId
@@ -96,8 +106,8 @@ export function baueInvoice(r: Rechnung, firma: Firma, kunde: Kunde, format: For
           'cbc:EndpointID': firma.email,
           'cbc:EndpointID@schemeID': 'EM',
           // BT-29: Ohne USt-IdNr. (z. B. Kleinunternehmer) braucht der Verkäufer eine Kennung (BR-CO-26)
-          'cac:PartyIdentification': !firma.ustIdNr && firma.steuernummer
-            ? [{ 'cbc:ID': firma.steuernummer }]
+          'cac:PartyIdentification': (!firma.ustIdNr || nichtSteuerbar) && (firma.steuernummer || firma.ustIdNr)
+            ? [{ 'cbc:ID': firma.steuernummer || firma.ustIdNr!.replace(/\s/g, '') }]
             : undefined,
           'cac:PostalAddress': adresse(firma),
           'cac:PartyTaxScheme': steuerSchemata,
@@ -114,16 +124,20 @@ export function baueInvoice(r: Rechnung, firma: Firma, kunde: Kunde, format: For
           ...kaeuferEndpunkt,
           'cac:PartyIdentification': kunde.kundennummer ? { 'cbc:ID': kunde.kundennummer } : undefined,
           'cac:PostalAddress': adresse(kunde),
-          'cac:PartyTaxScheme': kunde.ustIdNr
+          'cac:PartyTaxScheme': kunde.ustIdNr && !nichtSteuerbar
             ? { 'cbc:CompanyID': kunde.ustIdNr.replace(/\s/g, ''), 'cac:TaxScheme': { 'cbc:ID': 'VAT' } }
             : undefined,
           'cac:PartyLegalEntity': { 'cbc:RegistrationName': kunde.name },
         }),
       },
       // Leistungsdatum (BT-72), wenn kein Zeitraum angegeben ist
-      'cac:Delivery': !(leistungVon && leistungBis !== leistungVon)
-        ? { 'cbc:ActualDeliveryDate': leistungVon || r.datum }
-        : undefined,
+      // Innergemeinschaftliche Lieferung: Lieferland ist Pflicht (BR-IC-12)
+      'cac:Delivery': (() => {
+        const d: any = {};
+        if (!(leistungVon && leistungBis !== leistungVon)) d['cbc:ActualDeliveryDate'] = leistungVon || r.datum;
+        if (kat === 'K') d['cac:DeliveryLocation'] = { 'cac:Address': adresse(kunde) };
+        return Object.keys(d).length ? d : undefined;
+      })(),
       'cac:PaymentMeans': [
         ohneLeere({
           'cbc:PaymentMeansCode': '58', // SEPA-Überweisung
@@ -138,6 +152,18 @@ export function baueInvoice(r: Rechnung, firma: Firma, kunde: Kunde, format: For
       'cac:PaymentTerms': istStorno
         ? { 'cbc:Note': 'Der Betrag wird verrechnet bzw. erstattet.' }
         : { 'cbc:Note': `Zahlbar ohne Abzug bis ${datumDe(r.faelligAm!)}.` },
+      // Gesamtrabatt: je Steuersatz ein Abschlag (BG-20)
+      'cac:AllowanceCharge': s.rabattCent ? s.gruppen.filter((g) => g.rabattCent).map((g) => ohneLeere({
+        'cbc:ChargeIndicator': 'false',
+        'cbc:AllowanceChargeReasonCode': '95',
+        'cbc:AllowanceChargeReason': r.rabatt?.text?.trim() || 'Rabatt',
+        'cbc:MultiplierFactorNumeric': r.rabatt?.art === 'prozent' ? prozentXml(r.rabatt.wert) : undefined,
+        'cbc:Amount': betragXml(g.rabattCent),
+        'cbc:Amount@currencyID': 'EUR',
+        'cbc:BaseAmount': r.rabatt?.art === 'prozent' ? betragXml(g.positionenCent) : undefined,
+        'cbc:BaseAmount@currencyID': r.rabatt?.art === 'prozent' ? 'EUR' : undefined,
+        'cac:TaxCategory': ohneLeere({ 'cbc:ID': g.kategorie, 'cbc:Percent': prozent(g.satz), 'cac:TaxScheme': { 'cbc:ID': 'VAT' } }),
+      })) : undefined,
       'cac:TaxTotal': [
         {
           'cbc:TaxAmount': betragXml(s.ustCent),
@@ -149,16 +175,18 @@ export function baueInvoice(r: Rechnung, firma: Firma, kunde: Kunde, format: For
             'cbc:TaxAmount@currencyID': 'EUR',
             'cac:TaxCategory': ohneLeere({
               'cbc:ID': g.kategorie,
+              // BT-119 ist in der XRechnung immer Pflicht (BR-DE-14), bei "O" also 0
               'cbc:Percent': String(g.satz),
-              'cbc:TaxExemptionReason': g.kategorie === 'E' ? 'Kleinunternehmer gemäß § 19 UStG' : undefined,
+              ...befreiung,
               'cac:TaxScheme': { 'cbc:ID': 'VAT' },
             }),
           })),
         },
       ],
       'cac:LegalMonetaryTotal': {
-        'cbc:LineExtensionAmount': betragXml(s.nettoCent),
+        'cbc:LineExtensionAmount': betragXml(s.positionenCent),
         'cbc:LineExtensionAmount@currencyID': 'EUR',
+        ...(s.rabattCent ? { 'cbc:AllowanceTotalAmount': betragXml(s.rabattCent), 'cbc:AllowanceTotalAmount@currencyID': 'EUR' } : {}),
         'cbc:TaxExclusiveAmount': betragXml(s.nettoCent),
         'cbc:TaxExclusiveAmount@currencyID': 'EUR',
         'cbc:TaxInclusiveAmount': betragXml(s.bruttoCent),
@@ -174,14 +202,26 @@ export function baueInvoice(r: Rechnung, firma: Firma, kunde: Kunde, format: For
           'cbc:InvoicedQuantity@unitCode': p.einheit || 'C62',
           'cbc:LineExtensionAmount': betragXml(zeileNettoCent(p)),
           'cbc:LineExtensionAmount@currencyID': 'EUR',
+          ...(prozentSkaliert(p.rabattProzent) ? {
+            'cac:AllowanceCharge': [{
+              'cbc:ChargeIndicator': 'false',
+              'cbc:AllowanceChargeReasonCode': '95',
+              'cbc:AllowanceChargeReason': 'Rabatt',
+              'cbc:MultiplierFactorNumeric': prozentXml(p.rabattProzent),
+              'cbc:Amount': betragXml(zeileRabattCent(p)),
+              'cbc:Amount@currencyID': 'EUR',
+              'cbc:BaseAmount': betragXml(zeileBruttoCent(p)),
+              'cbc:BaseAmount@currencyID': 'EUR',
+            }],
+          } : {}),
           'cac:Item': ohneLeere({
             'cbc:Description': nb.beschreibung,
             'cbc:Name': nb.name,
-            'cac:ClassifiedTaxCategory': {
-              'cbc:ID': klein ? 'E' : 'S',
-              'cbc:Percent': String(klein ? 0 : p.ustSatz),
+            'cac:ClassifiedTaxCategory': ohneLeere({
+              'cbc:ID': kat,
+              'cbc:Percent': prozent(satzVon(p, kat)),
               'cac:TaxScheme': { 'cbc:ID': 'VAT' },
-            },
+            }),
           }),
           'cac:Price': {
             'cbc:PriceAmount': betragXml(p.einzelpreisCent),

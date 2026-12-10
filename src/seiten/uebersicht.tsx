@@ -94,7 +94,7 @@ export function Uebersicht() {
             {fd.entwuerfe.map((x) => (
               <tr class="klick" onClick={() => gehe(`/rechnungen/entwurf/${x.id}`)}>
                 <td>{fd.kunden.find((k) => k.id === x.kundeId)?.name ?? '—'}</td><td class="grau">{x.betreff}</td><td>{datum(x.datum)}</td>
-                <td class="r zahlen">{euro(summen(x.positionen, fd.firma.kleinunternehmer).bruttoCent)}</td><td class="pfeil"><Icon n="pfeil" groesse={16} /></td>
+                <td class="r zahlen">{euro(summen(x, fd.firma.kleinunternehmer).bruttoCent)}</td><td class="pfeil"><Icon n="pfeil" groesse={16} /></td>
               </tr>
             ))}
           </table>
