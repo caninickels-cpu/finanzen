@@ -100,9 +100,12 @@ export interface FirmenDaten {
   kunden: Kunde[];
   entwuerfe: Rechnung[];
   angebote: Rechnung[];
+  sicherungen: SicherungEintrag[];
   index: FirmenIndex;
   logo?: { bytes: Uint8Array; typ: 'png' | 'jpg' };
 }
+
+export interface SicherungEintrag { zeitraum: string; titel: string; zeit: string; von: string; neu: number; vorhanden: number }
 
 export function neueId(): string {
   return crypto.randomUUID().replace(/-/g, '').slice(0, 10);
@@ -168,6 +171,7 @@ export class Daten {
       this.jsonLesen('haushalt/einkauf.json'),
     ]);
     this.aktiv = aktiv;
+    this.drive = await this.jsonLesen('einstellungen/google-drive.json');
     this.haushalt = { fixkosten: fixkosten ?? [], ausgaben: ausgaben ?? [], einkauf: einkauf ?? [] };
     if (firma) merkzettel.set('rechnungen.firma', firma.id);
   }
@@ -186,6 +190,7 @@ export class Daten {
     ]);
     const betrieb: Betriebsbuchung[] = (await this.jsonLesen(`${b}/betrieb.json`)) ?? [];
     const angebote: Rechnung[] = (await this.jsonLesen(`${b}/angebote.json`)) ?? [];
+    const sicherungen: SicherungEintrag[] = (await this.jsonLesen(`${b}/sicherungen.json`)) ?? [];
     const versandListe: VersandEintrag[] = [
       ...auftraege.map((a: any) => ({ id: a.id, rechnung: a.rechnung, an: a.an, betreff: a.betreff, status: 'wartet' as const, zeit: a.erstellt })),
       ...((versand as VersandEintrag[]) ?? []),
@@ -195,7 +200,7 @@ export class Daten {
       const sha = this.dateien.get(`${b}/logo.${typ}`);
       if (sha) logo = { bytes: await this.gh.blobBytes(sha), typ };
     }
-    return { firma, kunden: kunden ?? [], entwuerfe: entwuerfe ?? [], index: index ?? structuredClone(LEER_INDEX), eingang: eingang ?? [], bank: bank ?? [], versand: versandListe, betrieb, angebote, logo };
+    return { firma, kunden: kunden ?? [], entwuerfe: entwuerfe ?? [], index: index ?? structuredClone(LEER_INDEX), eingang: eingang ?? [], bank: bank ?? [], versand: versandListe, betrieb, angebote, sicherungen, logo };
   }
 
   /** Führt eine Änderung als einen Commit aus; bei Konflikt mit frischem Stand bis zu 3x wiederholen. */
@@ -671,6 +676,22 @@ export class Daten {
     await this.transaktion(`E-Mail-Versand beauftragt: ${nummer} an ${mail.an}`, async () => ({
       dateien: [{ pfad: `firmen/${fd.firma.id}/postausgang/${id}.json`, inhalt: json(auftrag) }],
     }));
+  }
+
+  // ---------- Google Drive ----------
+  drive?: { url: string; schluessel: string };
+
+  async driveSpeichern(z: { url: string; schluessel: string } | null): Promise<void> {
+    await this.transaktion(z ? 'Google-Drive-Sicherung eingerichtet' : 'Google-Drive-Sicherung entfernt', async () =>
+      z ? { dateien: [{ pfad: 'einstellungen/google-drive.json', inhalt: json(z) }] } : { dateien: [], loeschen: ['einstellungen/google-drive.json'] });
+  }
+
+  async sicherungVermerken(e: SicherungEintrag): Promise<void> {
+    const pfad = `firmen/${this.fid()}/sicherungen.json`;
+    await this.transaktion(`Google-Drive-Sicherung: ${e.titel}`, async (lesen) => {
+      const liste: SicherungEintrag[] = (await lesen(pfad)) ?? [];
+      return { dateien: [{ pfad, inhalt: json([e, ...liste].slice(0, 100)) }] };
+    });
   }
 
   // ---------- Angebote ----------

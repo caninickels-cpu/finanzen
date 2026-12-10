@@ -65,12 +65,17 @@ export interface EuerAuswertung {
 }
 
 /** Rechnungen zählen im Jahr des Zahlungseingangs (bezahltAm). */
-export function auswertung(jahr: string, rechnungen: IndexEintrag[], buchungen: Betriebsbuchung[], kleinunternehmer: boolean): EuerAuswertung {
-  const bezahlt = rechnungen.filter((r) => r.art === 'rechnung' && r.bezahltAm?.startsWith(jahr));
+/** Zeitraum: Jahr ("2026") oder von–bis (ISO, jeweils einschließlich) */
+export type EuerZeitraum = string | { von: string; bis: string };
+const drin = (d: string | undefined, z: EuerZeitraum) => !!d && (typeof z === 'string' ? d.startsWith(z) : d >= z.von && d <= z.bis);
+
+export function auswertung(zeitraum: EuerZeitraum, rechnungen: IndexEintrag[], buchungen: Betriebsbuchung[], kleinunternehmer: boolean): EuerAuswertung {
+  const jahr = typeof zeitraum === 'string' ? zeitraum : `${zeitraum.von} – ${zeitraum.bis}`;
+  const bezahlt = rechnungen.filter((r) => r.art === 'rechnung' && drin(r.bezahltAm, zeitraum));
   const liste = bezahlt.map((r) => ({ nummer: r.nummer, datum: r.bezahltAm!, kunde: r.kundeName, netto: r.nettoCent, ust: r.bruttoCent - r.nettoCent }));
   const umsatzNetto = liste.reduce((s, r) => s + r.netto, 0);
   const umsatzsteuer = liste.reduce((s, r) => s + r.ust, 0);
-  const imJahr = buchungen.filter((b) => b.datum.startsWith(jahr));
+  const imJahr = buchungen.filter((b) => drin(b.datum, zeitraum));
   let sonstigeEinnahmen = 0, ustErstattung = 0, vorsteuer = 0, ustZahlungen = 0;
   const proKat = new Map<EuerKategorie, number>();
   for (const b of imJahr) {

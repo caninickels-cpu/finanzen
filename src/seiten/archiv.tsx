@@ -3,10 +3,14 @@ import { zipSync } from 'fflate';
 import { useApp } from '../app';
 import { euro } from '../kern/betraege';
 import { heute } from '../speicher/daten';
-import { herunterladen } from '../ui';
+import { APPS_SCRIPT, belegPaket, driveTesten, ganzesJahr, inDriveSichern, letztesQuartal, quartal, zippen } from '../kern/paket';
+import { Icon } from '../icons';
+import { Feld, herunterladen } from '../ui';
+
+const zufallsSchluessel = () => [...crypto.getRandomValues(new Uint8Array(18))].map((x) => x.toString(36).padStart(2, '0')).join('').slice(0, 28);
 
 export function Archiv() {
-  const { daten, aktion, version } = useApp();
+  const { daten, aktion, melde, version } = useApp();
   const fd = daten.aktiv!;
   const [verlauf, setVerlauf] = useState<{ sha: string; datum: string; autor: string; nachricht: string }[]>();
 
@@ -28,16 +32,99 @@ export function Archiv() {
     });
   }
 
+  const h = heute();
+  const lq = letztesQuartal(h);
+  const [jahr, setJahr] = useState(Number(lq.von.slice(0, 4)));
+  const [teil, setTeil] = useState<number>(Number(lq.titel.slice(1, 2))); // 1–4 = Quartal, 0 = ganzes Jahr
+  const z = teil ? quartal(jahr, teil) : ganzesJahr(jahr);
+  const jahre = [...new Set([Number(h.slice(0, 4)), Number(h.slice(0, 4)) - 1, ...fd.index.rechnungen.map((e) => Number(e.datum.slice(0, 4))), ...fd.betrieb.map((x) => Number(x.datum.slice(0, 4)))])].sort((a, b) => b - a);
+  const [driveUrl, setDriveUrl] = useState(daten.drive?.url ?? '');
+  const [driveKey, setDriveKey] = useState(daten.drive?.schluessel ?? '');
+  const [einrichten, setEinrichten] = useState(!daten.drive);
+  const name = fd.firma.name.replace(/[^\p{L}\p{N} _.-]/gu, '');
+
+  async function paketLaden(): Promise<Record<string, Uint8Array> | undefined> {
+    return aktion(`Stelle Belege für ${z.titel} zusammen …`, () => belegPaket(daten, fd, z));
+  }
+
   return (
     <>
-      <div class="kopfzeile"><div><h1>Archiv &amp; Export</h1><p class="unter">Sicherung, Steuerberater-Export und Änderungsprotokoll</p></div></div>
+      <div class="kopfzeile"><div><h1>Archiv &amp; Export</h1><p class="unter">Belege herunterladen, in Google Drive sichern, Änderungsprotokoll</p></div></div>
+
       <div class="karte">
-        <h2>Export</h2>
+        <h2>Zeitraum wählen</h2>
+        <div class="zeitraum-wahl">
+          <select value={String(jahr)} onChange={(e) => setJahr(Number((e.target as HTMLSelectElement).value))} style="width:auto">{jahre.map((j) => <option value={String(j)}>{j}</option>)}</select>
+          <div class="ziel-wahl" style="margin:0">
+            {[1, 2, 3, 4].map((q) => <button type="button" class={teil === q ? 'aktiv' : ''} onClick={() => setTeil(q)}>Q{q}</button>)}
+            <button type="button" class={teil === 0 ? 'aktiv' : ''} onClick={() => setTeil(0)}>Ganzes Jahr</button>
+          </div>
+        </div>
+        <p class="hilfe" style="margin:10px 0 0">{z.titel}: {z.von.split('-').reverse().join('.')} – {z.bis.split('-').reverse().join('.')}. Enthalten: Rechnungen (PDF + XRechnung), Angebote, Mahnungen, Ausgaben-Belege, Eingangsrechnungen sowie Einnahmen-Ausgaben-Übersicht und Rechnungsausgangsbuch als CSV (für Excel und Steuerberater).</p>
+        <div class="leiste" style="margin-top:14px">
+          <button class="knopf" onClick={async () => {
+            const d = await paketLaden();
+            if (d) herunterladen(zippen(d), `${name} ${z.titel}.zip`, 'application/zip');
+          }}><Icon n="download" groesse={17} /> {teil ? `${z.titel} herunterladen` : `Ganzes Jahr ${jahr} herunterladen`}</button>
+          {daten.drive && <button class="knopf zweit" onClick={async () => {
+            const d = await paketLaden();
+            if (!d) return;
+            const r = await aktion(`Sichere ${Object.keys(d).length} Dateien in Google Drive …`, () => inDriveSichern(daten.drive!, `${fd.firma.name}/${z.ordner}`, d));
+            if (r) {
+              await aktion('', () => daten.sicherungVermerken({ zeitraum: z.ordner, titel: z.titel, zeit: new Date().toISOString(), von: daten.person || daten.benutzer, neu: r.neu, vorhanden: r.vorhanden }));
+              melde('ok', `${z.titel} in Google Drive gesichert: ${r.neu} neue Datei(en)${r.vorhanden ? `, ${r.vorhanden} waren schon da` : ''}.`);
+            }
+          }}><Icon n="archiv" groesse={17} /> In Google Drive sichern</button>}
+        </div>
+      </div>
+
+      <div class="karte">
+        <div class="leiste" style="margin-bottom:6px"><h2 style="margin:0">Google Drive</h2>
+          {daten.drive && !einrichten && <div class="rechts"><button class="knopf text" onClick={() => setEinrichten(true)}>Einstellungen</button></div>}</div>
+        {daten.drive && !einrichten ? (
+          <>
+            <p class="hilfe" style="margin:0 0 10px">Verbunden. Gesichert wird in euer Google Drive in den Ordner <b>„Finanzen Cani &amp; Dani – Sicherung / {fd.firma.name} / Jahr / Quartal“</b>. Schon vorhandene Dateien werden nicht doppelt angelegt – ihr könnt also jederzeit erneut sichern.</p>
+            {fd.sicherungen.length > 0 ? (
+              <table class="liste"><tr><th>Zeitraum</th><th>Gesichert am</th><th>Von</th><th class="r">Neue Dateien</th></tr>
+                {fd.sicherungen.slice(0, 12).map((x) => <tr><td class="fett">{x.titel}</td><td>{new Date(x.zeit).toLocaleString('de-DE')}</td><td>{x.von}</td><td class="r">{x.neu}</td></tr>)}
+              </table>
+            ) : <p class="grau" style="margin:0">Noch keine Sicherung – oben Zeitraum wählen und „In Google Drive sichern“.</p>}
+          </>
+        ) : (
+          <>
+            <p style="margin-top:0">Einmal einrichten (ca. 5 Minuten), danach sichert ihr jedes Quartal oder Jahr mit einem Klick in euer eigenes Google Drive. Kostenlos, und nur ihr habt Zugriff.</p>
+            <ol class="anleitung-liste">
+              <li>Öffne <a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener">script.google.com → Neues Projekt</a> (mit eurem Google-Konto angemeldet).</li>
+              <li>Den vorhandenen Text im Editor löschen und diesen Code einfügen: <button type="button" class="knopf zweit klein-knopf" onClick={async () => { await navigator.clipboard.writeText(APPS_SCRIPT); melde('ok', 'Code kopiert.'); }}>Code kopieren</button> · oben links Projektname z. B. „Finanzen Sicherung“ · Speichern (Disketten-Symbol).</li>
+              <li>Links auf das Zahnrad <b>„Projekteinstellungen“</b> → ganz unten <b>„Skripteigenschaft hinzufügen“</b>: Eigenschaft <code>SCHLUESSEL</code>, Wert: <code>{driveKey || '…'}</code> <button type="button" class="knopf zweit klein-knopf" onClick={async () => { const k = driveKey || zufallsSchluessel(); setDriveKey(k); await navigator.clipboard.writeText(k); melde('ok', 'Schlüssel kopiert.'); }}>{driveKey ? 'Schlüssel kopieren' : 'Schlüssel erzeugen & kopieren'}</button> → Speichern.</li>
+              <li>Oben rechts <b>„Bereitstellen“ → „Neue Bereitstellung“</b> → beim Zahnrad <b>„Web-App“</b> wählen · Ausführen als: <b>Ich</b> · Zugriff: <b>Jeder</b> → „Bereitstellen“ → Google fragt nach Berechtigungen: <b>Zugriff erlauben</b> (bei „App nicht verifiziert“: „Erweitert“ → „Zu Finanzen Sicherung wechseln“ – es ist euer eigenes Skript).</li>
+              <li>Die angezeigte <b>Web-App-URL</b> (endet auf <code>/exec</code>) kopieren und hier einfügen:</li>
+            </ol>
+            <div class="raster">
+              <Feld label="Web-App-URL" wert={driveUrl} setze={(v) => setDriveUrl(v.trim())} breite={4} platzhalter="https://script.google.com/macros/s/…/exec" />
+              <Feld label="Schlüssel" wert={driveKey} setze={(v) => setDriveKey(v.trim())} breite={2} />
+            </div>
+            <div class="leiste" style="margin-top:12px">
+              <button class="knopf" disabled={!driveUrl || !driveKey} onClick={async () => {
+                const ordner = await aktion('Teste Verbindung …', () => driveTesten({ url: driveUrl, schluessel: driveKey }));
+                if (!ordner) return;
+                if (await aktion('Speichere …', async () => { await daten.driveSpeichern({ url: driveUrl, schluessel: driveKey }); return true; })) {
+                  melde('ok', `Verbunden – in eurem Google Drive gibt es jetzt den Ordner „${ordner}“.`); setEinrichten(false);
+                }
+              }}>Verbindung testen &amp; speichern</button>
+              {daten.drive && <button class="knopf text" onClick={() => setEinrichten(false)}>Abbrechen</button>}
+              {daten.drive && <button class="knopf text" onClick={async () => { if (confirm('Google-Drive-Verbindung entfernen? Bereits gesicherte Dateien bleiben in Drive.')) { await aktion('Entferne …', () => daten.driveSpeichern(null)); setDriveUrl(''); setDriveKey(''); } }}>Verbindung entfernen</button>}
+            </div>
+          </>
+        )}
+      </div>
+
+      <div class="karte">
+        <h2>Komplett-Export</h2>
         <p>Lädt <b>alle</b> Daten dieser Firma als ZIP herunter: jede ausgestellte Rechnung als ZUGFeRD-PDF, XRechnung und JSON, dazu Kunden, Firmendaten und ein
-          Rechnungsausgangsbuch (CSV für Excel/Steuerberater).</p>
-        <p class="hilfe">Alle Daten liegen zusätzlich versioniert im privaten GitHub-Repository. Ein regelmäßiger Export (z. B. monatlich) auf eine eigene Festplatte
-          ist trotzdem sinnvoll – Rechnungen müssen 8 Jahre aufbewahrt werden.</p>
-        <button class="knopf" onClick={exportieren}>Export als ZIP herunterladen</button>
+          Rechnungsausgangsbuch (CSV für Excel/Steuerberater) – z. B. für eine Betriebsprüfung.</p>
+        <p class="hilfe">Alles liegt zusätzlich versioniert im privaten GitHub-Repository. Rechnungen müssen 8 Jahre aufbewahrt werden.</p>
+        <button class="knopf zweit" onClick={exportieren}>Komplett-Export herunterladen</button>
       </div>
       <div class="karte">
         <h2>Änderungsprotokoll</h2>

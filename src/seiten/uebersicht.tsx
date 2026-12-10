@@ -5,6 +5,7 @@ import { heute } from '../speicher/daten';
 import { Icon } from '../icons';
 import { datum, StatusBadge } from '../ui';
 import { MAHNSTUFEN, naechsteStufe } from '../kern/mahnung';
+import { letztesQuartal } from '../kern/paket';
 
 const MONATE = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
 
@@ -43,6 +44,13 @@ export function Uebersicht() {
 
       {fehlend && (
         <div class="meldung warn">Für E-Rechnungen fehlen noch Firmendaten (Telefon, E-Mail oder IBAN). <a href={`#/firmen/${fd.firma.id}`}>Jetzt ergänzen →</a></div>
+      )}
+
+      {daten.drive && !fd.sicherungen.some((x) => x.zeitraum === letztesQuartal(heute()).ordner) && (
+        <div class="meldung info mit-icon" style="justify-content:space-between;flex-wrap:wrap;gap:10px">
+          <span><Icon n="archiv" groesse={17} /> {letztesQuartal(heute()).titel} ist abgeschlossen – noch nicht in Google Drive gesichert.</span>
+          <a class="knopf zweit klein-knopf" href="#/archiv">Jetzt sichern</a>
+        </div>
       )}
 
       {zuMahnen.length > 0 && (
