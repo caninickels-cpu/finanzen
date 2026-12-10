@@ -34,13 +34,19 @@ jobs:
 
       - name: KoSIT-Validator und XRechnung-Konfiguration laden
         run: |
-          mkdir -p kosit/conf && cd kosit
-          gh release download -R itplr-kosit/validator --pattern '*.zip' -O validator.zip
-          unzip -q validator.zip -d validator
-          gh release download -R itplr-kosit/validator-configuration-xrechnung --pattern '*.zip' -O conf.zip
-          unzip -q conf.zip -d conf
-          echo "JAR=$(find "$PWD/validator" -name '*standalone*.jar' | head -1)" >> "$GITHUB_ENV"
-          echo "SCEN=$(find "$PWD/conf" -name 'scenarios.xml' | head -1)" >> "$GITHUB_ENV"
+          mkdir -p kosit/validator kosit/conf && cd kosit
+          gh release view -R itplr-kosit/validator --json tagName,assets --jq '.tagName, .assets[].name'
+          gh release download -R itplr-kosit/validator -D validator
+          for z in validator/*.zip; do [ -e "$z" ] && unzip -q -o "$z" -d validator; done
+          gh release view -R itplr-kosit/validator-configuration-xrechnung --json tagName,assets --jq '.tagName, .assets[].name'
+          gh release download -R itplr-kosit/validator-configuration-xrechnung -D conf
+          for z in conf/*.zip; do [ -e "$z" ] && unzip -q -o "$z" -d conf; done
+          JAR=$(find "$PWD/validator" -name '*.jar' | grep -iE 'standalone|validator' | grep -viE 'sources|javadoc' | head -1)
+          SCEN=$(find "$PWD/conf" -name 'scenarios.xml' | head -1)
+          echo "Validator: $JAR"; echo "Szenarien: $SCEN"
+          test -n "$JAR" && test -n "$SCEN"
+          echo "JAR=$JAR" >> "$GITHUB_ENV"
+          echo "SCEN=$SCEN" >> "$GITHUB_ENV"
 
       - name: XML mit KoSIT-Validator prüfen
         run: |
@@ -55,7 +61,8 @@ jobs:
 
       - name: ZUGFeRD-PDFs mit Mustang prüfen (inkl. PDF/A-3)
         run: |
-          gh release download -R ZUGFeRD/mustangproject --pattern 'Mustang-CLI-*.jar' -O mustang.jar
+          gh release view -R ZUGFeRD/mustangproject --json tagName,assets --jq '.tagName, .assets[].name'
+          gh release download -R ZUGFeRD/mustangproject --pattern 'Mustang-CLI*.jar' -O mustang.jar
           fehler=0
           for f in "$AUSGABE"/*.pdf; do
             out=$(java -jar mustang.jar --no-notices --action validate --source "$f" 2>&1 || true)
