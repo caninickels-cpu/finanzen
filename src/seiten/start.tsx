@@ -6,6 +6,8 @@ import { proMonat } from '../kern/haushalt';
 import { Icon } from '../icons';
 import { istEntsperrt } from '../kern/sperre';
 import type { FirmenIndex } from '../speicher/daten';
+import { hatCode } from '../speicher/zugang';
+import { codeMerker } from './zugang';
 import { firmaVorlage } from './firmen';
 import { neueId } from '../speicher/daten';
 
@@ -14,6 +16,13 @@ const PLAETZE = ['Daniela Nickels', 'Carsten Nickels'];
 export function Start() {
   const { daten, aktion, gehe } = useApp();
   const [indizes, setIndizes] = useState<Record<string, FirmenIndex | undefined>>({});
+  // Hinweis, solange der angemeldete Benutzer keinen Wiederherstellungscode hat (einmal geprüft, dann gemerkt)
+  const [codeFehlt, setCodeFehlt] = useState(false);
+  useEffect(() => {
+    const ich = localStorage.getItem('finanzen.benutzer') ?? '';
+    if (!ich || daten.benutzer === 'demo' || localStorage.getItem(codeMerker(ich)) === 'ja') return;
+    hatCode(ich).then((x) => { if (x) localStorage.setItem(codeMerker(ich), 'ja'); else setCodeFehlt(true); }).catch(() => undefined);
+  }, []);
   useEffect(() => {
     Promise.all(daten.firmen.map(async (f) => [f.id, await daten.indexVon(f.id).catch(() => undefined)] as const))
       .then((l) => setIndizes(Object.fromEntries(l)));
@@ -79,7 +88,8 @@ export function Start() {
           );
         })}
       </div>
-      <p class="hilfe" style="text-align:center;margin-top:30px"><a href="#/zugang">Benutzer & Passwort</a></p>
+      {codeFehlt && <a class="hinweis-karte" href="#/zugang?code=1"><Icon n="hinweis" groesse={18} /><span><b>Wiederherstellungscode erstellen</b> – damit du ein vergessenes Passwort selbst zurücksetzen kannst.</span></a>}
+      <a class="app-einstellungen" href="#/zugang"><Icon n="einstellungen" groesse={18} /><span>App-Einstellungen</span><Icon n="pfeil" groesse={15} /></a>
     </div>
   );
 }

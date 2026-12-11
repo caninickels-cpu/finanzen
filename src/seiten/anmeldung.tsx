@@ -2,7 +2,7 @@ import { useState } from 'preact/hooks';
 import type { Verbindung } from '../speicher/github';
 import { entsperren, geraetEingerichtet, geraetZuruecksetzen } from '../speicher/schloss';
 import { GitHubSpeicher } from '../speicher/github';
-import { anmelden, appRepo, benutzerSpeichern, MIN_LAENGE } from '../speicher/zugang';
+import { anmelden, appRepo, benutzerSpeichern, MIN_LAENGE, mitCodeNeuesPasswort } from '../speicher/zugang';
 
 interface Props {
   fehler?: string;
@@ -23,7 +23,7 @@ function Kopf() {
 const NAME_KEY = 'finanzen.benutzer';
 
 export function Anmeldung({ fehler, altToken, onVerbinden, onDemo }: Props) {
-  const [modus, setModus] = useState<'login' | 'einrichten'>(altToken ? 'einrichten' : 'login');
+  const [modus, setModus] = useState<'login' | 'einrichten' | 'vergessen'>(altToken ? 'einrichten' : 'login');
   const [name, setName] = useState(() => localStorage.getItem(NAME_KEY) ?? '');
   const [passwort, setPasswort] = useState('');
   const [fehlerLokal, setFehlerLokal] = useState<string>();
@@ -57,6 +57,7 @@ export function Anmeldung({ fehler, altToken, onVerbinden, onDemo }: Props) {
           <div class="feld" style="margin-top:14px"><label>Passwort</label>
             <input type="password" value={passwort} onInput={(e) => setPasswort((e.target as HTMLInputElement).value)} autoFocus={!!name} autoComplete="current-password" required /></div>
           <button class="knopf gross" style="width:100%;justify-content:center;margin-top:18px" disabled={warte}>{warte ? 'Einen Moment …' : 'Anmelden'}</button>
+          <p style="text-align:center;margin:14px 0 0"><a class="hilfe" onClick={() => setModus('vergessen')}>Passwort vergessen?</a></p>
         </form>
         <p class="hilfe" style="text-align:center;margin-top:18px">
           Noch keine Anmeldung? <a onClick={() => setModus('einrichten')}>Einmalig einrichten</a> · <a onClick={onDemo}>Demo ansehen</a>
@@ -64,6 +65,7 @@ export function Anmeldung({ fehler, altToken, onVerbinden, onDemo }: Props) {
       </div>
     );
   }
+  if (modus === 'vergessen') return <Vergessen name={name} onVerbinden={onVerbinden} zurueck={() => setModus('login')} />;
   return <Einrichtung fehler={fehler} altToken={altToken} onVerbinden={onVerbinden} onDemo={onDemo} zurueck={() => setModus('login')} />;
 }
 
@@ -125,6 +127,43 @@ function Einrichtung({ fehler, altToken, onVerbinden, onDemo, zurueck }: Props &
           <p class="hilfe">Der Schlüssel wird mit eurem Passwort verschlüsselt (AES-256) und so in der App hinterlegt. Ohne euer Passwort kann ihn niemand lesen – deshalb bitte ein langes Passwort wählen.</p>
         </div>
       )}
+    </div>
+  );
+}
+
+/** Passwort vergessen: mit dem eigenen Wiederherstellungscode ein neues Passwort setzen – ohne Admin, ohne E-Mail. */
+function Vergessen({ name: start, onVerbinden, zurueck }: { name: string; onVerbinden: Props['onVerbinden']; zurueck: () => void }) {
+  const [name, setName] = useState(start);
+  const [code, setCode] = useState('');
+  const [pw1, setPw1] = useState('');
+  const [pw2, setPw2] = useState('');
+  const [fehler, setFehler] = useState<string>();
+  const [warte, setWarte] = useState(false);
+  return (
+    <div class="einzeln" style="max-width:440px;padding-top:8vh">
+      <Kopf />
+      <form class="karte" onSubmit={async (e) => {
+        e.preventDefault(); setFehler(undefined);
+        if (pw1 !== pw2) return setFehler('Die beiden Passwörter stimmen nicht überein.');
+        setWarte(true);
+        try {
+          const v = await mitCodeNeuesPasswort(name, code, pw1);
+          localStorage.setItem(NAME_KEY, name.trim());
+          await onVerbinden(v, name.trim());
+        } catch (x) { setFehler((x as Error).message); }
+        setWarte(false);
+      }}>
+        <h2 style="margin-top:0">Passwort vergessen</h2>
+        <p class="grau" style="margin:0 0 14px">Mit deinem Wiederherstellungscode legst du selbst ein neues Passwort fest. Den Code hast du dir in den App-Einstellungen erstellt und aufgeschrieben.</p>
+        {fehler && <div class="meldung fehler">{fehler}</div>}
+        <div class="feld"><label>Benutzername</label><input type="text" value={name} autoCapitalize="none" autoCorrect="off" spellcheck={false} onInput={(e) => setName((e.target as HTMLInputElement).value)} required /></div>
+        <div class="feld" style="margin-top:12px"><label>Wiederherstellungscode</label><input type="text" value={code} placeholder="XXXXX-XXXXX-XXXXX-XXXXX" autoCapitalize="characters" autoCorrect="off" spellcheck={false} style="font-family:ui-monospace,monospace;letter-spacing:.05em" onInput={(e) => setCode((e.target as HTMLInputElement).value)} required /></div>
+        <div class="feld" style="margin-top:12px"><label>Neues Passwort (mind. {MIN_LAENGE} Zeichen)</label><input type="password" value={pw1} autoComplete="new-password" onInput={(e) => setPw1((e.target as HTMLInputElement).value)} required /></div>
+        <div class="feld" style="margin-top:12px"><label>Neues Passwort wiederholen</label><input type="password" value={pw2} autoComplete="new-password" onInput={(e) => setPw2((e.target as HTMLInputElement).value)} required /></div>
+        <button class="knopf gross" style="width:100%;justify-content:center;margin-top:18px" disabled={warte}>{warte ? 'Einen Moment …' : 'Neues Passwort speichern'}</button>
+      </form>
+      <p class="hilfe" style="text-align:center;margin-top:18px"><a onClick={zurueck}>← Zurück zur Anmeldung</a></p>
+      <p class="hilfe" style="text-align:center">Kein Code? Dann kann jeder andere Admin dich unter App-Einstellungen entfernen und neu anlegen.</p>
     </div>
   );
 }

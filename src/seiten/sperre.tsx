@@ -38,7 +38,7 @@ export function SperrBildschirm({ weiter }: { weiter: () => void }) {
           await aktion('Entferne PIN …', async () => { await daten.firmaSpeichern({ ...daten.aktiv!.firma, sperre: undefined }); return true; });
           entsperren(f.id); melde('ok', 'PIN entfernt. Ihr könnt in den Einstellungen eine neue festlegen.'); weiter();
         }}>
-          <p class="grau" style="margin-top:0">Mit dem Anmelde-Passwort von <b>{f.sperre!.von ?? daten.benutzer}</b> lässt sich die PIN entfernen.</p>
+          <p class="grau" style="margin-top:0">Mit dem Anmelde-Passwort von <b>{f.sperre!.von ?? daten.benutzer}</b> lässt sich die PIN selbst entfernen. Passwort auch vergessen? Abmelden und auf der Anmeldeseite „Passwort vergessen?“ wählen.</p>
           <input type="password" value={pw} placeholder="Anmelde-Passwort" onInput={(e) => setPw((e.target as HTMLInputElement).value)} />
           <button class="knopf gross" style="width:100%;justify-content:center">PIN entfernen</button>
           <p style="margin:18px 0 0"><a class="hilfe" onClick={() => setVergessen(false)}>Zurück</a></p>

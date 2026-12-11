@@ -216,11 +216,13 @@ export function App() {
 
   return (
     <Ktx.Provider value={ktx}>
+      {daten.nurLesen && <style>{'.tableiste .plus,.neu-knopf,.plusblatt,.beleg-leiste,.kopfzeile .rechts .knopf,.bezahlt-knopf,.aktionsleiste{display:none!important}'}</style>}
       <header class="oben">
         <a class="marke" href="#/"><span class="logo" style="font-size:11.5px;letter-spacing:-.02em">C&amp;D</span><span>Finanzen Cani &amp; Dani</span></a>
         {bereichAktiv !== 'start' && <a class="nachhause" href="#/"><Icon n="start" groesse={17} /> <span>Startseite</span></a>}
         <a class="abmelden" onClick={async () => { await sitzungVergessen(); location.reload(); }} title="Abmelden"><Icon n="schloss" groesse={17} /> <span>Abmelden</span></a>
       </header>
+      {daten.nurLesen && <div class="demo-zeile"><Icon n="auge" groesse={15} /> Nur ansehen – du bist als Betrachter angemeldet.</div>}
       {daten.benutzer === 'demo' && <div class="demo-zeile">Demo-Modus – Daten nur in diesem Browser. <a onClick={() => { if (confirm('Demo beenden und Demo-Daten löschen?')) { DemoSpeicher.zuruecksetzen(); localStorage.removeItem(VERBINDUNG); location.reload(); } }}>Demo beenden</a></div>}
       {teil0 === 'haushalt' ? (
         <>

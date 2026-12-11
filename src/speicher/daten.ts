@@ -225,7 +225,11 @@ export class Daten {
     return lauf;
   }
 
+  /** Betrachter dürfen nur ansehen */
+  get nurLesen(): boolean { return this.gh.v?.rolle === 'betrachter'; }
+
   private async transaktionJetzt(nachricht: string, fn: (lesen: Lesen) => Promise<Aenderung>): Promise<string> {
+    if (this.nurLesen) throw new Error('Du bist als Betrachter angemeldet und kannst nur ansehen, nichts ändern.');
     let letzter: unknown;
     for (let versuch = 0; versuch < 3; versuch++) {
       const { sha, dateien } = await this.gh.alleDateien();

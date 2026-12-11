@@ -9,6 +9,8 @@ export interface Verbindung {
   owner: string;
   repo: string;
   branch: string;
+  /** Rolle des angemeldeten Benutzers – fehlt bei älteren Zugängen (= Admin) */
+  rolle?: 'admin' | 'betrachter';
 }
 
 export class KonfliktFehler extends Error {

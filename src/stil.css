@@ -736,3 +736,46 @@ a.karte.firma-info{color:inherit;text-decoration:none;flex-wrap:nowrap}
 .beitrag-zeile .betrag .grau{font-size:12px}
 .karte.uebrig .einzahlungen .beitrag-zeile{padding:9px 0}
 .pin-karte .pin-symbol{display:grid;place-items:center;width:34px;height:34px;border-radius:11px;background:var(--blau-hell);color:var(--blau-dunkel)}
+a.app-einstellungen{display:flex;align-items:center;justify-content:center;gap:8px;margin:28px auto 0;padding:12px 18px;border-radius:14px;background:var(--karte);color:var(--text);font-weight:600;font-size:14.5px;text-decoration:none;max-width:340px;box-shadow:0 1px 2px rgba(90,60,40,.06)}
+a.app-einstellungen svg{color:var(--blau)}
+a.app-einstellungen .grau{font-weight:500}
+.einzeln .beitrag-zeile.als-karte{margin:12px 0 0}
+.rollen{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.rollen button{display:flex;flex-direction:column;gap:3px;text-align:left;padding:12px 14px;border-radius:14px;border:1.5px solid var(--linie);background:var(--karte);font:inherit;cursor:pointer;color:var(--text)}
+.rollen button b{font-size:15px}.rollen button span{font-size:12.5px;color:var(--text2);line-height:1.35}
+.rollen button.aktiv{border-color:var(--blau);background:var(--blau-zart)}
+@media(max-width:640px){.rollen{grid-template-columns:1fr}}
+
+/* App-Einstellungen im Stil der iPhone-Einstellungen */
+.einstellungen-app{max-width:620px}
+.einstellungen-app h1{margin:4px 0 18px}
+.profil{display:flex;align-items:center;gap:14px;background:var(--karte);border-radius:20px;padding:16px 18px;box-shadow:0 1px 2px rgba(90,60,40,.06),0 6px 20px rgba(90,60,40,.06)}
+.profil .avatar{display:grid;place-items:center;width:52px;height:52px;border-radius:50%;background:linear-gradient(160deg,#dc8f7c,#c4705e);color:#fff;font-weight:700;font-size:21px;flex:none}
+.profil .mitte{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:4px}
+.profil .mitte b{font-size:17px}
+.rolle-chip{font-size:12px;font-weight:650;padding:2px 9px;border-radius:999px;background:var(--grund);color:var(--text2)}
+.rolle-chip.admin{background:var(--blau-hell);color:var(--blau-dunkel)}
+.gruppe{margin-top:26px}
+.gruppe h3{font-size:12.5px;font-weight:650;letter-spacing:.05em;text-transform:uppercase;color:var(--text3);margin:0 0 8px 16px}
+.gruppe-liste{background:var(--karte);border-radius:18px;overflow:hidden;box-shadow:0 1px 2px rgba(90,60,40,.06),0 6px 20px rgba(90,60,40,.06)}
+.gruppe-zeile{display:flex;align-items:center;gap:12px;width:100%;border:0;background:none;font:inherit;text-align:left;cursor:pointer;color:var(--text);padding:13px 16px;position:relative}
+.gruppe-zeile+.gruppe-zeile::before{content:'';position:absolute;top:0;left:60px;right:0;border-top:1px solid var(--linie2)}
+.gruppe-zeile:hover{background:var(--blau-zart)}
+.gruppe-zeile:disabled{opacity:.45;cursor:default;background:none}
+.gruppe-zeile .symbol{display:grid;place-items:center;width:32px;height:32px;border-radius:9px;background:var(--blau-hell);color:var(--blau-dunkel);flex:none}
+.gruppe-zeile .text{flex:1;min-width:0;font-size:15.5px;font-weight:550}
+.gruppe-zeile .neben{color:var(--text3);font-size:13.5px;white-space:nowrap}
+.gruppe-zeile>svg{color:var(--text3);flex:none}
+.gruppe-zeile.rot .text{color:var(--rot)}.gruppe-zeile.rot .symbol{background:rgba(190,80,70,.1);color:var(--rot)}
+.gruppe-fuss{font-size:12.5px;color:var(--text3);margin:8px 16px 0;line-height:1.45}
+.fenster .feld{display:flex;flex-direction:column;gap:5px}
+.fenster form .raster{gap:12px}
+@media(max-width:640px){.gruppe-zeile .neben{display:none}}
+a.app-einstellungen{white-space:nowrap;width:fit-content;padding:11px 16px}
+a.app-einstellungen svg:last-child{color:var(--text3)}
+.rollen button:focus-visible{outline:2px solid var(--blau);outline-offset:2px}
+.rollen button:focus{outline:none}
+.gruppe-zeile .neben.warn{color:#b7792b;font-weight:600}
+.code-anzeige{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:21px;font-weight:700;letter-spacing:.06em;text-align:center;padding:18px 10px;border-radius:14px;background:var(--grund);border:1.5px dashed var(--blau);user-select:all;word-break:break-all}
+.hinweis-karte{display:flex;align-items:center;gap:12px;margin:18px auto 0;max-width:520px;padding:12px 16px;border-radius:16px;background:rgba(214,160,80,.14);color:var(--text);text-decoration:none;font-size:14px}
+.hinweis-karte svg{color:#b7792b;flex:none}

@@ -13,7 +13,12 @@ const DATEI = 'zugang.json';
 export const MIN_LAENGE = 10;
 
 interface Eintrag { salz: string; iv: string; geheim: string; runden: number }
-export interface ZugangDatei { version: 1; benutzer: Record<string, Eintrag> }
+export interface ZugangDatei {
+  version: 1;
+  benutzer: Record<string, Eintrag>;
+  /** Wiederherstellungscodes: derselbe Schlüssel, aber mit dem Code statt dem Passwort verschlüsselt */
+  codes?: Record<string, Eintrag>;
+}
 
 const b64 = (b: Uint8Array) => { let s = ''; for (const x of b) s += String.fromCharCode(x); return btoa(s); };
 const unb64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
@@ -77,21 +82,87 @@ export async function anmelden(name: string, passwort: string): Promise<Verbindu
   return entschluesseln(name, passwort, e);
 }
 
-/** Benutzer anlegen oder Passwort ändern – schreibt zugang.json mit dem Token ins App-Repository. */
-export async function benutzerSpeichern(name: string, passwort: string, v: Verbindung): Promise<void> {
-  if (!normal(name)) throw new Error('Bitte einen Benutzernamen eingeben.');
-  if (passwort.length < MIN_LAENGE) throw new Error(`Das Passwort braucht mindestens ${MIN_LAENGE} Zeichen.`);
+async function zugangSchreiben(neu: ZugangDatei, sha: string | undefined, v: Verbindung, nachricht: string): Promise<void> {
   const { owner, repo } = appRepo();
-  const { datei, sha } = await zugangLaden();
-  const neu: ZugangDatei = datei ?? { version: 1, benutzer: {} };
-  neu.benutzer[await namensSchluessel(name)] = await verschluesseln(name, passwort, v);
   const inhalt = b64(new TextEncoder().encode(JSON.stringify(neu, null, 2) + '\n'));
   const r = await fetch(`https://api.github.com/repos/${owner}/${repo}/contents/${DATEI}`, {
     method: 'PUT',
     headers: { Authorization: `Bearer ${v.token}`, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ message: `Anmeldung gespeichert (${normal(name).slice(0, 1)}…)`, content: inhalt, sha, branch: 'main' }),
+    body: JSON.stringify({ message: nachricht, content: inhalt, sha, branch: 'main' }),
   });
   if (r.status === 403 || r.status === 404)
     throw new Error(`Der GitHub-Schlüssel darf noch nicht ins Repository „${repo}“ schreiben. Bitte beim Schlüssel unter „Repository access“ zusätzlich „${repo}“ auswählen (siehe Anleitung) und nochmal versuchen.`);
   if (!r.ok) throw new Error(`Anmeldung konnte nicht gespeichert werden (GitHub ${r.status}).`);
+}
+
+/** Gibt es diesen Benutzernamen schon? */
+export async function benutzerVorhanden(name: string): Promise<boolean> {
+  const { datei } = await zugangLaden();
+  return !!datei?.benutzer[await namensSchluessel(name)];
+}
+
+/** Anzahl eingerichteter Benutzer (Namen sind nur als Prüfsumme gespeichert) */
+export async function benutzerAnzahl(): Promise<number> {
+  const { datei } = await zugangLaden();
+  return datei ? Object.keys(datei.benutzer).length : 0;
+}
+
+/** Benutzer anlegen oder Passwort ändern – schreibt zugang.json mit dem Token ins App-Repository. */
+export async function benutzerSpeichern(name: string, passwort: string, v: Verbindung): Promise<void> {
+  if (!normal(name)) throw new Error('Bitte einen Benutzernamen eingeben.');
+  if (passwort.length < MIN_LAENGE) throw new Error(`Das Passwort braucht mindestens ${MIN_LAENGE} Zeichen.`);
+  const { datei, sha } = await zugangLaden();
+  const neu: ZugangDatei = datei ?? { version: 1, benutzer: {} };
+  neu.benutzer[await namensSchluessel(name)] = await verschluesseln(name, passwort, v);
+  await zugangSchreiben(neu, sha, v, `Anmeldung gespeichert (${normal(name).slice(0, 1)}…)`);
+}
+
+// ------------------------------------------------ Wiederherstellung ----
+// Jeder Benutzer kann sich selbst einen Wiederherstellungscode erzeugen. Damit setzt er ein vergessenes
+// Passwort ohne fremde Hilfe neu – ohne E-Mail, ohne Admin.
+const CODE_ZEICHEN = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // ohne 0/O/1/I
+const codeNormal = (c: string) => c.toUpperCase().replace(/[^A-Z0-9]/g, '');
+const codeName = (name: string) => `${normal(name)}#wiederherstellung`;
+
+/** Neuer Code wie „K7QF2-M9XRT-4HWPA-3NDZE“ (100 Bit Zufall) */
+export function codeErzeugen(): string {
+  const z = crypto.getRandomValues(new Uint8Array(20));
+  const s = [...z].map((x) => CODE_ZEICHEN[x % 32]).join('');
+  return s.match(/.{5}/g)!.join('-');
+}
+
+export async function hatCode(name: string): Promise<boolean> {
+  const { datei } = await zugangLaden();
+  return !!datei?.codes?.[await namensSchluessel(codeName(name))];
+}
+
+/** Code für den angemeldeten Benutzer speichern (ersetzt einen früheren Code). */
+export async function codeSpeichern(name: string, code: string, v: Verbindung): Promise<void> {
+  const { datei, sha } = await zugangLaden();
+  if (!datei?.benutzer[await namensSchluessel(name)]) throw new Error('Benutzer nicht gefunden.');
+  datei.codes = { ...(datei.codes ?? {}), [await namensSchluessel(codeName(name))]: await verschluesseln(codeName(name), codeNormal(code), v) };
+  await zugangSchreiben(datei, sha, v, 'Wiederherstellungscode gespeichert');
+}
+
+/** Passwort vergessen: mit dem Code ein neues Passwort setzen. Gibt die Verbindung zurück (= gleich angemeldet). */
+export async function mitCodeNeuesPasswort(name: string, code: string, neuesPasswort: string): Promise<Verbindung> {
+  if (neuesPasswort.length < MIN_LAENGE) throw new Error(`Das neue Passwort braucht mindestens ${MIN_LAENGE} Zeichen.`);
+  const { datei } = await zugangLaden();
+  const e = datei?.codes?.[await namensSchluessel(codeName(name))];
+  if (!e || !datei?.benutzer[await namensSchluessel(name)]) throw new Error('Benutzername oder Wiederherstellungscode ist falsch.');
+  let v: Verbindung;
+  try { v = await entschluesseln(codeName(name), codeNormal(code), e); } catch { throw new Error('Benutzername oder Wiederherstellungscode ist falsch.'); }
+  await benutzerSpeichern(name, neuesPasswort, v);
+  return v;
+}
+
+/** Benutzer entfernen (nicht den gerade angemeldeten). */
+export async function benutzerEntfernen(name: string, v: Verbindung): Promise<void> {
+  const { datei, sha } = await zugangLaden();
+  const k = await namensSchluessel(name);
+  if (!datei?.benutzer[k]) throw new Error(`Einen Benutzer „${name.trim()}“ gibt es nicht.`);
+  if (Object.keys(datei.benutzer).length <= 1) throw new Error('Der letzte Benutzer kann nicht entfernt werden.');
+  delete datei.benutzer[k];
+  if (datei.codes) delete datei.codes[await namensSchluessel(codeName(name))];
+  await zugangSchreiben(datei, sha, v, 'Anmeldung entfernt');
 }
