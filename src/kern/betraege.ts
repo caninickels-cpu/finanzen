@@ -13,6 +13,8 @@ export function mengeSkaliert(menge: string): bigint {
   let s = String(menge ?? '').trim().replace(/\s/g, '');
   if (!s) return SKALA;
   if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.');
+  // „1.200“ oder „12.500“ = Tausenderpunkt (deutsche Schreibweise), nicht Dezimalpunkt
+  else if (/^-?\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
   if (!/^-?\d+(\.\d+)?$/.test(s)) throw new Error(`Ungültige Menge: ${menge}`);
   const negativ = s.startsWith('-');
   if (negativ) s = s.slice(1);
@@ -189,6 +191,8 @@ export function euroZuCent(eingabe: string): number {
   let s = String(eingabe ?? '').trim().replace(/\s|€/g, '');
   if (!s) return 0;
   if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.');
+  // „1.200“ oder „12.500“ = Tausenderpunkt (deutsche Schreibweise), nicht Dezimalpunkt
+  else if (/^-?\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
   if (!/^-?\d+(\.\d{1,2})?$/.test(s)) throw new Error(`Ungültiger Betrag: ${eingabe}`);
   const neg = s.startsWith('-');
   if (neg) s = s.slice(1);

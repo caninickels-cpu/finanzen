@@ -60,7 +60,7 @@ function PrivatUebersicht() {
           <a href="#/privat/fix"><span>Fixkosten{anteil ? ' + Beitrag Zuhause' : ''}</span><b>− {euro(fix + anteil)}</b></a>
         </div>
       </div>
-      <BeitragKarte />
+      <BeitragZeile />
       <div class="karte">
         <h2>Wohin das Geld geht</h2>
         {ausgaben > 0 ? <>
@@ -68,14 +68,11 @@ function PrivatUebersicht() {
           <div class="anteil-legende">{teile.map((t) => <div><span class={`punkt ${t.klasse}`} /><span class="grau">{t.text}</span><b>{euro(t.wert)}</b></div>)}</div>
         </> : <p class="grau" style="margin:0">Noch keine Ausgaben in diesem Monat.</p>}
       </div>
-      <div class="karte firma-info">
-        <span class="symbol"><Icon n="firma" groesse={20} /></span>
-        <div style="flex:1">
-          <b>Firma {jahr}: Gewinn bisher {euro(gewinn)}</b>
-          <span class="grau">davon privat entnommen: {euro(entnommen)} · nur zur Orientierung, wird hier nicht mitgezählt</span>
-        </div>
-        <a class="knopf zweit klein-knopf" href="#/privat/einnahmen?neu=1&entnahme=1">Entnahme eintragen</a>
-      </div>
+      <a class="karte firma-info" href="#/privat/einnahmen?neu=1&entnahme=1">
+        <span class="symbol"><Icon n="firma" groesse={18} /></span>
+        <span class="mitte"><b>Firma {jahr}: {euro(gewinn)} Gewinn</b><span class="grau">{euro(entnommen)} entnommen · nur zur Info</span></span>
+        <span class="knopf zweit klein-knopf">Entnahme</span>
+      </a>
     </>
   );
 }
@@ -168,32 +165,55 @@ function PrivatFix() {
   const fd = daten.aktiv!;
   return (
     <FixkostenListe liste={fd.privat.fixkosten} speichern={(f: Fixkosten) => daten.privatFixSpeichern(f)} loeschen={(id) => daten.privatFixLoeschen(id)}
-      unter="Handy, Versicherungen, Abos, Kredit, Sparplan …" extra={<BeitragKarte />} />
+      unter="Handy, Versicherungen, Abos, Kredit, Sparplan …" extra={<BeitragZeile />} />
   );
 }
 
-/** Monatlicher Beitrag aufs gemeinsame Konto – zählt privat als Fixkosten und im Zuhause als Einzahlung */
-export function BeitragKarte({ id, name }: { id?: string; name?: string }) {
-  const { daten, aktion, melde } = useApp();
+/** „Fürs Zuhause“: schlichte Zeile mit Betrag – Tippen öffnet ein kleines Fenster zum Ändern */
+export function BeitragZeile({ id, name, titel, karte = true }: { id?: string; name?: string; titel?: string; karte?: boolean }) {
+  const { daten } = useApp();
   const fid = id ?? daten.aktiv!.firma.id;
   const fname = name ?? daten.aktiv!.firma.name;
   const jetzt = daten.haushalt.beitraege.find((x) => x.id === fid)?.betragCent ?? 0;
-  const [wert, setWert] = useState(jetzt ? euro(jetzt, false) : '1.200,00');
+  const [offen, setOffen] = useState(false);
   return (
-    <div class="karte beitrag-karte">
-      <span class="symbol"><Icon n="haus" groesse={20} /></span>
-      <div style="flex:1 1 220px;min-width:0">
-        <b>Fürs Zuhause{name ? ` – ${name.split(' ')[0]}` : ''}{jetzt ? `: ${euro(jetzt)} pro Monat` : ''}</b>
-        <span class="grau">{jetzt ? 'Geht monatlich aufs gemeinsame Konto – zählt privat als Fixkosten und im Zuhause als Einzahlung.' : 'Noch nicht gespeichert – Betrag prüfen und „Speichern“ tippen.'}</span>
-      </div>
-      <div class="leiste" style="margin:0;align-items:center;flex-wrap:nowrap">
-        <input type="text" inputMode="decimal" value={wert} placeholder="z. B. 1.200,00" style="width:130px;text-align:right" onInput={(e) => setWert((e.target as HTMLInputElement).value)} />
-        <span class="grau">€/Monat</span>
-        <button type="button" class="knopf zweit klein-knopf" onClick={async () => {
-          let c = 0; try { c = wert.trim() ? Math.abs(euroZuCent(wert)) : 0; } catch (e) { return melde('fehler', (e as Error).message); }
-          if (await aktion('Speichere …', async () => { await daten.beitragSetzen(fid, fname, c); return true; })) melde('ok', c ? `Beitrag ${euro(c)} pro Monat gespeichert.` : 'Beitrag entfernt.');
-        }}>{jetzt ? 'Ändern' : 'Speichern'}</button>
-      </div>
-    </div>
+    <>
+      <button type="button" class={`beitrag-zeile ${karte ? 'als-karte' : ''} ${jetzt ? '' : 'leer'}`} onClick={() => setOffen(true)}>
+        {karte && <span class="symbol"><Icon n="haus" groesse={18} /></span>}
+        <span class="mitte"><b>{titel ?? 'Fürs Zuhause'}</b>{karte && <span class="grau">aufs gemeinsame Konto</span>}</span>
+        <span class="betrag">{jetzt ? <>{euro(jetzt)}<span class="grau">pro Monat</span></> : 'Festlegen'}</span>
+        <Icon n="pfeil" groesse={16} />
+      </button>
+      {offen && <BeitragFenster id={fid} name={fname} jetzt={jetzt} schliessen={() => setOffen(false)} />}
+    </>
+  );
+}
+
+function BeitragFenster({ id, name, jetzt, schliessen }: { id: string; name: string; jetzt: number; schliessen: () => void }) {
+  const { daten, aktion, melde } = useApp();
+  const [wert, setWert] = useState(jetzt ? euro(jetzt, false) : '1.200,00');
+  const speichern = async (c: number) => {
+    if (await aktion('Speichere …', async () => { await daten.beitragSetzen(id, name, c); return true; })) {
+      melde('ok', c ? `${name.split(' ')[0]}: ${euro(c)} pro Monat fürs Zuhause.` : 'Beitrag entfernt.'); schliessen();
+    }
+  };
+  return (
+    <>
+      <div class="schleier an" style="z-index:60" onClick={schliessen} />
+      <form class="fenster" onSubmit={(e) => {
+        e.preventDefault();
+        try { speichern(Math.abs(euroZuCent(wert || '0'))); } catch (x) { melde('fehler', (x as Error).message); }
+      }}>
+        <span class="griff" />
+        <h2>Fürs Zuhause – {name.split(' ')[0]}</h2>
+        <p class="grau">Wie viel geht jeden Monat aufs gemeinsame Konto? Zählt privat als Fixkosten und im Zuhause als Einzahlung.</p>
+        <div class="gross-eingabe"><input type="text" inputMode="decimal" value={wert} autoFocus onInput={(e) => setWert((e.target as HTMLInputElement).value)} /><span>€ / Monat</span></div>
+        <button class="knopf gross" style="width:100%;justify-content:center">Speichern</button>
+        <div class="leiste" style="justify-content:center;margin:10px 0 0">
+          <button type="button" class="knopf text" onClick={schliessen}>Abbrechen</button>
+          {jetzt > 0 && <button type="button" class="knopf text" style="color:var(--rot)" onClick={() => speichern(0)}>Kein Beitrag</button>}
+        </div>
+      </form>
+    </>
   );
 }

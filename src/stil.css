@@ -694,3 +694,46 @@ body:has(.sperre) .tableiste,main:has(.sperre) .nur-handy{display:none}
 .beitrag-karte{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
 .beitrag-karte .symbol{display:grid;place-items:center;width:42px;height:42px;border-radius:13px;background:var(--blau-hell);color:var(--blau-dunkel);flex:none}
 .beitrag-karte b{display:block;font-size:15px}.beitrag-karte .grau{display:block;font-size:13px;margin-top:2px}
+
+/* Runde 3: Zeile „Fürs Zuhause“, Bearbeiten-Fenster, schlanke Summen */
+.beitrag-zeile{display:flex;align-items:center;gap:12px;width:100%;border:0;background:none;font:inherit;text-align:left;cursor:pointer;color:var(--text);padding:10px 0}
+.beitrag-zeile.als-karte{background:var(--karte);border-radius:18px;padding:14px 16px;margin:0 0 16px;box-shadow:0 1px 2px rgba(90,60,40,.06),0 6px 20px rgba(90,60,40,.06)}
+.beitrag-zeile:hover{filter:brightness(.98)}
+.beitrag-zeile .symbol{display:grid;place-items:center;width:38px;height:38px;border-radius:12px;background:var(--blau-hell);color:var(--blau-dunkel);flex:none}
+.beitrag-zeile .mitte{flex:1;min-width:0;display:flex;flex-direction:column}
+.beitrag-zeile .mitte b{font-size:15px}.beitrag-zeile .mitte .grau{font-size:12.5px}
+.beitrag-zeile .betrag{font-weight:700;font-size:15.5px;white-space:nowrap}
+.beitrag-zeile .betrag .grau{font-weight:500;font-size:13px}
+.beitrag-zeile.leer .betrag{color:var(--blau-dunkel)}
+.beitrag-zeile>svg{color:var(--text3);flex:none}
+.karte.uebrig .einzahlungen{margin-top:14px;padding-top:12px;border-top:1px solid var(--linie2)}
+.karte.uebrig .einzahlungen .lbl{display:block;margin-bottom:2px}
+.karte.uebrig .einzahlungen .beitrag-zeile{border-bottom:1px solid var(--linie2)}
+.karte.uebrig .einzahlungen .beitrag-zeile:last-child{border-bottom:0}
+.karte.uebrig .einzahlungen .beitrag-zeile .betrag{color:var(--gruen)}
+.karte.uebrig .einzahlungen .beitrag-zeile.leer .betrag{color:var(--blau-dunkel)}
+.karte.uebrig .zeilen .punkt{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:6px}
+.fenster{position:fixed;z-index:61;left:50%;top:50%;transform:translate(-50%,-50%);width:min(420px,calc(100vw - 32px));background:var(--karte);border-radius:24px;padding:22px;box-shadow:0 20px 60px rgba(60,40,25,.3);animation:hoch .18s ease-out}
+.fenster h2{margin:0 0 4px}.fenster>.grau{margin:0 0 16px;font-size:14px}
+.fenster .griff{display:none}
+.gross-eingabe{display:flex;align-items:baseline;gap:8px;border-bottom:2px solid var(--blau);margin:0 0 18px;padding:4px 2px}
+.gross-eingabe input{border:0;background:none;font-size:34px;font-weight:700;letter-spacing:-.02em;padding:0;width:100%;min-width:0;box-shadow:none;outline:none}
+.gross-eingabe span{color:var(--text2);white-space:nowrap}
+@media(max-width:640px){
+  .fenster{top:auto;bottom:0;left:0;right:0;transform:none;width:auto;border-radius:24px 24px 0 0;padding:12px 20px calc(20px + env(safe-area-inset-bottom))}
+  .fenster .griff{display:block;width:40px;height:5px;border-radius:3px;background:var(--linie);margin:0 auto 14px}
+}
+.summen-chips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 18px}
+.summen-chips>*{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border-radius:999px;background:var(--karte);font-size:13.5px;color:var(--text2);text-decoration:none}
+.summen-chips b{color:var(--text)}
+.summen-chips .punkt{display:inline-block;width:9px;height:9px;border-radius:3px}
+.summe-zeile{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap;background:var(--karte);border-radius:16px;padding:14px 18px;margin:0 0 18px}
+.summe-zeile b{font-size:22px;letter-spacing:-.02em}
+a.mini-karte{color:inherit;text-decoration:none;display:block}
+a.karte.firma-info{color:inherit;text-decoration:none;flex-wrap:nowrap}
+.firma-info .mitte{flex:1;min-width:0;display:flex;flex-direction:column}
+.firma-info .mitte b{font-size:15px}.firma-info .mitte .grau{font-size:12.5px}
+@media(max-width:640px){a.karte.firma-info .knopf{width:auto}}
+.beitrag-zeile .betrag{display:flex;flex-direction:column;align-items:flex-end;line-height:1.2}
+.beitrag-zeile .betrag .grau{font-size:12px}
+.karte.uebrig .einzahlungen .beitrag-zeile{padding:9px 0}

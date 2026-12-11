@@ -1,10 +1,11 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { useApp } from '../app';
 import { affirmationDesTages } from '../kern/affirmationen';
 import { euro } from '../kern/betraege';
 import { proMonat } from '../kern/haushalt';
 import { Icon } from '../icons';
 import { istEntsperrt } from '../kern/sperre';
+import type { FirmenIndex } from '../speicher/daten';
 import { firmaVorlage } from './firmen';
 import { neueId } from '../speicher/daten';
 
@@ -12,10 +13,18 @@ const PLAETZE = ['Daniela Nickels', 'Carsten Nickels'];
 
 export function Start() {
   const { daten, aktion, gehe } = useApp();
+  const [indizes, setIndizes] = useState<Record<string, FirmenIndex | undefined>>({});
+  useEffect(() => {
+    Promise.all(daten.firmen.map(async (f) => [f.id, await daten.indexVon(f.id).catch(() => undefined)] as const))
+      .then((l) => setIndizes(Object.fromEntries(l)));
+  }, [daten.firmen.length]);
   const [versatz, setVersatz] = useState(0);
   const h = daten.haushalt;
   const einkauf = h.einkauf.filter((e) => !e.erledigt).length;
   const fix = h.fixkosten.reduce((s, f) => s + proMonat(f), 0);
+  const monat = new Date().toISOString().slice(0, 7);
+  const einzahlung = h.beitraege.reduce((s, b) => s + b.betragCent, 0);
+  const restMonat = einzahlung ? einzahlung - fix - h.ausgaben.filter((a) => a.datum.startsWith(monat)).reduce((s, a) => s + a.betragCent, 0) : undefined;
   // Feste Plätze: Haushalt, Daniela, Carsten – sonst nichts
   const rest = [...daten.firmen];
   const nimm = (wort: string) => {
@@ -46,7 +55,7 @@ export function Start() {
           <span class="symbol"><Icon n="haus" groesse={30} /></span>
           <b>Zuhause</b>
           <span class="grau">Einkaufsliste, Ausgaben, Fixkosten</span>
-          <span class="info">{einkauf ? `${einkauf} Artikel auf der Liste` : 'Einkaufsliste ist leer'} · <span style="white-space:nowrap">Fixkosten {euro(fix)}/Monat</span></span>
+          <span class="info">{restMonat !== undefined ? <>Übrig im Monat: <span style="white-space:nowrap">{euro(restMonat)}</span></> : <>Fixkosten <span style="white-space:nowrap">{euro(fix)}/Monat</span></>}{einkauf ? ` · ${einkauf} auf der Liste` : ''}</span>
         </a>
         {plaetze.map(({ name, firma: f }) => {
           if (!f) return (
@@ -57,7 +66,7 @@ export function Start() {
               <span class="info">Öffnen</span>
             </a>
           );
-          const geladen = daten.aktiv?.firma.id === f.id ? daten.aktiv : undefined;
+          const geladen = indizes[f.id] ? { index: indizes[f.id]! } : undefined;
           const offen = geladen?.index.rechnungen.filter((r) => r.art === 'rechnung' && r.status === 'ausgestellt' && !r.bezahltAm) ?? [];
           const ueber = offen.filter((r) => r.faelligAm && r.faelligAm < new Date().toISOString().slice(0, 10)).length;
           return (

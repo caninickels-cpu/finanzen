@@ -181,6 +181,12 @@ export class Daten {
     if (firma) merkzettel.set('rechnungen.firma', firma.id);
   }
 
+  /** Rechnungsliste einer (nicht geöffneten) Firma – für die Startseite */
+  async indexVon(id: string): Promise<FirmenIndex | undefined> {
+    if (this.aktiv?.firma.id === id) return this.aktiv.index;
+    return this.jsonLesen(`firmen/${id}/index.json`);
+  }
+
   private async firmaLaden(firma: Firma): Promise<FirmenDaten> {
     const b = `firmen/${firma.id}`;
     const wartend = [...this.dateien.keys()].filter((p) => p.startsWith(`${b}/postausgang/`) && p.endsWith('.json'));

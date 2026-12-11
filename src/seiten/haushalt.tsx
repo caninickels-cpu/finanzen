@@ -10,7 +10,7 @@ import type { EinkaufEintrag } from '../kern/haushalt';
 import { Icon } from '../icons';
 import { datum } from '../ui';
 import { BelegFeld } from './belegfeld';
-import { BeitragKarte } from './privat';
+import { BeitragZeile } from './privat';
 
 const neuGewuenscht = () => new URLSearchParams(location.hash.split('?')[1] ?? '').has('neu');
 /** Feld beim Öffnen fokussieren (z. B. nach Tipp auf „+“) */
@@ -52,55 +52,37 @@ function ZuhauseUebersicht() {
   // Gemeinsames Konto: Einzahlungen beider minus Fixkosten und Ausgaben
   const einzahlung = h.beitraege.reduce((s, b) => s + b.betragCent, 0);
   const uebrig = einzahlung - gesamt;
-  const [beitraegeAuf, setBeitraegeAuf] = useState(false);
   return (
     <>
       <Kopf titel={gruss} unter={`Zuhause · ${monatsName(monat)}`} />
       <div class={`karte uebrig ${uebrig < 0 ? 'minus' : ''}`}>
         <span class="lbl">Gemeinsames Konto · übrig im {monatsName(monat).split(' ')[0]}</span>
-        <b>{einzahlung ? euro(uebrig) : '–'}</b>
+        <b>{einzahlung ? euro(uebrig) : euro(-gesamt)}</b>
+        {gesamt > 0 && <div class="anteil-balken" style="margin:14px 0 8px">
+          {teile.filter((t) => t.wert > 0).map((t) => <span class={`teil ${t.klasse}`} style={{ flex: t.wert }} title={`${t.text}: ${euro(t.wert)}`} />)}
+        </div>}
         <div class="zeilen">
-          {h.beitraege.map((b) => <div class="zeile"><span>Einzahlung {b.name.split(' ')[0]}</span><b class="plus">+ {euro(b.betragCent)}</b></div>)}
-          <a href="#/haushalt/fix"><span>Fixkosten</span><b>− {euro(fix)}</b></a>
-          <a href="#/haushalt/monat"><span>Ausgaben</span><b>− {euro(variabel)}</b></a>
+          <a href="#/haushalt/fix"><span><span class="punkt fix" /> Fixkosten</span><b>− {euro(fix)}</b></a>
+          <a href="#/haushalt/monat"><span><span class="punkt einkauf" /> Ausgaben</span><b>− {euro(variabel)}</b></a>
         </div>
-        {!einzahlung && <p class="grau" style="margin:10px 0 0">Tragt ein, wie viel jeder monatlich aufs gemeinsame Konto zahlt – dann seht ihr hier, was übrig bleibt.</p>}
-        <a class="hilfe" style="margin-top:10px" onClick={() => setBeitraegeAuf(!beitraegeAuf)}>{beitraegeAuf ? 'Fertig' : einzahlung ? 'Einzahlungen ändern' : 'Einzahlungen eintragen'}</a>
-      </div>
-      {beitraegeAuf && daten.firmen.map((f) => <BeitragKarte key={f.id} id={f.id} name={f.name} />)}
-
-      <div class="kacheln drei">
-        <a class="kachel klickbar" href="#/haushalt/monat"><div class="lbl">Ausgegeben im {monatsName(monat).split(' ')[0]}</div><div class="wert">{euro(gesamt)}</div><div class="neben">inkl. {euro(fix)} Fixkosten</div></a>
-        <a class="kachel klickbar" href="#/haushalt/einkauf"><div class="lbl">Einkaufsliste</div><div class="wert">{offen.length}</div><div class="neben">{offen.length === 1 ? 'Artikel' : 'Artikel'} offen</div></a>
-        <a class="kachel klickbar" href="#/haushalt/fix"><div class="lbl">Fixkosten</div><div class="wert">{euro(fix)}</div><div class="neben">pro Monat · {h.fixkosten.length} Posten</div></a>
-      </div>
-
-      <div class="karte">
-        <h2>Wohin das Geld diesen Monat geht</h2>
-        {gesamt > 0 ? (
-          <>
-            <div class="anteil-balken">
-              {teile.filter((t) => t.wert > 0).map((t) => <span class={`teil ${t.klasse}`} style={{ flex: t.wert }} title={`${t.text}: ${euro(t.wert)}`} />)}
-            </div>
-            <div class="anteil-legende">
-              {teile.map((t) => <div><span class={`punkt ${t.klasse}`} /><span class="grau">{t.text}</span><b>{euro(t.wert)}</b></div>)}
-            </div>
-          </>
-        ) : <p class="grau" style="margin:0">Noch nichts eingetragen. Tippt unten auf <b>+</b>, um die erste Ausgabe einzutragen.</p>}
+        <div class="einzahlungen">
+          <span class="lbl">Einzahlungen</span>
+          {daten.firmen.map((f) => <BeitragZeile karte={false} id={f.id} name={f.name} titel={f.name.split(' ')[0]} />)}
+        </div>
       </div>
 
       <div class="zwei">
-        <div class="karte">
-          <div class="leiste" style="margin:0 0 8px"><h2 style="margin:0">Einkaufsliste</h2><a class="rechts hilfe" href="#/haushalt/einkauf">Alle ansehen →</a></div>
-          {offen.length ? offen.slice(0, 6).map((e) => <div class="mini-zeile"><span class="punkt-leer" />{e.text}</div>)
+        <a class="karte mini-karte" href="#/haushalt/einkauf">
+          <div class="leiste" style="margin:0 0 8px"><h2 style="margin:0">Einkaufsliste</h2><span class="rechts grau klein">{offen.length} offen ›</span></div>
+          {offen.length ? offen.slice(0, 5).map((e) => <div class="mini-zeile"><span class="punkt-leer" />{e.text}</div>)
             : <p class="grau" style="margin:0">Alles da.</p>}
-          {offen.length > 6 && <div class="hilfe" style="margin-top:6px">+ {offen.length - 6} weitere</div>}
-        </div>
-        <div class="karte">
-          <div class="leiste" style="margin:0 0 8px"><h2 style="margin:0">Letzte Ausgaben</h2><a class="rechts hilfe" href="#/haushalt/monat">Alle ansehen →</a></div>
+          {offen.length > 5 && <div class="hilfe" style="margin-top:6px">+ {offen.length - 5} weitere</div>}
+        </a>
+        <a class="karte mini-karte" href="#/haushalt/monat">
+          <div class="leiste" style="margin:0 0 8px"><h2 style="margin:0">Letzte Ausgaben</h2><span class="rechts grau klein">Alle ›</span></div>
           {letzte.length ? letzte.map((a) => <div class="mini-zeile"><span style="flex:1">{a.wofuer}<span class="grau klein"> · {datum(a.datum)}</span></span><b>{euro(a.betragCent)}</b></div>)
             : <p class="grau" style="margin:0">Noch keine Ausgaben.</p>}
-        </div>
+        </a>
       </div>
     </>
   );
@@ -203,18 +185,14 @@ function Monat() {
   return (
     <>
       <Kopf titel="Ausgaben" unter="Was ihr im Monat ausgebt" rechts={!formOffen && <button class="knopf" onClick={() => setFormOffen(true)}><Icon n="plus" groesse={18} /> Ausgabe eintragen</button>} />
-      <div class="leiste">
-        <div class="segment" style="align-items:center">
-          <a onClick={() => setMonat(monatVerschieben(monat, -1))} aria-label="Vormonat"><Icon n="zurueck" groesse={16} /></a>
-          <span style="padding:5px 12px;font-weight:600;font-size:14px;min-width:150px;text-align:center">{monatsName(monat)}</span>
-          <a onClick={() => setMonat(monatVerschieben(monat, 1))} aria-label="Nächster Monat"><Icon n="pfeil" groesse={16} /></a>
-        </div>
+      <div class="monatswahl">
+        <button class="knopf text" onClick={() => setMonat(monatVerschieben(monat, -1))} aria-label="Vormonat"><Icon n="zurueck" groesse={18} /></button>
+        <b>{monatsName(monat)} · {euro(variabel)}</b>
+        <button class="knopf text" onClick={() => setMonat(monatVerschieben(monat, 1))} aria-label="Nächster Monat"><Icon n="pfeil" groesse={18} /></button>
       </div>
-      <div class="kacheln">
-        <div class="kachel klickbar" onClick={() => (location.hash = '/haushalt/fix')}><div class="lbl">Fixkosten</div><div class="wert">{euro(fix)}</div><div class="neben">{h.fixkosten.length} Posten, pro Monat</div></div>
-        <div class="kachel"><div class="lbl">Einkäufe</div><div class="wert">{euro(proArt('einkauf'))}</div><div class="neben">{imMonat.filter((x) => x.art === 'einkauf').length} Einträge</div></div>
-        <div class="kachel"><div class="lbl">Haus & Sonstiges</div><div class="wert">{euro(proArt('haus') + proArt('sonstiges'))}</div><div class="neben">davon Haus {euro(proArt('haus'))}</div></div>
-        <div class="kachel betont"><div class="lbl">Gesamt im Monat</div><div class="wert">{euro(fix + variabel)}</div><div class="neben">Fixkosten + Ausgaben</div></div>
+      <div class="summen-chips">
+        {AUSGABE_ARTEN.map((a) => <span><span class={`punkt ${a.wert}`} />{a.text} <b>{euro(proArt(a.wert))}</b></span>)}
+        <a href="#/haushalt/fix"><span class="punkt fix" />Fixkosten <b>{euro(fix)}</b></a>
       </div>
 
       {formOffen && <form class="karte" onSubmit={async (e) => {
@@ -282,10 +260,8 @@ export function FixkostenListe(q: FixQuelle) {
   return (
     <>
       <Kopf titel="Fixkosten" unter={q.unter} rechts={!bearb && liste.length > 0 && <button class="knopf" onClick={() => setBearb(LEER_FIX())}><Icon n="plus" groesse={18} /> Hinzufügen</button>} />
-      {liste.length > 0 && <div class="kacheln drei">
-        <div class="kachel betont"><div class="lbl">Fixkosten pro Monat</div><div class="wert">{euro(gesamt)}</div><div class="neben">jährliche Posten anteilig</div></div>
-        <div class="kachel"><div class="lbl">Pro Jahr</div><div class="wert">{euro(gesamt * 12)}</div></div>
-        <div class="kachel"><div class="lbl">Posten</div><div class="wert">{liste.length}</div></div>
+      {liste.length > 0 && <div class="summe-zeile">
+        <span><b>{euro(gesamt)}</b> pro Monat</span><span class="grau">{euro(gesamt * 12)} im Jahr · {liste.length} Posten</span>
       </div>}
       {bearb && <FixFormular key={bearb.id} f={bearb} q={q} schliessen={() => setBearb(null)} />}
       {q.extra}
