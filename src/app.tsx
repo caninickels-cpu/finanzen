@@ -265,7 +265,7 @@ export function App() {
       ) : firmenSeite && fd ? (
         <>
           <div class={`schleier ${menuOffen ? 'an' : ''}`} onClick={() => setMenuOffen(false)} />
-          <div class="rahmen">
+          <div class={`rahmen ${gesperrt ? 'gesperrt' : ''}`}>
             <aside class={`leiste-links ${menuOffen ? 'offen' : ''}`}>
               <div class="firmenkopf">
                 {fd.logo ? <img src={URL.createObjectURL(new Blob([fd.logo.bytes as BlobPart]))} alt="" style="width:34px;height:34px;object-fit:contain;border-radius:9px;background:#fff" />
@@ -304,9 +304,9 @@ export function App() {
               </nav>
               </>}
             </aside>
-            <main><div class="nur-handy"><Umschalter privat={privatSeite} /></div>{seite}</main>
+            <main>{!gesperrt && <div class="nur-handy"><Umschalter privat={privatSeite} /></div>}{seite}</main>
           </div>
-          {privatSeite ? (
+          {gesperrt ? null : privatSeite ? (
           <nav class="tableiste">
             {tab('/privat', 'start', 'Übersicht')}
             {tab('/privat/einnahmen', 'eingang', 'Einnahmen')}
