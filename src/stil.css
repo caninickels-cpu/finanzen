@@ -813,3 +813,5 @@ header.oben .marke + .zahnrad{margin-left:auto}
   .admin-kacheln.drei .admin-kachel .symbol{width:38px;height:38px;margin-bottom:4px}
   .admin-kacheln.drei .admin-kachel b{font-size:14.5px}
 }
+.einrichten-karte{border:1.5px solid rgba(214,160,80,.5);margin-top:16px}
+.einrichten-karte .pin-symbol{background:rgba(214,160,80,.18);color:#b7792b}

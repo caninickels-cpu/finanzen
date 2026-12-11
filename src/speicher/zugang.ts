@@ -139,7 +139,7 @@ export async function hatCode(name: string): Promise<boolean> {
 /** Code für den angemeldeten Benutzer speichern (ersetzt einen früheren Code). */
 export async function codeSpeichern(name: string, code: string, v: Verbindung): Promise<void> {
   const { datei, sha } = await zugangLaden();
-  if (!datei?.benutzer[await namensSchluessel(name)]) throw new Error('Benutzer nicht gefunden.');
+  if (!datei?.benutzer[await namensSchluessel(name)]) throw new Error(`Für „${name.trim()}“ ist noch keine Anmeldung für alle Geräte eingerichtet. Bitte zuerst oben einrichten.`);
   datei.codes = { ...(datei.codes ?? {}), [await namensSchluessel(codeName(name))]: await verschluesseln(codeName(name), codeNormal(code), v) };
   await zugangSchreiben(datei, sha, v, 'Wiederherstellungscode gespeichert');
 }

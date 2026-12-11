@@ -20,8 +20,9 @@ export function ZugangSeite() {
   const [anzahl, setAnzahl] = useState<number>();
   const [fenster, setFenster] = useState<Fenster>(new URLSearchParams(location.hash.split('?')[1] ?? '').has('code') ? 'code' : '');
   const [code, setCode] = useState<boolean>();
+  const [eingetragen, setEingetragen] = useState<boolean>();
   const neuLaden = () => benutzerAnzahl().then(setAnzahl).catch(() => undefined);
-  useEffect(() => { if (gh) { neuLaden(); hatCode(ich).then((x) => { setCode(x); if (x) localStorage.setItem(codeMerker(ich), 'ja'); }).catch(() => undefined); } }, []);
+  useEffect(() => { if (gh) { neuLaden(); benutzerVorhanden(ich).then(setEingetragen).catch(() => undefined); hatCode(ich).then((x) => { setCode(x); if (x) localStorage.setItem(codeMerker(ich), 'ja'); }).catch(() => undefined); } }, []);
   const zu = () => setFenster('');
 
   return (
@@ -32,11 +33,13 @@ export function ZugangSeite() {
         <span class={`rolle-chip ${admin ? 'admin' : ''}`}>{admin ? 'Admin' : 'Betrachter'}</span>
       </div>
 
+      {gh && eingetragen === false && <GeraeteEinrichten gh={gh} ich={ich} fertig={() => { setEingetragen(true); neuLaden(); }} />}
+
       <h2 class="abschnitt">Benutzer</h2>
       <div class={`admin-kacheln ${admin ? 'vier' : 'zwei'}`}>
         {admin && <Kachel icon="plus" titel="Benutzer anlegen" text="Admin oder Betrachter" aus={!gh} onClick={() => setFenster('neu')} />}
         <Kachel icon="schloss" titel="Passwort ändern" text="Für dich selbst" aus={!gh} onClick={() => setFenster('pw')} />
-        <Kachel icon="haken" titel="Notfall-Code" text={code === false ? 'Fehlt noch – jetzt erstellen' : code ? 'Eingerichtet' : 'Passwort selbst zurücksetzen'} warn={code === false} aus={!gh} onClick={() => setFenster('code')} />
+        <Kachel icon="haken" titel="Notfall-Code" text={eingetragen === false ? 'Erst oben einrichten' : code === false ? 'Fehlt noch – jetzt erstellen' : code ? 'Eingerichtet' : 'Passwort selbst zurücksetzen'} warn={code === false && eingetragen !== false} aus={!gh || eingetragen === false} onClick={() => setFenster('code')} />
         {admin && <Kachel icon="kreuz" titel="Benutzer entfernen" text={anzahl ? `${anzahl} Benutzer eingerichtet` : 'Zugang löschen'} aus={!gh} onClick={() => setFenster('weg')} />}
       </div>
       {!gh && <p class="hilfe" style="text-align:center">Im Demo-Modus lassen sich keine Benutzer verwalten.</p>}
@@ -198,5 +201,37 @@ function CodeErstellen({ gh, ich, vorhanden, fertig }: { gh: GitHubSpeicher; ich
       <p class="grau" style="margin:12px 0 14px;font-size:13.5px">Jetzt aufschreiben oder Screenshot machen – nach dem Schließen wird er nie wieder angezeigt.</p>
       <button type="button" class="knopf gross" style="width:100%;justify-content:center" onClick={fertig}>Ich habe ihn sicher aufbewahrt</button>
     </div>
+  );
+}
+
+/** Die Anmeldung gilt bisher nur auf diesem Gerät (kein Eintrag in zugang.json) – jetzt für alle Geräte einrichten. */
+function GeraeteEinrichten({ gh, ich, fertig }: { gh: GitHubSpeicher; ich: string; fertig: () => void }) {
+  const { aktion, melde } = useApp();
+  const [name, setName] = useState(ich && ich !== '–' ? ich : '');
+  const [pw1, setPw1] = useState('');
+  const [pw2, setPw2] = useState('');
+  const [fehler, setFehler] = useState<string>();
+  return (
+    <form class="karte einrichten-karte" onSubmit={async (e) => {
+      e.preventDefault(); setFehler(undefined);
+      if (!name.trim()) return setFehler('Bitte einen Benutzernamen eingeben.');
+      if (pw1.length < MIN_LAENGE) return setFehler(`Das Passwort braucht mindestens ${MIN_LAENGE} Zeichen.`);
+      if (pw1 !== pw2) return setFehler('Die beiden Passwörter stimmen nicht überein.');
+      let msg: string | undefined;
+      const ok = await aktion('Richte Anmeldung ein …', async () => {
+        try { await benutzerSpeichern(name, pw1, gh.v); return true; } catch (x) { msg = (x as Error).message; throw x; }
+      });
+      if (ok) { localStorage.setItem('finanzen.benutzer', name.trim()); melde('ok', 'Eingerichtet – jetzt klappt die Anmeldung auf jedem Gerät.'); fertig(); } else setFehler(msg);
+    }}>
+      <div class="leiste" style="margin:0 0 6px;align-items:center"><span class="pin-symbol"><Icon n="hinweis" groesse={18} /></span><h2 style="margin:0">Anmeldung für alle Geräte einrichten</h2></div>
+      <p class="grau" style="margin:0 0 12px">Deine Anmeldung ist bisher nur auf diesem Gerät gespeichert. Leg einmal Benutzername und Passwort fest – dann klappt die Anmeldung überall, und Notfall-Code und weitere Benutzer funktionieren.</p>
+      {fehler && <div class="meldung fehler">{fehler}</div>}
+      <div class="raster">
+        <div class="feld s6"><label>Benutzername</label><input type="text" value={name} autoCapitalize="none" autoComplete="username" onInput={(e) => setName((e.target as HTMLInputElement).value)} /></div>
+        <div class="feld s3"><label>Passwort (mind. {MIN_LAENGE} Zeichen)</label><input type="password" value={pw1} autoComplete="new-password" onInput={(e) => setPw1((e.target as HTMLInputElement).value)} /></div>
+        <div class="feld s3"><label>Wiederholen</label><input type="password" value={pw2} autoComplete="new-password" onInput={(e) => setPw2((e.target as HTMLInputElement).value)} /></div>
+      </div>
+      <button class="knopf" style="margin-top:14px">Einrichten</button>
+    </form>
   );
 }
