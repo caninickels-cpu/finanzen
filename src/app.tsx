@@ -121,11 +121,12 @@ export function App() {
   const [altToken] = useState<string | undefined>(() => {
     try { const v = JSON.parse(localStorage.getItem(VERBINDUNG) ?? 'null'); return v && !v.demo ? v.token : undefined; } catch { return undefined; }
   });
-  const [sitzungPruefen, setSitzungPruefen] = useState(() => sitzungVorhanden());
+  const resetLink = location.hash.startsWith('#/passwort-neu');
+  const [sitzungPruefen, setSitzungPruefen] = useState(() => !resetLink && sitzungVorhanden());
   useEffect(() => {
     try { if (JSON.parse(localStorage.getItem(VERBINDUNG) ?? 'null')?.demo) { verbinden('demo'); return; } } catch { /* egal */ }
-    // Angemeldet bleiben: gespeicherte Sitzung wiederherstellen
-    if (sitzungVorhanden()) {
+    // Angemeldet bleiben: gespeicherte Sitzung wiederherstellen (nicht beim Link aus der Passwort-E-Mail)
+    if (!resetLink && sitzungVorhanden()) {
       sitzungLaden().then(async (s) => {
         if (s) await verbinden(s.v, s.person);
         setSitzungPruefen(false);

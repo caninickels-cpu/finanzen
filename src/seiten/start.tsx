@@ -6,8 +6,7 @@ import { proMonat } from '../kern/haushalt';
 import { Icon } from '../icons';
 import { istEntsperrt } from '../kern/sperre';
 import type { FirmenIndex } from '../speicher/daten';
-import { hatCode } from '../speicher/zugang';
-import { codeMerker } from './zugang';
+import { mailMerker } from './zugang';
 import { firmaVorlage } from './firmen';
 import { neueId } from '../speicher/daten';
 
@@ -16,12 +15,14 @@ const PLAETZE = ['Daniela Nickels', 'Carsten Nickels'];
 export function Start() {
   const { daten, aktion, gehe } = useApp();
   const [indizes, setIndizes] = useState<Record<string, FirmenIndex | undefined>>({});
-  // Hinweis, solange der angemeldete Benutzer keinen Wiederherstellungscode hat (einmal geprüft, dann gemerkt)
+  // Hinweis, solange der angemeldete Benutzer keine E-Mail fürs Passwort-Zurücksetzen hinterlegt hat (einmal geprüft, dann gemerkt)
   const [codeFehlt, setCodeFehlt] = useState(false);
   useEffect(() => {
     const ich = localStorage.getItem('finanzen.benutzer') ?? '';
-    if (!ich || daten.benutzer === 'demo' || localStorage.getItem(codeMerker(ich)) === 'ja') return;
-    hatCode(ich).then((x) => { if (x) localStorage.setItem(codeMerker(ich), 'ja'); else setCodeFehlt(true); }).catch(() => undefined);
+    if (!ich || daten.benutzer === 'demo' || localStorage.getItem(mailMerker(ich)) === 'ja') return;
+    daten.einstellungLesen<{ name: string; email?: string }[]>('einstellungen/benutzer.json').then((l) => {
+      if (l?.find((b) => b.name.trim().toLowerCase() === ich.trim().toLowerCase())?.email) localStorage.setItem(mailMerker(ich), 'ja'); else setCodeFehlt(true);
+    }).catch(() => undefined);
   }, []);
   useEffect(() => {
     Promise.all(daten.firmen.map(async (f) => [f.id, await daten.indexVon(f.id).catch(() => undefined)] as const))
@@ -88,7 +89,7 @@ export function Start() {
           );
         })}
       </div>
-      {codeFehlt && <a class="hinweis-karte" href="#/zugang?code=1"><Icon n="hinweis" groesse={18} /><span><b>Notfall-Code erstellen</b> – damit du ein vergessenes Passwort selbst zurücksetzen kannst.</span></a>}
+      {codeFehlt && <a class="hinweis-karte" href="#/zugang"><Icon n="hinweis" groesse={18} /><span><b>E-Mail hinterlegen</b> – damit du ein vergessenes Passwort selbst per E-Mail zurücksetzen kannst.</span></a>}
 
     </div>
   );

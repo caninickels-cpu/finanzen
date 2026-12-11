@@ -181,6 +181,16 @@ export class Daten {
     if (firma) merkzettel.set('rechnungen.firma', firma.id);
   }
 
+  /** Kleine Einstellungsdateien im (privaten) Daten-Repository, z. B. einstellungen/benutzer.json */
+  async einstellungLesen<T>(pfad: string): Promise<T | undefined> {
+    const { dateien } = await this.gh.alleDateien();
+    return this.jsonLesen(pfad, dateien);
+  }
+
+  async einstellungAendern<T>(pfad: string, nachricht: string, fn: (alt: T | undefined) => T): Promise<void> {
+    await this.transaktion(nachricht, async (lesen) => ({ dateien: [{ pfad, inhalt: json(fn(await lesen(pfad))) }] }));
+  }
+
   /** Rechnungsliste einer (nicht geöffneten) Firma – für die Startseite */
   async indexVon(id: string): Promise<FirmenIndex | undefined> {
     if (this.aktiv?.firma.id === id) return this.aktiv.index;

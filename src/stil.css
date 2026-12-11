@@ -815,3 +815,9 @@ header.oben .marke + .zahnrad{margin-left:auto}
 }
 .einrichten-karte{border:1.5px solid rgba(214,160,80,.5);margin-top:16px}
 .einrichten-karte .pin-symbol{background:rgba(214,160,80,.18);color:#b7792b}
+.einrichten-knopf{display:flex;align-items:center;gap:12px;width:100%;font:inherit;text-align:left;cursor:pointer;color:var(--text)}
+.einrichten-knopf .mitte{flex:1;display:flex;flex-direction:column;gap:2px}.einrichten-knopf .grau{font-size:13px}
+.benutzer-liste{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.benutzer-chip{font-size:13px;color:var(--text2);background:var(--karte);border-radius:999px;padding:6px 12px}
+.benutzer-chip b{color:var(--text)}
+ol.schritte{margin:0 0 14px;padding-left:20px;display:flex;flex-direction:column;gap:8px;font-size:14.5px;line-height:1.45}

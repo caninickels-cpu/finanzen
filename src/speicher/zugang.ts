@@ -18,6 +18,10 @@ export interface ZugangDatei {
   benutzer: Record<string, Eintrag>;
   /** Wiederherstellungscodes: derselbe Schlüssel, aber mit dem Code statt dem Passwort verschlüsselt */
   codes?: Record<string, Eintrag>;
+  /** Für „Passwort vergessen per E-Mail“: dieselbe Kopie, verschlüsselt mit einem Geheimnis, das nur das Mail-Skript kennt */
+  mail?: Record<string, Eintrag>;
+  /** Adresse des E-Mail-Skripts (Google Apps Script, öffentlich) */
+  mailDienst?: string;
 }
 
 const b64 = (b: Uint8Array) => { let s = ''; for (const x of b) s += String.fromCharCode(x); return btoa(s); };
@@ -156,6 +160,38 @@ export async function mitCodeNeuesPasswort(name: string, code: string, neuesPass
   return v;
 }
 
+// ------------------------------------------------ Zurücksetzen per E-Mail ----
+const mailName = (name: string) => `${normal(name)}#mail`;
+
+export async function mailDienstLesen(): Promise<string | undefined> {
+  return (await zugangLaden()).datei?.mailDienst;
+}
+
+export async function mailDienstSetzen(url: string, v: Verbindung): Promise<void> {
+  const { datei, sha } = await zugangLaden();
+  const neu: ZugangDatei = datei ?? { version: 1, benutzer: {} };
+  neu.mailDienst = url;
+  await zugangSchreiben(neu, sha, v, 'E-Mail-Dienst eingerichtet');
+}
+
+export async function geheimnisEintragen(name: string, geheimnis: string, v: Verbindung): Promise<void> {
+  const { datei, sha } = await zugangLaden();
+  if (!datei?.benutzer[await namensSchluessel(name)]) throw new Error(`Für „${name.trim()}“ ist noch keine Anmeldung für alle Geräte eingerichtet.`);
+  datei.mail = { ...(datei.mail ?? {}), [await namensSchluessel(mailName(name))]: await verschluesseln(mailName(name), geheimnis, v) };
+  await zugangSchreiben(datei, sha, v, 'E-Mail-Zurücksetzen hinterlegt');
+}
+
+export async function mitGeheimnisNeuesPasswort(name: string, geheimnis: string, neuesPasswort: string): Promise<Verbindung> {
+  if (neuesPasswort.length < MIN_LAENGE) throw new Error(`Das neue Passwort braucht mindestens ${MIN_LAENGE} Zeichen.`);
+  const { datei } = await zugangLaden();
+  const e = datei?.mail?.[await namensSchluessel(mailName(name))];
+  if (!e) throw new Error('Dieser Link ist nicht mehr gültig. Bitte auf der Anmeldeseite neu anfordern.');
+  let v: Verbindung;
+  try { v = await entschluesseln(mailName(name), geheimnis, e); } catch { throw new Error('Dieser Link ist nicht mehr gültig. Bitte auf der Anmeldeseite neu anfordern.'); }
+  await benutzerSpeichern(name, neuesPasswort, v);
+  return v;
+}
+
 /** Benutzer entfernen (nicht den gerade angemeldeten). */
 export async function benutzerEntfernen(name: string, v: Verbindung): Promise<void> {
   const { datei, sha } = await zugangLaden();
@@ -164,5 +200,6 @@ export async function benutzerEntfernen(name: string, v: Verbindung): Promise<vo
   if (Object.keys(datei.benutzer).length <= 1) throw new Error('Der letzte Benutzer kann nicht entfernt werden.');
   delete datei.benutzer[k];
   if (datei.codes) delete datei.codes[await namensSchluessel(codeName(name))];
+  if (datei.mail) delete datei.mail[await namensSchluessel(mailName(name))];
   await zugangSchreiben(datei, sha, v, 'Anmeldung entfernt');
 }
