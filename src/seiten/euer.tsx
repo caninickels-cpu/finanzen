@@ -5,6 +5,7 @@ import { auswertung, EUER_KATEGORIEN, nettoUndSteuer, type Betriebsbuchung, type
 import { heute, neueId } from '../speicher/daten';
 import { Icon } from '../icons';
 import { BelegFeld } from './belegfeld';
+import { privatKategorie } from '../kern/privat';
 import type { Erkannt } from '../kern/belegerkennung';
 import { datum, herunterladen, Unterreiter } from '../ui';
 
@@ -72,6 +73,8 @@ function BuchungFormular({ start, schliessen }: { start: { beschreibung: string;
   const [ust, setUst] = useState<0 | 7 | 19>(klein ? 0 : 19);
   const [beleg, setBeleg] = useState<File | null>(null);
   const [autoKat, setAutoKat] = useState(false);
+  const [teils, setTeils] = useState(false);
+  const [beruflich, setBeruflich] = useState('50');
   const uebernehmen = (e: Erkannt) => {
     const felder: string[] = [];
     if (e.beschreibung) { setBeschreibung(e.beschreibung); felder.push('Titel'); }
@@ -92,9 +95,17 @@ function BuchungFormular({ start, schliessen }: { start: { beschreibung: string;
       try { cent = Math.abs(euroZuCent(betrag)); } catch (x) { return melde('fehler', (x as Error).message); }
       if (!cent || !beschreibung.trim()) return melde('fehler', 'Bitte Beschreibung und Betrag angeben.');
       if (beleg && beleg.size > 15_000_000) return melde('fehler', 'Der Beleg ist zu groß (max. 15 MB).');
-      const b: Betriebsbuchung = { id: neueId(), datum: tag, beschreibung: beschreibung.trim(), kategorie, bruttoCent: cent, ustSatz: kat.ohneUst || klein ? 0 : ust, quelle: start.quelle };
+      // Teils privat: nur der berufliche Anteil geht in die EÜR (auch nur dessen Vorsteuer), der Rest ins Privatbuch
+      const pct = teils && !kat.einnahme ? Math.min(99, Math.max(1, Math.round(Number(beruflich.replace(',', '.')) || 0))) : 100;
+      const firmaCent = Math.round((cent * pct) / 100);
+      const b: Betriebsbuchung = { id: neueId(), datum: tag, beschreibung: beschreibung.trim() + (pct < 100 ? ` (${pct} % beruflich)` : ''), kategorie, bruttoCent: firmaCent, ustSatz: kat.ohneUst || klein ? 0 : ust, quelle: start.quelle };
       const ok = await aktion('Speichere …', async () => {
         await daten.betriebSpeichern(b, beleg ? { name: beleg.name, bytes: new Uint8Array(await beleg.arrayBuffer()) } : undefined);
+        if (pct < 100) await daten.privatBuchungSpeichern('ausgabe', {
+          id: neueId(), datum: tag, text: beschreibung.trim(), betragCent: cent - firmaCent,
+          kategorie: privatKategorie(beschreibung) ?? (kategorie === 'telefon' ? 'technik' : kategorie === 'fahrzeug' ? 'auto' : 'sonstiges'),
+          notiz: `${100 - pct} % privat von ${euro(cent)} – Beleg liegt bei der Firma`, betriebId: b.id,
+        });
         return true;
       });
       if (ok) { melde('ok', 'Gespeichert.'); schliessen(); }
@@ -116,6 +127,16 @@ function BuchungFormular({ start, schliessen }: { start: { beschreibung: string;
           <select value={String(ust)} onChange={(e) => setUst(Number((e.target as HTMLSelectElement).value) as 0 | 7 | 19)}>
             <option value="19">19 %</option><option value="7">7 %</option><option value="0">keine</option></select></div>}
         {vorschau && <div class="s6 hilfe">{vorschau}</div>}
+        {!kat.einnahme && <div class="feld s6"><label>Nutzung</label>
+          <div class="segment chips">
+            <a class={!teils ? 'aktiv' : ''} onClick={() => setTeils(false)}>Nur beruflich</a>
+            <a class={teils ? 'aktiv' : ''} onClick={() => setTeils(true)}>Teils privat (z. B. Handy, Auto)</a>
+          </div></div>}
+        {teils && !kat.einnahme && <div class="feld s6 teils-zeile">
+          <span>Davon beruflich</span>
+          <input type="text" inputMode="numeric" value={beruflich} onInput={(e) => setBeruflich((e.target as HTMLInputElement).value)} style="width:70px;text-align:center" /> <span>%</span>
+          {(() => { try { const c = Math.abs(euroZuCent(betrag)); const p = Math.min(99, Math.max(1, Number(beruflich.replace(',', '.')) || 0)); const f = Math.round(c * p / 100); return c ? <span class="grau">→ Firma {euro(f)} · Privat {euro(c - f)}</span> : null; } catch { return null; } })()}
+        </div>}
       </div>
       <div class="leiste" style="margin:14px 0 0"><button class="knopf">Speichern</button></div>
     </form>

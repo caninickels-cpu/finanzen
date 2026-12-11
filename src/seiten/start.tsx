@@ -4,6 +4,7 @@ import { affirmationDesTages } from '../kern/affirmationen';
 import { euro } from '../kern/betraege';
 import { proMonat } from '../kern/haushalt';
 import { Icon } from '../icons';
+import { istEntsperrt } from '../kern/sperre';
 import { firmaVorlage } from './firmen';
 import { neueId } from '../speicher/daten';
 
@@ -52,8 +53,8 @@ export function Start() {
             <a class="startkachel" onClick={() => anlegen(name)}>
               <span class="symbol"><Icon n="firma" groesse={30} /></span>
               <b>{name}</b>
-              <span class="grau">Rechnungen, Kunden, Ausgaben, EÜR</span>
-              <span class="info">Firma öffnen</span>
+              <span class="grau">Firma & Privat</span>
+              <span class="info">Öffnen</span>
             </a>
           );
           const geladen = daten.aktiv?.firma.id === f.id ? daten.aktiv : undefined;
@@ -62,9 +63,9 @@ export function Start() {
           return (
             <a class="startkachel" onClick={() => oeffnen(f.id)}>
               <span class="symbol"><Icon n="firma" groesse={30} /></span>
-              <b>{f.name}</b>
-              <span class="grau">Rechnungen, Kunden, Ausgaben, EÜR</span>
-              <span class="info">{geladen ? (ueber ? `${ueber} überfällig – bitte mahnen` : offen.length ? `${offen.length} offene Rechnung${offen.length === 1 ? '' : 'en'} · ${euro(offen.reduce((s, r) => s + r.bruttoCent, 0))}` : 'keine offenen Rechnungen') : 'Firma öffnen'}</span>
+              <b>{f.name}{f.sperre && <span class="kachel-schloss" title="Mit PIN geschützt"><Icon n="schloss" groesse={16} /></span>}</b>
+              <span class="grau">Firma & Privat</span>
+              <span class="info">{f.sperre && !istEntsperrt(f.id) ? 'Mit PIN geschützt' : geladen ? (ueber ? `${ueber} überfällig – bitte mahnen` : offen.length ? `${offen.length} offene Rechnung${offen.length === 1 ? '' : 'en'} · ${euro(offen.reduce((s, r) => s + r.bruttoCent, 0))}` : 'keine offenen Rechnungen') : 'Firma öffnen'}</span>
             </a>
           );
         })}

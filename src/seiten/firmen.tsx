@@ -115,7 +115,7 @@ export function FirmaFormular({ id, neu, start }: { id?: string; neu?: boolean; 
     setSpeicherFehler(undefined);
     let fehlerText: string | undefined;
     const ok = await aktion('Speichere Firma …', async () => {
-      try { await daten.firmaSpeichern(x, logo); return true; } catch (err) { fehlerText = (err as Error).message; throw err; }
+      try { const akt = daten.firmen.find((y) => y.id === x.id); await daten.firmaSpeichern(akt ? { ...x, produkte: akt.produkte, sperre: akt.sperre } : x, logo); return true; } catch (err) { fehlerText = (err as Error).message; throw err; }
     });
     if (!ok) { setSpeicherFehler(fehlerText ?? 'Unbekannter Fehler'); window.scrollTo(0, 0); return; }
     localStorage.removeItem(ENTWURF);

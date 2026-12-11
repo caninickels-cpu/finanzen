@@ -22,7 +22,7 @@ function useFokus<T extends HTMLElement>(an: boolean) {
 export function Haushalt({ reiter }: { reiter?: string }) {
   if (reiter === 'einkauf') return <><Kopf titel="Einkaufsliste" unter="Was ihr beide noch besorgen wollt" /><Einkaufsliste /></>;
   if (reiter === 'monat') return <Monat />;
-  if (reiter === 'fix') return <FixkostenListe />;
+  if (reiter === 'fix') return <ZuhauseFix />;
   return <ZuhauseUebersicht />;
 }
 
@@ -250,20 +250,27 @@ function Monat() {
 // ------------------------------------------------------------- Fixkosten ----
 const LEER_FIX = (): Fixkosten => ({ id: neueId(), name: '', betragCent: 0, intervall: 'monatlich', gruppe: 'wohnen' });
 
-function FixkostenListe() {
+function ZuhauseFix() {
   const { daten } = useApp();
-  const liste = daten.haushalt.fixkosten;
+  return <FixkostenListe liste={daten.haushalt.fixkosten} speichern={(f) => daten.fixkostenSpeichern(f)} loeschen={(id) => daten.fixkostenLoeschen(id)} unter="Was regelmäßig abgeht" />;
+}
+
+export interface FixQuelle { liste: Fixkosten[]; speichern: (f: Fixkosten) => Promise<void>; loeschen: (id: string) => Promise<void>; unter: string; extra?: preact.ComponentChildren }
+
+export function FixkostenListe(q: FixQuelle) {
+  const { liste } = q;
   const [bearb, setBearb] = useState<Fixkosten | null>(neuGewuenscht() ? LEER_FIX() : null);
   const gesamt = liste.reduce((s, f) => s + proMonat(f), 0);
   return (
     <>
-      <Kopf titel="Fixkosten" unter="Was regelmäßig abgeht" rechts={!bearb && liste.length > 0 && <button class="knopf" onClick={() => setBearb(LEER_FIX())}><Icon n="plus" groesse={18} /> Hinzufügen</button>} />
+      <Kopf titel="Fixkosten" unter={q.unter} rechts={!bearb && liste.length > 0 && <button class="knopf" onClick={() => setBearb(LEER_FIX())}><Icon n="plus" groesse={18} /> Hinzufügen</button>} />
       {liste.length > 0 && <div class="kacheln drei">
         <div class="kachel betont"><div class="lbl">Fixkosten pro Monat</div><div class="wert">{euro(gesamt)}</div><div class="neben">jährliche Posten anteilig</div></div>
         <div class="kachel"><div class="lbl">Pro Jahr</div><div class="wert">{euro(gesamt * 12)}</div></div>
         <div class="kachel"><div class="lbl">Posten</div><div class="wert">{liste.length}</div></div>
       </div>}
-      {bearb && <FixFormular key={bearb.id} f={bearb} schliessen={() => setBearb(null)} />}
+      {bearb && <FixFormular key={bearb.id} f={bearb} q={q} schliessen={() => setBearb(null)} />}
+      {q.extra}
       {FIX_GRUPPEN.map((g) => {
         const teil = liste.filter((f) => f.gruppe === g.wert);
         if (!teil.length) return null;
@@ -293,18 +300,18 @@ function FixkostenListe() {
   );
 }
 
-function FixFormular({ f, schliessen }: { f: Fixkosten; schliessen: () => void }) {
-  const { daten, aktion, melde } = useApp();
+function FixFormular({ f, q, schliessen }: { f: Fixkosten; q: FixQuelle; schliessen: () => void }) {
+  const { aktion, melde } = useApp();
   const [x, setX] = useState(f);
   const [betrag, setBetrag] = useState(f.betragCent ? euro(f.betragCent, false) : '');
-  const vorhanden = daten.haushalt.fixkosten.some((y) => y.id === f.id);
+  const vorhanden = q.liste.some((y) => y.id === f.id);
   return (
     <form class="karte" onSubmit={async (e) => {
       e.preventDefault();
       let cent: number;
       try { cent = Math.abs(euroZuCent(betrag)); } catch (y) { return melde('fehler', (y as Error).message); }
       if (!cent || !x.name.trim()) return melde('fehler', 'Bitte Bezeichnung und Betrag angeben.');
-      if (await aktion('Speichere …', async () => { await daten.fixkostenSpeichern({ ...x, name: x.name.trim(), betragCent: cent }); return true; })) schliessen();
+      if (await aktion('Speichere …', async () => { await q.speichern({ ...x, name: x.name.trim(), betragCent: cent }); return true; })) schliessen();
     }}>
       <div class="leiste"><h2 style="margin:0">{vorhanden ? 'Fixkosten bearbeiten' : 'Neue Fixkosten'}</h2>
         <div class="rechts"><button type="button" class="weg" onClick={schliessen} aria-label="Schließen"><Icon n="kreuz" groesse={18} /></button></div></div>
@@ -322,7 +329,7 @@ function FixFormular({ f, schliessen }: { f: Fixkosten; schliessen: () => void }
       <div class="leiste" style="margin:14px 0 0">
         <button class="knopf">Speichern</button>
         {vorhanden && <button type="button" class="knopf gefahr" style="margin-left:auto" onClick={async () => {
-          if (confirm(`„${f.name}“ löschen?`) && await aktion('Lösche …', async () => { await daten.fixkostenLoeschen(f.id); return true; })) schliessen();
+          if (confirm(`„${f.name}“ löschen?`) && await aktion('Lösche …', async () => { await q.loeschen(f.id); return true; })) schliessen();
         }}><Icon n="papierkorb" groesse={16} /> Löschen</button>}
       </div>
     </form>

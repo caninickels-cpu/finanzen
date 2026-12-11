@@ -648,3 +648,45 @@ a.kachel{text-decoration:none;color:inherit}
 .plus-foto svg{color:var(--blau-dunkel)}
 .dreher{width:22px;height:22px;border-radius:50%;border:2.5px solid var(--blau-hell);border-top-color:var(--blau);animation:drehen .8s linear infinite;flex:none}
 @keyframes drehen{to{transform:rotate(360deg)}}
+
+/* ============ Privat: Umschalter Firma | Privat, Übersicht ============ */
+.umschalter{display:flex;gap:2px;padding:3px;background:rgba(196,112,94,.08);border-radius:12px;margin:0 0 14px}
+.umschalter a{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;padding:8px 6px;border-radius:9px;color:var(--text2);font-weight:600;font-size:14px;text-decoration:none}
+.umschalter a.aktiv{background:var(--karte);color:var(--blau-dunkel);box-shadow:0 1px 3px rgba(90,60,40,.12)}
+.nur-handy{display:none}
+@media(max-width:900px){.nur-handy{display:block}aside.leiste-links .umschalter{display:none}}
+.monatswahl{display:flex;align-items:center;justify-content:space-between;gap:10px;background:rgba(196,112,94,.08);border-radius:14px;padding:4px;margin:0 0 16px}
+.monatswahl b{font-size:15px}
+.karte.uebrig{display:flex;flex-direction:column;gap:2px}
+.karte.uebrig .lbl{font-size:13.5px;color:var(--text2)}
+.karte.uebrig>b{font-size:34px;letter-spacing:-.03em;color:var(--gruen)}
+.karte.uebrig.minus>b{color:var(--rot)}
+.karte.uebrig .zeilen{display:flex;flex-direction:column;margin-top:12px;border-top:1px solid var(--linie2)}
+.karte.uebrig .zeilen a{display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--linie2);color:var(--text);text-decoration:none;font-size:14.5px}
+.karte.uebrig .zeilen a:last-child{border-bottom:0}
+b.plus,td.plus{color:var(--gruen)}
+.firma-info{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.firma-info .symbol{display:grid;place-items:center;width:42px;height:42px;border-radius:13px;background:var(--blau-hell);color:var(--blau-dunkel);flex:none}
+.firma-info b{display:block;font-size:15px}.firma-info .grau{display:block;font-size:13px;margin-top:2px}
+.segment.chips{display:flex;flex-wrap:wrap;gap:6px;background:none;padding:0;overflow:visible}
+.segment.chips a{flex:none;border:1px solid var(--linie);border-radius:999px;padding:6px 12px;background:var(--karte);font-size:13.5px}
+.segment.chips a.aktiv{background:var(--blau-hell);border-color:transparent;color:var(--blau-dunkel);box-shadow:none}
+.teil.p3,.punkt.p3{background:#b9a48f}.teil.p4,.punkt.p4{background:#8f9f86}.teil.p5,.punkt.p5{background:#c99a6b}
+.teil.p6,.punkt.p6{background:#a7b6c2}.teil.p7,.punkt.p7{background:#c7a0b0}.teil.p8,.punkt.p8{background:#9a8c80}
+.teils-zeile{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:14px}
+
+/* PIN-Sperre */
+.sperre{max-width:340px;margin:8vh auto 0;text-align:center}
+.sperre .schloss{display:inline-grid;place-items:center;width:68px;height:68px;border-radius:22px;background:var(--blau-hell);color:var(--blau-dunkel);margin-bottom:14px}
+.sperre h1{margin:0 0 4px}
+.sperre input{width:100%;text-align:center;font-size:24px;letter-spacing:.35em;padding:14px;margin:18px 0 12px}
+.sperre input.falsch{border-color:var(--rot);animation:wackeln .3s}
+.sperre .fehlertext{color:var(--rot);margin:-4px 0 12px;font-size:14px}
+@keyframes wackeln{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+.rahmen:has(.sperre) aside.leiste-links{display:none}
+.rahmen:has(.sperre) main{margin-left:0}
+body:has(.sperre) .tableiste,main:has(.sperre) .nur-handy{display:none}
+.kachel-schloss{display:inline-flex;vertical-align:middle;margin-left:8px;color:var(--blau)}
+.feld.teils-zeile{flex-direction:row;align-items:center}
+.firma-info>div{flex:1 1 200px;min-width:0}
+@media(max-width:640px){.firma-info .knopf{width:100%;justify-content:center}}

@@ -22,6 +22,7 @@ import { standardText, zielTage } from '../kern/texte';
 import { mahnBrief, type Mahnung } from '../kern/mahnung';
 import { abgleich, liesKontoauszug, type Umsatz } from '../kern/bank';
 import type { EinkaufEintrag, Fixkosten, HaushaltAusgabe } from '../kern/haushalt';
+import { LEERES_BUCH, type PrivatArt, type PrivatBuch, type PrivatBuchung } from '../kern/privat';
 import type { Betriebsbuchung } from '../kern/euer';
 
 export interface HaushaltDaten {
@@ -102,6 +103,8 @@ export interface FirmenDaten {
   angebote: Rechnung[];
   sicherungen: SicherungEintrag[];
   index: FirmenIndex;
+  /** Privates Finanzbuch der Person hinter der Firma */
+  privat: PrivatBuch;
   logo?: { bytes: Uint8Array; typ: 'png' | 'jpg' };
 }
 
@@ -191,6 +194,7 @@ export class Daten {
     const betrieb: Betriebsbuchung[] = (await this.jsonLesen(`${b}/betrieb.json`)) ?? [];
     const angebote: Rechnung[] = (await this.jsonLesen(`${b}/angebote.json`)) ?? [];
     const sicherungen: SicherungEintrag[] = (await this.jsonLesen(`${b}/sicherungen.json`)) ?? [];
+    const privat: PrivatBuch = { ...LEERES_BUCH, ...((await this.jsonLesen(`${b}/privat.json`)) ?? {}) };
     const versandListe: VersandEintrag[] = [
       ...auftraege.map((a: any) => ({ id: a.id, rechnung: a.rechnung, an: a.an, betreff: a.betreff, status: 'wartet' as const, zeit: a.erstellt })),
       ...((versand as VersandEintrag[]) ?? []),
@@ -200,7 +204,7 @@ export class Daten {
       const sha = this.dateien.get(`${b}/logo.${typ}`);
       if (sha) logo = { bytes: await this.gh.blobBytes(sha), typ };
     }
-    return { firma, kunden: kunden ?? [], entwuerfe: entwuerfe ?? [], index: index ?? structuredClone(LEER_INDEX), eingang: eingang ?? [], bank: bank ?? [], versand: versandListe, betrieb, angebote, sicherungen, logo };
+    return { firma, kunden: kunden ?? [], entwuerfe: entwuerfe ?? [], index: index ?? structuredClone(LEER_INDEX), eingang: eingang ?? [], bank: bank ?? [], versand: versandListe, betrieb, angebote, sicherungen, privat, logo };
   }
 
   /** Führt eine Änderung als einen Commit aus; bei Konflikt mit frischem Stand bis zu 3x wiederholen. */
@@ -559,6 +563,41 @@ export class Daten {
 
   async einkaufAendern(nachricht: string, fn: (liste: EinkaufEintrag[]) => EinkaufEintrag[]): Promise<void> {
     await this.haushaltAendern(`Einkaufsliste: ${nachricht}`, 'einkauf', fn);
+  }
+
+  // ---------------------------------------------------- Privatbuch ----
+  async privatAendern(nachricht: string, fn: (b: PrivatBuch) => PrivatBuch): Promise<void> {
+    const fd = this.aktiv!;
+    const pfad = `firmen/${fd.firma.id}/privat.json`;
+    await this.transaktion(`Privat ${fd.firma.name}: ${nachricht}`, async (lesen) => {
+      const buch: PrivatBuch = { ...LEERES_BUCH, ...((await lesen(pfad)) ?? {}) };
+      return { dateien: [{ pfad, inhalt: json(fn(buch)) }] };
+    });
+  }
+
+  async privatBuchungSpeichern(art: PrivatArt, x: PrivatBuchung): Promise<void> {
+    const feld = art === 'einnahme' ? 'einnahmen' : 'ausgaben';
+    await this.privatAendern(`${art === 'einnahme' ? 'Einnahme' : 'Ausgabe'}: ${x.text}`, (b) => {
+      const l = b[feld];
+      const neu = l.some((y) => y.id === x.id) ? l.map((y) => (y.id === x.id ? x : y)) : [x, ...l];
+      return { ...b, [feld]: neu.sort((p, q) => q.datum.localeCompare(p.datum)) };
+    });
+  }
+
+  async privatBuchungLoeschen(art: PrivatArt, id: string): Promise<void> {
+    const feld = art === 'einnahme' ? 'einnahmen' : 'ausgaben';
+    await this.privatAendern('Eintrag gelöscht', (b) => ({ ...b, [feld]: b[feld].filter((y) => y.id !== id) }));
+  }
+
+  async privatFixSpeichern(f: Fixkosten): Promise<void> {
+    await this.privatAendern(`Fixkosten: ${f.name}`, (b) => {
+      const neu = b.fixkosten.some((y) => y.id === f.id) ? b.fixkosten.map((y) => (y.id === f.id ? f : y)) : [...b.fixkosten, f];
+      return { ...b, fixkosten: neu.sort((p, q) => p.gruppe.localeCompare(q.gruppe) || p.name.localeCompare(q.name, 'de')) };
+    });
+  }
+
+  async privatFixLoeschen(id: string): Promise<void> {
+    await this.privatAendern('Fixkosten gelöscht', (b) => ({ ...b, fixkosten: b.fixkosten.filter((y) => y.id !== id) }));
   }
 
   // ------------------------------------------------- EÜR / Betrieb ----

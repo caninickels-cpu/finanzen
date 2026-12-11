@@ -20,6 +20,9 @@ import { Archiv } from './seiten/archiv';
 import { Bank } from './seiten/bank';
 import { Haushalt } from './seiten/haushalt';
 import { ProdukteListe } from './seiten/produkte';
+import { Privat } from './seiten/privat';
+import { PinEinstellung, SperrBildschirm } from './seiten/sperre';
+import { entsperren, istEntsperrt } from './kern/sperre';
 import { BelegSchnell } from './seiten/belegfeld';
 import { Betriebsausgaben, Euer } from './seiten/euer';
 import { Start } from './seiten/start';
@@ -72,6 +75,7 @@ export function App() {
   const [startFehler, setStartFehler] = useState<string>();
   const [menuOffen, setMenuOffen] = useState(false);
   const [plusOffen, setPlusOffen] = useState(false);
+  const [, setEntsperrtTick] = useState(0);
   useEffect(() => { setPlusOffen(false); }, [route]);
 
   const melde: AppKontext['melde'] = (art, text) => {
@@ -165,7 +169,7 @@ export function App() {
 
   const fd = daten.aktiv;
   const [teil0, teil1, teil2] = route.split('?')[0].split('/').filter(Boolean);
-  const firmenSeite = ['firma', 'produkte', 'kunden', 'angebote', 'rechnungen', 'eingang', 'bank', 'archiv', 'ausgaben', 'euer', 'einstellungen', 'briefpapier'].includes(teil0 ?? '');
+  const firmenSeite = ['firma', 'privat', 'produkte', 'kunden', 'angebote', 'rechnungen', 'eingang', 'bank', 'archiv', 'ausgaben', 'euer', 'einstellungen', 'briefpapier'].includes(teil0 ?? '');
   let seite;
   if (!teil0) seite = <Start />;
   else if (teil0 === 'haushalt') seite = <Haushalt key={teil1 ?? 'start'} reiter={teil1} />;
@@ -173,11 +177,12 @@ export function App() {
   else if (teil0 === 'firmen') seite = teil1 === 'neu' ? <FirmaFormular neu /> : teil1 ? <FirmaFormular id={teil1} /> : <FirmenListe />;
   else if (firmenSeite && !fd) seite = <FirmaFormular neu />;
   else if (teil0 === 'firma') seite = <Uebersicht />;
-  else if (teil0 === 'einstellungen') seite = <FirmaFormular key="daten" id={fd!.firma.id} />;
+  else if (teil0 === 'einstellungen') seite = <><FirmaFormular key="daten" id={fd!.firma.id} /><PinEinstellung /></>;
   else if (teil0 === 'briefpapier') seite = <FirmaFormular key="brief" id={fd!.firma.id} start="briefpapier" />;
   else if (teil0 === 'kunden') seite = !teil1 ? <KundenListe /> : teil1 === 'neu' ? <KundeFormular /> : teil2 === 'bearbeiten' ? <KundeFormular id={teil1} /> : <KundeAkte id={teil1} />;
   else if (teil0 === 'angebote') seite = !teil1 ? <AngeboteListe /> : teil1 === 'entwurf' ? <RechnungEditor key={teil2 ?? 'neu'} id={teil2} angebot /> : <AngebotAnsicht id={teil1} />;
   else if (teil0 === 'rechnungen') seite = !teil1 ? <RechnungenListe /> : teil1 === 'entwurf' ? <RechnungEditor id={teil2} /> : <RechnungAnsicht nummer={teil1} />;
+  else if (teil0 === 'privat') seite = <Privat key={route} teil={teil1} />;
   else if (teil0 === 'produkte') seite = <ProdukteListe key={route} />;
   else if (teil0 === 'eingang') seite = <Eingang />;
   else if (teil0 === 'archiv') seite = <Archiv />;
@@ -186,7 +191,11 @@ export function App() {
   else if (teil0 === 'euer') seite = <Euer />;
   else seite = <div class="karte leer">Seite nicht gefunden.</div>;
 
-  const pfadJetzt = '/' + (teil0 ?? '') + (teil0 === 'haushalt' && teil1 ? '/' + teil1 : '');
+  const pfadJetzt = '/' + (teil0 ?? '') + ((teil0 === 'haushalt' || teil0 === 'privat') && teil1 ? '/' + teil1 : '');
+  const privatSeite = teil0 === 'privat';
+  const gesperrt = !!(firmenSeite && fd?.firma.sperre && !istEntsperrt(fd.firma.id));
+  if (firmenSeite && fd?.firma.sperre && !gesperrt) entsperren(fd.firma.id); // Aktivität verlängert die Entsperrung
+  if (gesperrt) seite = <SperrBildschirm weiter={() => setEntsperrtTick((t) => t + 1)} />;
   const offen = fd ? fd.index.rechnungen.filter((x) => x.art === 'rechnung' && x.status === 'ausgestellt' && !x.bezahltAm).length : 0;
   const istAktiv = (pfad: string, auch: string[] = []) => [pfad, ...auch].includes(pfadJetzt);
   const link = (pfad: string, icon: IconName, text: string, zahl?: number, auch?: string[]) => (
@@ -263,6 +272,18 @@ export function App() {
                   : <div class="logo">{fd.firma.name.trim().charAt(0).toUpperCase()}</div>}
                 <b style="font-size:14.5px;flex:1;min-width:0">{fd.firma.name}</b>
               </div>
+              <Umschalter privat={privatSeite} />
+              {privatSeite ? <>
+              <a class="knopf neu-knopf" href="#/privat/ausgaben?neu=1" onClick={() => setMenuOffen(false)}><Icon n="plus" groesse={18} /> Ausgabe eintragen</a>
+              <nav>
+                <div class="navgruppe">{link('/privat', 'start', 'Übersicht')}</div>
+                <div class="navgruppe"><div class="titel">Privat</div>
+                  {link('/privat/einnahmen', 'eingang', 'Einnahmen')}
+                  {link('/privat/ausgaben', 'euro', 'Ausgaben')}
+                  {link('/privat/fix', 'wiederholen', 'Fixkosten')}
+                </div>
+              </nav>
+              </> : <>
               <a class="knopf neu-knopf" href="#/rechnungen/entwurf" onClick={() => setMenuOffen(false)}><Icon n="plus" groesse={18} /> Neue Rechnung</a>
               <nav>
                 <div class="navgruppe">{link('/firma', 'start', 'Übersicht')}</div>
@@ -281,9 +302,19 @@ export function App() {
                 </div>
                 <div class="navgruppe">{link('/einstellungen', 'einstellungen', 'Einstellungen', 0, ['/briefpapier'])}</div>
               </nav>
+              </>}
             </aside>
-            <main>{seite}</main>
+            <main><div class="nur-handy"><Umschalter privat={privatSeite} /></div>{seite}</main>
           </div>
+          {privatSeite ? (
+          <nav class="tableiste">
+            {tab('/privat', 'start', 'Übersicht')}
+            {tab('/privat/einnahmen', 'eingang', 'Einnahmen')}
+            <button class={`tab plus ${plusOffen ? 'an' : ''}`} onClick={() => setPlusOffen(!plusOffen)} aria-label="Neu"><span><Icon n="plus" groesse={24} /></span></button>
+            {tab('/privat/ausgaben', 'euro', 'Ausgaben')}
+            {tab('/privat/fix', 'wiederholen', 'Fixkosten')}
+          </nav>
+          ) : (
           <nav class="tableiste">
             {tab('/firma', 'start', 'Übersicht')}
             {tab('/rechnungen', 'rechnung', 'Rechnungen', ['/angebote', '/kunden', '/produkte'])}
@@ -291,14 +322,23 @@ export function App() {
             {tab('/ausgaben', 'beleg', 'Ausgaben', ['/eingang'])}
             <button class={`tab ${menuOffen ? 'aktiv' : ''}`} onClick={() => { setPlusOffen(false); setMenuOffen(!menuOffen); }}><Icon n="mehr" groesse={24} stil="stroke-width:2" /><span>Mehr</span></button>
           </nav>
+          )}
           {plusOffen && (
             <>
               <div class="schleier an" onClick={() => setPlusOffen(false)} />
               <div class="plusblatt" onClick={(e) => { if (!(e.target as HTMLElement).closest('.plus-foto')) setPlusOffen(false); }}>
+                {privatSeite ? <>
+                <BelegSchnell ziel="/privat/ausgaben?neu=1&foto=1" />
+                <a href="#/privat/ausgaben?neu=1"><Icon n="euro" /> Ausgabe eintragen</a>
+                <a href="#/privat/einnahmen?neu=1"><Icon n="eingang" /> Einnahme eintragen</a>
+                <a href="#/privat/einnahmen?neu=1&entnahme=1"><Icon n="firma" /> Entnahme aus Firma</a>
+                <a href="#/privat/fix?neu=1"><Icon n="wiederholen" /> Fixkosten anlegen</a>
+                </> : <>
                 <a href="#/rechnungen/entwurf"><Icon n="rechnung" /> Neue Rechnung</a>
                 <a href="#/angebote/entwurf"><Icon n="liste" /> Neues Angebot</a>
                 <a href="#/ausgaben?neu=1"><Icon n="beleg" /> Ausgabe erfassen</a>
                 <BelegSchnell ziel="/ausgaben?neu=1&foto=1" />
+                </>}
                 <a href="#/kunden/neu"><Icon n="kunden" /> Neuer Kunde</a>
               </div>
             </>
@@ -314,5 +354,15 @@ export function App() {
       </div>
       {lade && <div class="lade"><span>{lade}</span></div>}
     </Ktx.Provider>
+  );
+}
+
+/** Umschalter oben im Personen-Bereich: Firma | Privat */
+function Umschalter({ privat }: { privat: boolean }) {
+  return (
+    <div class="umschalter">
+      <a href="#/firma" class={!privat ? 'aktiv' : ''}><Icon n="firma" groesse={16} /> Firma</a>
+      <a href="#/privat" class={privat ? 'aktiv' : ''}><Icon n="haus" groesse={16} /> Privat</a>
+    </div>
   );
 }
