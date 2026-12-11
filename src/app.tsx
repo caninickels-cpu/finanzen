@@ -218,7 +218,7 @@ export function App() {
     <Ktx.Provider value={ktx}>
       {daten.nurLesen && <style>{'.tableiste .plus,.neu-knopf,.plusblatt,.beleg-leiste,.kopfzeile .rechts .knopf,.bezahlt-knopf,.aktionsleiste{display:none!important}'}</style>}
       <header class="oben">
-        <a class="marke" href="#/"><span class="logo" style="font-size:11.5px;letter-spacing:-.02em">C&amp;D</span><span>Finanzen Cani &amp; Dani</span></a>
+        <a class="marke" href="#/"><span class="logo" style="font-size:11.5px;letter-spacing:-.02em">C&amp;D</span><span>C&amp;D Finanzen</span></a>
         {bereichAktiv !== 'start' && <a class="nachhause" href="#/"><Icon n="start" groesse={17} /> <span>Startseite</span></a>}
         <a class="abmelden" onClick={async () => { await sitzungVergessen(); location.reload(); }} title="Abmelden"><Icon n="schloss" groesse={17} /> <span>Abmelden</span></a>
       </header>

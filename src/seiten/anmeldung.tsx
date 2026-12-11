@@ -15,7 +15,7 @@ function Kopf() {
   return (
     <div style="display:flex;align-items:center;gap:14px;margin-bottom:24px">
       <div class="logo" style="width:52px;height:52px;border-radius:14px;font-size:18px;letter-spacing:-.02em">C&amp;D</div>
-      <div><h1>Finanzen Cani &amp; Dani</h1><p class="unter">Haushalt &amp; Firmen</p></div>
+      <div><h1>C&amp;D Finanzen</h1><p class="unter">Zuhause, Firmen &amp; Privat</p></div>
     </div>
   );
 }
