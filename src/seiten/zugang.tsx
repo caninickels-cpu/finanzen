@@ -44,17 +44,6 @@ export function ZugangSeite() {
       </div>
       {!gh && <p class="hilfe" style="text-align:center">Im Demo-Modus lassen sich keine Benutzer verwalten.</p>}
 
-      {admin && <>
-        <h2 class="abschnitt">Bereiche einstellen</h2>
-        <div class="admin-kacheln drei">
-          {daten.firmen.map((f) => (
-            <Kachel icon="firma" titel={f.name.split(' ')[0]} text={f.sperre ? 'PIN an' : 'Firma & PIN'} onClick={async () => {
-              if (await aktion('Öffne …', async () => { if (daten.aktiv?.firma.id !== f.id) await daten.laden(f.id); return true; })) gehe('/einstellungen');
-            }} />
-          ))}
-          <Kachel icon="haus" titel="Zuhause" text="Fixkosten" onClick={() => gehe('/haushalt/fix')} />
-        </div>
-      </>}
 
       <div class="admin-fuss">
         <button type="button" class="knopf zweit" onClick={async () => { await sitzungVergessen(); location.reload(); }}><Icon n="schloss" groesse={16} /> Abmelden</button>
