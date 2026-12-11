@@ -21,7 +21,7 @@ import { Bank } from './seiten/bank';
 import { Haushalt } from './seiten/haushalt';
 import { ProdukteListe } from './seiten/produkte';
 import { Privat } from './seiten/privat';
-import { PinEinstellung, SperrBildschirm } from './seiten/sperre';
+import { SperrBildschirm } from './seiten/sperre';
 import { entsperren, istEntsperrt } from './kern/sperre';
 import { BelegSchnell } from './seiten/belegfeld';
 import { Betriebsausgaben, Euer } from './seiten/euer';
@@ -177,7 +177,7 @@ export function App() {
   else if (teil0 === 'firmen') seite = teil1 === 'neu' ? <FirmaFormular neu /> : teil1 ? <FirmaFormular id={teil1} /> : <FirmenListe />;
   else if (firmenSeite && !fd) seite = <FirmaFormular neu />;
   else if (teil0 === 'firma') seite = <Uebersicht />;
-  else if (teil0 === 'einstellungen') seite = <><FirmaFormular key="daten" id={fd!.firma.id} /><PinEinstellung /></>;
+  else if (teil0 === 'einstellungen') seite = <FirmaFormular key="daten" id={fd!.firma.id} />;
   else if (teil0 === 'briefpapier') seite = <FirmaFormular key="brief" id={fd!.firma.id} start="briefpapier" />;
   else if (teil0 === 'kunden') seite = !teil1 ? <KundenListe /> : teil1 === 'neu' ? <KundeFormular /> : teil2 === 'bearbeiten' ? <KundeFormular id={teil1} /> : <KundeAkte id={teil1} />;
   else if (teil0 === 'angebote') seite = !teil1 ? <AngeboteListe /> : teil1 === 'entwurf' ? <RechnungEditor key={teil2 ?? 'neu'} id={teil2} angebot /> : <AngebotAnsicht id={teil1} />;

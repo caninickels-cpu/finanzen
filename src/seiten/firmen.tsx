@@ -7,6 +7,7 @@ import { heute, neueId, plusTage } from '../speicher/daten';
 import { NUMMER_FORMATE, STANDARD_FORMAT, format as nummernFormat, kreis, mitJahr, naechsteLfd, pruefeFormat, rechnungsnummer } from '../kern/nummer';
 import { Feld, pdfUrl } from '../ui';
 import { Icon } from '../icons';
+import { PinEinstellung } from './sperre';
 import { bankZuIban, ibanGueltig } from '../kern/bic';
 import { PdfFenster } from '../pdfvorschau';
 import { MAHNSTUFEN, mahnEinstellungen } from '../kern/mahnung';
@@ -168,6 +169,7 @@ export function FirmaFormular({ id, neu, start }: { id?: string; neu?: boolean; 
       </div>
 
       {reiter === 'daten' && <>
+        {vorhanden && <PinEinstellung />}
         <div class="karte"><h2>Anschrift & Kontakt</h2><div class="raster">
           <Feld label="Firmenname" wert={f.name} setze={s('name')} breite={4} pflicht />
           <Feld label="Inhaber/in" wert={f.inhaber} setze={s('inhaber')} />

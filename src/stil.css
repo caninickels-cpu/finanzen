@@ -737,3 +737,4 @@ a.karte.firma-info{color:inherit;text-decoration:none;flex-wrap:nowrap}
 .beitrag-zeile .betrag{display:flex;flex-direction:column;align-items:flex-end;line-height:1.2}
 .beitrag-zeile .betrag .grau{font-size:12px}
 .karte.uebrig .einzahlungen .beitrag-zeile{padding:9px 0}
+.pin-karte .pin-symbol{display:grid;place-items:center;width:34px;height:34px;border-radius:11px;background:var(--blau-hell);color:var(--blau-dunkel)}
