@@ -46,6 +46,9 @@ export interface HaushaltAusgabe {
   notiz?: string;
 }
 
+/** Monatlicher Beitrag einer Person aufs gemeinsame Konto (id = Firma der Person) */
+export interface Beitrag { id: string; name: string; betragCent: number }
+
 export interface EinkaufEintrag {
   id: string;
   text: string;

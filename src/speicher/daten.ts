@@ -21,7 +21,7 @@ import { kreis, naechsteLfd, rechnungsnummer } from '../kern/nummer';
 import { standardText, zielTage } from '../kern/texte';
 import { mahnBrief, type Mahnung } from '../kern/mahnung';
 import { abgleich, liesKontoauszug, type Umsatz } from '../kern/bank';
-import type { EinkaufEintrag, Fixkosten, HaushaltAusgabe } from '../kern/haushalt';
+import type { Beitrag, EinkaufEintrag, Fixkosten, HaushaltAusgabe } from '../kern/haushalt';
 import { LEERES_BUCH, type PrivatArt, type PrivatBuch, type PrivatBuchung } from '../kern/privat';
 import type { Betriebsbuchung } from '../kern/euer';
 
@@ -29,6 +29,7 @@ export interface HaushaltDaten {
   fixkosten: Fixkosten[];
   ausgaben: HaushaltAusgabe[];
   einkauf: EinkaufEintrag[];
+  beitraege: Beitrag[];
 }
 
 export interface IndexEintrag {
@@ -145,7 +146,7 @@ type Aenderung = { dateien: { pfad: string; inhalt: string | Uint8Array }[]; loe
 export class Daten {
   firmen: Firma[] = [];
   aktiv?: FirmenDaten;
-  haushalt: HaushaltDaten = { fixkosten: [], ausgaben: [], einkauf: [] };
+  haushalt: HaushaltDaten = { fixkosten: [], ausgaben: [], einkauf: [], beitraege: [] };
   private dateien = new Map<string, string>();
   kopf = '';
   person = '';
@@ -167,15 +168,16 @@ export class Daten {
     this.firmen = (await Promise.all(pfade.map((p) => this.jsonLesen(p)))).sort((a, b) => a.name.localeCompare(b.name, 'de'));
     const id = firmaId ?? this.aktiv?.firma.id ?? merkzettel.get('rechnungen.firma') ?? this.firmen[0]?.id;
     const firma = this.firmen.find((f) => f.id === id) ?? this.firmen[0];
-    const [aktiv, fixkosten, ausgaben, einkauf] = await Promise.all([
+    const [aktiv, fixkosten, ausgaben, einkauf, beitraege] = await Promise.all([
       firma ? this.firmaLaden(firma) : Promise.resolve(undefined),
       this.jsonLesen('haushalt/fixkosten.json'),
       this.jsonLesen('haushalt/ausgaben.json'),
       this.jsonLesen('haushalt/einkauf.json'),
+      this.jsonLesen('haushalt/beitraege.json'),
     ]);
     this.aktiv = aktiv;
     this.drive = await this.jsonLesen('einstellungen/google-drive.json');
-    this.haushalt = { fixkosten: fixkosten ?? [], ausgaben: ausgaben ?? [], einkauf: einkauf ?? [] };
+    this.haushalt = { fixkosten: fixkosten ?? [], ausgaben: ausgaben ?? [], einkauf: einkauf ?? [], beitraege: beitraege ?? [] };
     if (firma) merkzettel.set('rechnungen.firma', firma.id);
   }
 
@@ -559,6 +561,12 @@ export class Daten {
 
   async haushaltAusgabeLoeschen(id: string): Promise<void> {
     await this.haushaltAendern('Ausgabe gelöscht', 'ausgaben', (l) => l.filter((x) => x.id !== id));
+  }
+
+  /** Monatlichen Beitrag einer Person aufs gemeinsame Konto setzen (0 = keiner) */
+  async beitragSetzen(id: string, name: string, betragCent: number): Promise<void> {
+    await this.haushaltAendern(`Beitrag gemeinsames Konto: ${name}`, 'beitraege', (l) =>
+      [...l.filter((b) => b.id !== id), ...(betragCent > 0 ? [{ id, name, betragCent }] : [])].sort((a, b) => a.name.localeCompare(b.name, 'de')));
   }
 
   async einkaufAendern(nachricht: string, fn: (liste: EinkaufEintrag[]) => EinkaufEintrag[]): Promise<void> {

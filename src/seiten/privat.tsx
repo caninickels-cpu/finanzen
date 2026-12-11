@@ -19,13 +19,6 @@ export function Privat({ teil }: { teil?: string }) {
   return <PrivatUebersicht />;
 }
 
-/** Anteil am gemeinsamen Zuhause pro Monat (je nach Einstellung) */
-function zuhauseAnteil(art: string | undefined, fest: number | undefined, zuhauseFix: number): number {
-  if (art === 'haelfte') return Math.round(zuhauseFix / 2);
-  if (art === 'fest') return fest ?? 0;
-  return 0;
-}
-
 // ---------------------------------------------------------------- Übersicht
 function PrivatUebersicht() {
   const { daten } = useApp();
@@ -37,8 +30,7 @@ function PrivatUebersicht() {
   const aus = b.ausgaben.filter((x) => x.datum.startsWith(monat));
   const summe = (l: PrivatBuchung[]) => l.reduce((s, x) => s + x.betragCent, 0);
   const fix = b.fixkosten.reduce((s, f) => s + proMonat(f), 0);
-  const zuhauseFix = daten.haushalt.fixkosten.reduce((s, f) => s + proMonat(f), 0);
-  const anteil = zuhauseAnteil(b.zuhause?.art, b.zuhause?.betragCent, zuhauseFix);
+  const anteil = daten.haushalt.beitraege.find((x) => x.id === fd.firma.id)?.betragCent ?? 0;
   const einnahmen = summe(ein);
   const ausgaben = summe(aus) + fix + anteil;
   const uebrig = einnahmen - ausgaben;
@@ -47,7 +39,7 @@ function PrivatUebersicht() {
   const proKat = AUSGABE_KATEGORIEN.map((k) => ({ ...k, wert: summe(aus.filter((x) => x.kategorie === k.wert)) })).filter((k) => k.wert > 0);
   const teile = [
     ...(fix ? [{ text: 'Fixkosten', wert: fix, klasse: 'fix' }] : []),
-    ...(anteil ? [{ text: 'Anteil Zuhause', wert: anteil, klasse: 'haus' }] : []),
+    ...(anteil ? [{ text: 'Beitrag Zuhause', wert: anteil, klasse: 'haus' }] : []),
     ...proKat.map((k, i) => ({ text: k.text, wert: k.wert, klasse: ['einkauf', 'sonstiges', 'p3', 'p4', 'p5', 'p6', 'p7', 'p8'][i] })),
   ];
   const vorname = fd.firma.inhaber?.split(' ')[0] || fd.firma.name.split(' ')[0];
@@ -65,9 +57,10 @@ function PrivatUebersicht() {
         <div class="zeilen">
           <a href="#/privat/einnahmen"><span>Einnahmen</span><b class="plus">+ {euro(einnahmen)}</b></a>
           <a href="#/privat/ausgaben"><span>Ausgaben</span><b>− {euro(summe(aus))}</b></a>
-          <a href="#/privat/fix"><span>Fixkosten{anteil ? ' + Anteil Zuhause' : ''}</span><b>− {euro(fix + anteil)}</b></a>
+          <a href="#/privat/fix"><span>Fixkosten{anteil ? ' + Beitrag Zuhause' : ''}</span><b>− {euro(fix + anteil)}</b></a>
         </div>
       </div>
+      <BeitragKarte />
       <div class="karte">
         <h2>Wohin das Geld geht</h2>
         {ausgaben > 0 ? <>
@@ -171,33 +164,36 @@ function BuchungForm({ art, x: start, schliessen }: { art: PrivatArt; x: PrivatB
 
 // ---------------------------------------------------------------- Fixkosten
 function PrivatFix() {
-  const { daten, aktion } = useApp();
+  const { daten } = useApp();
   const fd = daten.aktiv!;
-  const z = fd.privat.zuhause ?? { art: 'keiner' as const };
-  const zuhauseFix = daten.haushalt.fixkosten.reduce((s, f) => s + proMonat(f), 0);
-  const [fest, setFest] = useState(z.betragCent ? euro(z.betragCent, false) : '');
-  const setze = (art: 'keiner' | 'haelfte' | 'fest', cent?: number) =>
-    aktion('Speichere …', async () => { await daten.privatAendern('Anteil Zuhause', (b) => ({ ...b, zuhause: { art, betragCent: cent } })); return true; });
   return (
     <FixkostenListe liste={fd.privat.fixkosten} speichern={(f: Fixkosten) => daten.privatFixSpeichern(f)} loeschen={(id) => daten.privatFixLoeschen(id)}
-      unter="Handy, Versicherungen, Abos, Kredit, Sparplan …"
-      extra={
-        <div class="karte">
-          <h2 style="margin-top:0">Anteil am Zuhause</h2>
-          <p class="grau" style="margin:0 0 10px">Zählt monatlich bei deinen Fixkosten mit. Gemeinsame Fixkosten im Zuhause: {euro(zuhauseFix)} pro Monat.</p>
-          <div class="segment">
-            <a class={z.art === 'keiner' ? 'aktiv' : ''} onClick={() => setze('keiner')}>Nicht mitrechnen</a>
-            <a class={z.art === 'haelfte' ? 'aktiv' : ''} onClick={() => setze('haelfte')}>Die Hälfte ({euro(Math.round(zuhauseFix / 2))})</a>
-            <a class={z.art === 'fest' ? 'aktiv' : ''} onClick={() => setze('fest', z.betragCent)}>Fester Betrag</a>
-          </div>
-          {z.art === 'fest' && (
-            <div class="leiste" style="margin:12px 0 0;align-items:center">
-              <input type="text" inputMode="decimal" value={fest} placeholder="z. B. 800,00" style="max-width:160px" onInput={(e) => setFest((e.target as HTMLInputElement).value)} />
-              <span class="grau">€ pro Monat</span>
-              <button class="knopf zweit klein-knopf" onClick={() => { try { setze('fest', Math.abs(euroZuCent(fest))); } catch { /* ungültig */ } }}>Übernehmen</button>
-            </div>
-          )}
-        </div>
-      } />
+      unter="Handy, Versicherungen, Abos, Kredit, Sparplan …" extra={<BeitragKarte />} />
+  );
+}
+
+/** Monatlicher Beitrag aufs gemeinsame Konto – zählt privat als Fixkosten und im Zuhause als Einzahlung */
+export function BeitragKarte({ id, name }: { id?: string; name?: string }) {
+  const { daten, aktion, melde } = useApp();
+  const fid = id ?? daten.aktiv!.firma.id;
+  const fname = name ?? daten.aktiv!.firma.name;
+  const jetzt = daten.haushalt.beitraege.find((x) => x.id === fid)?.betragCent ?? 0;
+  const [wert, setWert] = useState(jetzt ? euro(jetzt, false) : '1.200,00');
+  return (
+    <div class="karte beitrag-karte">
+      <span class="symbol"><Icon n="haus" groesse={20} /></span>
+      <div style="flex:1 1 220px;min-width:0">
+        <b>Fürs Zuhause{name ? ` – ${name.split(' ')[0]}` : ''}{jetzt ? `: ${euro(jetzt)} pro Monat` : ''}</b>
+        <span class="grau">{jetzt ? 'Geht monatlich aufs gemeinsame Konto – zählt privat als Fixkosten und im Zuhause als Einzahlung.' : 'Noch nicht gespeichert – Betrag prüfen und „Speichern“ tippen.'}</span>
+      </div>
+      <div class="leiste" style="margin:0;align-items:center;flex-wrap:nowrap">
+        <input type="text" inputMode="decimal" value={wert} placeholder="z. B. 1.200,00" style="width:130px;text-align:right" onInput={(e) => setWert((e.target as HTMLInputElement).value)} />
+        <span class="grau">€/Monat</span>
+        <button type="button" class="knopf zweit klein-knopf" onClick={async () => {
+          let c = 0; try { c = wert.trim() ? Math.abs(euroZuCent(wert)) : 0; } catch (e) { return melde('fehler', (e as Error).message); }
+          if (await aktion('Speichere …', async () => { await daten.beitragSetzen(fid, fname, c); return true; })) melde('ok', c ? `Beitrag ${euro(c)} pro Monat gespeichert.` : 'Beitrag entfernt.');
+        }}>{jetzt ? 'Ändern' : 'Speichern'}</button>
+      </div>
+    </div>
   );
 }

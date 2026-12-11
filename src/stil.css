@@ -690,3 +690,7 @@ body:has(.sperre) .tableiste,main:has(.sperre) .nur-handy{display:none}
 .feld.teils-zeile{flex-direction:row;align-items:center}
 .firma-info>div{flex:1 1 200px;min-width:0}
 @media(max-width:640px){.firma-info .knopf{width:100%;justify-content:center}}
+.karte.uebrig .zeilen .zeile{display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--linie2);font-size:14.5px}
+.beitrag-karte{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.beitrag-karte .symbol{display:grid;place-items:center;width:42px;height:42px;border-radius:13px;background:var(--blau-hell);color:var(--blau-dunkel);flex:none}
+.beitrag-karte b{display:block;font-size:15px}.beitrag-karte .grau{display:block;font-size:13px;margin-top:2px}

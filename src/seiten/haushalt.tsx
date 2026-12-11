@@ -10,6 +10,7 @@ import type { EinkaufEintrag } from '../kern/haushalt';
 import { Icon } from '../icons';
 import { datum } from '../ui';
 import { BelegFeld } from './belegfeld';
+import { BeitragKarte } from './privat';
 
 const neuGewuenscht = () => new URLSearchParams(location.hash.split('?')[1] ?? '').has('neu');
 /** Feld beim Öffnen fokussieren (z. B. nach Tipp auf „+“) */
@@ -48,9 +49,26 @@ function ZuhauseUebersicht() {
   const stunde = new Date().getHours();
   const gruss = stunde < 11 ? 'Guten Morgen' : stunde < 18 ? 'Hallo ihr zwei' : 'Guten Abend';
   const letzte = [...h.ausgaben].sort((a, b) => b.datum.localeCompare(a.datum)).slice(0, 5);
+  // Gemeinsames Konto: Einzahlungen beider minus Fixkosten und Ausgaben
+  const einzahlung = h.beitraege.reduce((s, b) => s + b.betragCent, 0);
+  const uebrig = einzahlung - gesamt;
+  const [beitraegeAuf, setBeitraegeAuf] = useState(false);
   return (
     <>
       <Kopf titel={gruss} unter={`Zuhause · ${monatsName(monat)}`} />
+      <div class={`karte uebrig ${uebrig < 0 ? 'minus' : ''}`}>
+        <span class="lbl">Gemeinsames Konto · übrig im {monatsName(monat).split(' ')[0]}</span>
+        <b>{einzahlung ? euro(uebrig) : '–'}</b>
+        <div class="zeilen">
+          {h.beitraege.map((b) => <div class="zeile"><span>Einzahlung {b.name.split(' ')[0]}</span><b class="plus">+ {euro(b.betragCent)}</b></div>)}
+          <a href="#/haushalt/fix"><span>Fixkosten</span><b>− {euro(fix)}</b></a>
+          <a href="#/haushalt/monat"><span>Ausgaben</span><b>− {euro(variabel)}</b></a>
+        </div>
+        {!einzahlung && <p class="grau" style="margin:10px 0 0">Tragt ein, wie viel jeder monatlich aufs gemeinsame Konto zahlt – dann seht ihr hier, was übrig bleibt.</p>}
+        <a class="hilfe" style="margin-top:10px" onClick={() => setBeitraegeAuf(!beitraegeAuf)}>{beitraegeAuf ? 'Fertig' : einzahlung ? 'Einzahlungen ändern' : 'Einzahlungen eintragen'}</a>
+      </div>
+      {beitraegeAuf && daten.firmen.map((f) => <BeitragKarte key={f.id} id={f.id} name={f.name} />)}
+
       <div class="kacheln drei">
         <a class="kachel klickbar" href="#/haushalt/monat"><div class="lbl">Ausgegeben im {monatsName(monat).split(' ')[0]}</div><div class="wert">{euro(gesamt)}</div><div class="neben">inkl. {euro(fix)} Fixkosten</div></a>
         <a class="kachel klickbar" href="#/haushalt/einkauf"><div class="lbl">Einkaufsliste</div><div class="wert">{offen.length}</div><div class="neben">{offen.length === 1 ? 'Artikel' : 'Artikel'} offen</div></a>
