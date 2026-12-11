@@ -824,3 +824,8 @@ ol.schritte{margin:0 0 14px;padding-left:20px;display:flex;flex-direction:column
 
 .app-symbol{width:36px;height:36px;border-radius:10px;flex:none;display:block;box-shadow:0 2px 8px rgba(196,112,94,.3)}
 @media (max-width:359px){header.oben .marke span:last-child{display:none}}
+.rechte-hilfe{background:#fbefe9;border:1px solid #efcfc3;border-radius:16px;padding:16px 16px 18px;margin:0 0 14px}
+.rechte-hilfe>b{display:block;font-size:16px;margin-bottom:6px;color:#9b4a38}
+.rechte-hilfe p{margin:0 0 12px;color:var(--text2);font-size:14.5px;line-height:1.45}
+.rechte-hilfe .schritte{margin-bottom:16px}
+.rechte-hilfe .knopf{width:100%;justify-content:center}
