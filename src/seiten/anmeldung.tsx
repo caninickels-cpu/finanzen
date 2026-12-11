@@ -154,16 +154,16 @@ function Vergessen({ name: start, onVerbinden, zurueck }: { name: string; onVerb
         setWarte(false);
       }}>
         <h2 style="margin-top:0">Passwort vergessen</h2>
-        <p class="grau" style="margin:0 0 14px">Mit deinem Wiederherstellungscode legst du selbst ein neues Passwort fest. Den Code hast du dir in den App-Einstellungen erstellt und aufgeschrieben.</p>
+        <p class="grau" style="margin:0 0 14px">Mit deinem Notfall-Code legst du selbst ein neues Passwort fest. Den Code hast du dir unter Einstellungen (Zahnrad oben rechts) erstellt und aufgeschrieben.</p>
         {fehler && <div class="meldung fehler">{fehler}</div>}
         <div class="feld"><label>Benutzername</label><input type="text" value={name} autoCapitalize="none" autoCorrect="off" spellcheck={false} onInput={(e) => setName((e.target as HTMLInputElement).value)} required /></div>
-        <div class="feld" style="margin-top:12px"><label>Wiederherstellungscode</label><input type="text" value={code} placeholder="XXXXX-XXXXX-XXXXX-XXXXX" autoCapitalize="characters" autoCorrect="off" spellcheck={false} style="font-family:ui-monospace,monospace;letter-spacing:.05em" onInput={(e) => setCode((e.target as HTMLInputElement).value)} required /></div>
+        <div class="feld" style="margin-top:12px"><label>Notfall-Code</label><input type="text" value={code} placeholder="XXXXX-XXXXX-XXXXX-XXXXX" autoCapitalize="characters" autoCorrect="off" spellcheck={false} style="font-family:ui-monospace,monospace;letter-spacing:.05em" onInput={(e) => setCode((e.target as HTMLInputElement).value)} required /></div>
         <div class="feld" style="margin-top:12px"><label>Neues Passwort (mind. {MIN_LAENGE} Zeichen)</label><input type="password" value={pw1} autoComplete="new-password" onInput={(e) => setPw1((e.target as HTMLInputElement).value)} required /></div>
         <div class="feld" style="margin-top:12px"><label>Neues Passwort wiederholen</label><input type="password" value={pw2} autoComplete="new-password" onInput={(e) => setPw2((e.target as HTMLInputElement).value)} required /></div>
         <button class="knopf gross" style="width:100%;justify-content:center;margin-top:18px" disabled={warte}>{warte ? 'Einen Moment …' : 'Neues Passwort speichern'}</button>
       </form>
       <p class="hilfe" style="text-align:center;margin-top:18px"><a onClick={zurueck}>← Zurück zur Anmeldung</a></p>
-      <p class="hilfe" style="text-align:center">Kein Code? Dann kann jeder andere Admin dich unter App-Einstellungen entfernen und neu anlegen.</p>
+      <p class="hilfe" style="text-align:center">Kein Code? Dann kann ein anderer Admin dich unter Einstellungen entfernen und neu anlegen.</p>
     </div>
   );
 }

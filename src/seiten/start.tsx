@@ -88,8 +88,8 @@ export function Start() {
           );
         })}
       </div>
-      {codeFehlt && <a class="hinweis-karte" href="#/zugang?code=1"><Icon n="hinweis" groesse={18} /><span><b>Wiederherstellungscode erstellen</b> – damit du ein vergessenes Passwort selbst zurücksetzen kannst.</span></a>}
-      <a class="app-einstellungen" href="#/zugang"><Icon n="einstellungen" groesse={18} /><span>App-Einstellungen</span><Icon n="pfeil" groesse={15} /></a>
+      {codeFehlt && <a class="hinweis-karte" href="#/zugang?code=1"><Icon n="hinweis" groesse={18} /><span><b>Notfall-Code erstellen</b> – damit du ein vergessenes Passwort selbst zurücksetzen kannst.</span></a>}
+
     </div>
   );
 }

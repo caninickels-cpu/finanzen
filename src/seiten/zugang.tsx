@@ -26,59 +26,52 @@ export function ZugangSeite() {
 
   return (
     <div class="einzeln einstellungen-app">
-      <h1>App-Einstellungen</h1>
-
       <div class="profil">
         <span class="avatar">{ich.slice(0, 1).toUpperCase()}</span>
-        <span class="mitte"><b>{ich}</b><span class={`rolle-chip ${admin ? 'admin' : ''}`}>{admin ? 'Admin' : 'Betrachter'}</span></span>
-        <button type="button" class="knopf zweit klein-knopf" onClick={async () => { await sitzungVergessen(); location.reload(); }}>Abmelden</button>
+        <span class="mitte"><span class="grau klein">Angemeldet als</span><b>{ich}</b></span>
+        <span class={`rolle-chip ${admin ? 'admin' : ''}`}>{admin ? 'Admin' : 'Betrachter'}</span>
       </div>
 
-      <Gruppe titel="Benutzer" fuss={gh ? `${anzahl ?? '…'} Benutzer eingerichtet. Admins dürfen alles, Betrachter sehen alles, können aber nichts ändern.` : 'Benutzer lassen sich im Demo-Modus nicht verwalten.'}>
-        {admin && <Zeile icon="plus" text="Weiteren Benutzer anlegen" neben="Admin oder Betrachter" aus={!gh} onClick={() => setFenster('neu')} />}
-        <Zeile icon="schloss" text="Mein Passwort ändern" aus={!gh} onClick={() => setFenster('pw')} />
-        <Zeile icon="haken" text="Wiederherstellungscode" neben={code === undefined ? undefined : code ? 'eingerichtet' : 'fehlt – bitte erstellen'} warn={code === false} aus={!gh} onClick={() => setFenster('code')} />
-        {admin && <Zeile icon="kreuz" text="Benutzer entfernen" rot aus={!gh} onClick={() => setFenster('weg')} />}
-      </Gruppe>
+      <h2 class="abschnitt">Benutzer</h2>
+      <div class={`admin-kacheln ${admin ? 'vier' : 'zwei'}`}>
+        {admin && <Kachel icon="plus" titel="Benutzer anlegen" text="Admin oder Betrachter" aus={!gh} onClick={() => setFenster('neu')} />}
+        <Kachel icon="schloss" titel="Passwort ändern" text="Für dich selbst" aus={!gh} onClick={() => setFenster('pw')} />
+        <Kachel icon="haken" titel="Notfall-Code" text={code === false ? 'Fehlt noch – jetzt erstellen' : code ? 'Eingerichtet' : 'Passwort selbst zurücksetzen'} warn={code === false} aus={!gh} onClick={() => setFenster('code')} />
+        {admin && <Kachel icon="kreuz" titel="Benutzer entfernen" text={anzahl ? `${anzahl} Benutzer eingerichtet` : 'Zugang löschen'} aus={!gh} onClick={() => setFenster('weg')} />}
+      </div>
+      {!gh && <p class="hilfe" style="text-align:center">Im Demo-Modus lassen sich keine Benutzer verwalten.</p>}
 
-      {admin && <Gruppe titel="Bereiche" fuss="Firmendaten, Briefpapier, Rechnungsnummern, E-Mail-Versand und PIN-Sperre je Person.">
-        {daten.firmen.map((f) => (
-          <Zeile icon="firma" text={f.name} neben={f.sperre ? 'PIN an' : undefined} onClick={async () => {
-            if (await aktion('Öffne …', async () => { if (daten.aktiv?.firma.id !== f.id) await daten.laden(f.id); return true; })) gehe('/einstellungen');
-          }} />
-        ))}
-        <Zeile icon="haus" text="Zuhause" neben="Fixkosten & Einzahlungen" onClick={() => gehe('/haushalt/fix')} />
-      </Gruppe>}
+      {admin && <>
+        <h2 class="abschnitt">Bereiche einstellen</h2>
+        <div class="admin-kacheln drei">
+          {daten.firmen.map((f) => (
+            <Kachel icon="firma" titel={f.name.split(' ')[0]} text={f.sperre ? 'PIN an' : 'Firma & PIN'} onClick={async () => {
+              if (await aktion('Öffne …', async () => { if (daten.aktiv?.firma.id !== f.id) await daten.laden(f.id); return true; })) gehe('/einstellungen');
+            }} />
+          ))}
+          <Kachel icon="haus" titel="Zuhause" text="Fixkosten" onClick={() => gehe('/haushalt/fix')} />
+        </div>
+      </>}
 
-      <Gruppe titel="App" fuss="Als App aufs Handy: im Browser-Menü „Zum Startbildschirm hinzufügen“ wählen (iPhone: Teilen-Symbol in Safari).">
-        <Zeile icon="start" text="Zur Startseite" onClick={() => gehe('/')} />
-      </Gruppe>
+      <div class="admin-fuss">
+        <button type="button" class="knopf zweit" onClick={async () => { await sitzungVergessen(); location.reload(); }}><Icon n="schloss" groesse={16} /> Abmelden</button>
+        <a class="knopf text" href="#/">Zur Startseite</a>
+      </div>
 
-      {gh && fenster === 'neu' && <Blatt titel="Weiteren Benutzer anlegen" zu={zu}><NeuerBenutzer gh={gh} fertig={() => { zu(); neuLaden(); }} /></Blatt>}
+      {gh && fenster === 'neu' && <Blatt titel="Benutzer anlegen" zu={zu}><NeuerBenutzer gh={gh} fertig={() => { zu(); neuLaden(); }} /></Blatt>}
       {gh && fenster === 'pw' && <Blatt titel={`Passwort ändern – ${ich}`} zu={zu}><PasswortAendern gh={gh} fertig={zu} /></Blatt>}
-      {gh && fenster === 'code' && <Blatt titel="Wiederherstellungscode" zu={zu}><CodeErstellen gh={gh} ich={ich} vorhanden={!!code} fertig={() => { setCode(true); zu(); }} /></Blatt>}
+      {gh && fenster === 'code' && <Blatt titel="Notfall-Code" zu={zu}><CodeErstellen gh={gh} ich={ich} vorhanden={!!code} fertig={() => { setCode(true); zu(); }} /></Blatt>}
       {gh && fenster === 'weg' && <Blatt titel="Benutzer entfernen" zu={zu}><BenutzerEntfernen gh={gh} fertig={() => { zu(); neuLaden(); }} /></Blatt>}
     </div>
   );
 }
 
-function Gruppe({ titel, fuss, children }: { titel: string; fuss?: string; children: ComponentChildren }) {
+function Kachel({ icon, titel, text, warn, aus, onClick }: { icon: IconName; titel: string; text: string; warn?: boolean; aus?: boolean; onClick: () => void }) {
   return (
-    <section class="gruppe">
-      <h3>{titel}</h3>
-      <div class="gruppe-liste">{children}</div>
-      {fuss && <p class="gruppe-fuss">{fuss}</p>}
-    </section>
-  );
-}
-
-function Zeile({ icon, text, neben, rot, warn, aus, onClick }: { icon: IconName; text: string; neben?: string; rot?: boolean; warn?: boolean; aus?: boolean; onClick: () => void }) {
-  return (
-    <button type="button" class={`gruppe-zeile ${rot ? 'rot' : ''}`} disabled={aus} onClick={onClick}>
-      <span class="symbol"><Icon n={icon} groesse={17} /></span>
+    <button type="button" class={`admin-kachel ${warn ? 'warn' : ''}`} disabled={aus} onClick={onClick}>
+      <span class="symbol"><Icon n={icon} groesse={22} /></span>
+      <b>{titel}</b>
       <span class="text">{text}</span>
-      {neben && <span class={`neben ${warn ? 'warn' : ''}`}>{neben}</span>}
-      <Icon n="pfeil" groesse={15} />
     </button>
   );
 }
@@ -183,7 +176,7 @@ function BenutzerEntfernen({ gh, fertig }: { gh: GitHubSpeicher; fertig: () => v
   );
 }
 
-/** Eigenen Wiederherstellungscode erzeugen – damit setzt jeder ein vergessenes Passwort selbst zurück. */
+/** Eigenen Notfall-Code (Wiederherstellungscode) erzeugen – damit setzt jeder ein vergessenes Passwort selbst zurück. */
 function CodeErstellen({ gh, ich, vorhanden, fertig }: { gh: GitHubSpeicher; ich: string; vorhanden: boolean; fertig: () => void }) {
   const { aktion, melde } = useApp();
   const [code, setCode] = useState<string>();
@@ -199,7 +192,7 @@ function CodeErstellen({ gh, ich, vorhanden, fertig }: { gh: GitHubSpeicher; ich
   );
   return (
     <div>
-      <p style="margin:0 0 12px">Dein Wiederherstellungscode für <b>{ich}</b>:</p>
+      <p style="margin:0 0 12px">Dein Notfall-Code für <b>{ich}</b>:</p>
       <div class="code-anzeige">{code}</div>
       <button type="button" class="knopf zweit" style="width:100%;justify-content:center;margin-top:12px" onClick={() => navigator.clipboard?.writeText(code).then(() => melde('ok', 'Code kopiert.'), () => undefined)}><Icon n="kopie" groesse={16} /> Kopieren</button>
       <p class="grau" style="margin:12px 0 14px;font-size:13.5px">Jetzt aufschreiben oder Screenshot machen – nach dem Schließen wird er nie wieder angezeigt.</p>

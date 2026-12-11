@@ -220,7 +220,7 @@ export function App() {
       <header class="oben">
         <a class="marke" href="#/"><span class="logo" style="font-size:11.5px;letter-spacing:-.02em">C&amp;D</span><span>C&amp;D Finanzen</span></a>
         {bereichAktiv !== 'start' && <a class="nachhause" href="#/"><Icon n="start" groesse={17} /> <span>Startseite</span></a>}
-        <a class="abmelden" onClick={async () => { await sitzungVergessen(); location.reload(); }} title="Abmelden"><Icon n="schloss" groesse={17} /> <span>Abmelden</span></a>
+        <a class={`zahnrad ${route.startsWith('/zugang') ? 'aktiv' : ''}`} href="#/zugang" title="App-Einstellungen" aria-label="App-Einstellungen"><Icon n="einstellungen" groesse={19} /><span>Einstellungen</span></a>
       </header>
       {daten.nurLesen && <div class="demo-zeile"><Icon n="auge" groesse={15} /> Nur ansehen – du bist als Betrachter angemeldet.</div>}
       {daten.benutzer === 'demo' && <div class="demo-zeile">Demo-Modus – Daten nur in diesem Browser. <a onClick={() => { if (confirm('Demo beenden und Demo-Daten löschen?')) { DemoSpeicher.zuruecksetzen(); localStorage.removeItem(VERBINDUNG); location.reload(); } }}>Demo beenden</a></div>}

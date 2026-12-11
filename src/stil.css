@@ -779,3 +779,37 @@ a.app-einstellungen svg:last-child{color:var(--text3)}
 .code-anzeige{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:21px;font-weight:700;letter-spacing:.06em;text-align:center;padding:18px 10px;border-radius:14px;background:var(--grund);border:1.5px dashed var(--blau);user-select:all;word-break:break-all}
 .hinweis-karte{display:flex;align-items:center;gap:12px;margin:18px auto 0;max-width:520px;padding:12px 16px;border-radius:16px;background:rgba(214,160,80,.14);color:var(--text);text-decoration:none;font-size:14px}
 .hinweis-karte svg{color:#b7792b;flex:none}
+
+/* Zahnrad oben rechts: App-Einstellungen */
+header.oben .zahnrad{display:flex;align-items:center;gap:7px;margin-left:12px;padding:8px 12px;border-radius:12px;color:var(--text2);font-weight:600;font-size:14.5px;text-decoration:none}
+header.oben .zahnrad:hover,header.oben .zahnrad.aktiv{background:var(--blau-hell);color:var(--blau-dunkel)}
+header.oben .marke + .zahnrad{margin-left:auto}
+@media(max-width:640px){header.oben .zahnrad span{display:none}header.oben .zahnrad{padding:9px}}
+
+/* App-Einstellungen als Kacheln */
+.einstellungen-app{max-width:760px}
+.einstellungen-app .profil{margin-top:6px}
+.einstellungen-app .profil .mitte{gap:0}
+.abschnitt{font-size:13px;font-weight:650;letter-spacing:.05em;text-transform:uppercase;color:var(--text3);margin:28px 4px 12px}
+.admin-kacheln{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:14px}
+.admin-kachel{display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:18px;border:0;border-radius:20px;background:var(--karte);box-shadow:var(--schatten);font:inherit;text-align:left;color:var(--text);cursor:pointer;min-height:132px;transition:transform .15s,box-shadow .15s}
+.admin-kachel:hover:not(:disabled){transform:translateY(-2px);box-shadow:0 2px 4px rgba(90,60,40,.05),0 12px 28px rgba(90,60,40,.10)}
+.admin-kachel:active:not(:disabled){transform:scale(.98)}
+.admin-kachel:disabled{opacity:.45;cursor:default}
+.admin-kachel .symbol{display:grid;place-items:center;width:44px;height:44px;border-radius:14px;background:var(--blau-hell);color:var(--blau-dunkel);margin-bottom:8px}
+.admin-kachel b{font-size:16px;font-weight:650}
+.admin-kachel .text{font-size:13px;color:var(--text2);line-height:1.35}
+.admin-kachel.warn .symbol{background:rgba(214,160,80,.18);color:#b7792b}
+.admin-kachel.warn .text{color:#b7792b;font-weight:600}
+.admin-fuss{display:flex;justify-content:center;gap:10px;margin:30px 0 10px}
+@media(max-width:640px){.admin-kacheln{grid-template-columns:1fr 1fr;gap:12px}.admin-kachel{min-height:122px;padding:16px}}
+.admin-kacheln.vier{grid-template-columns:repeat(4,1fr)}
+.admin-kacheln.drei{grid-template-columns:repeat(3,1fr)}
+.admin-kacheln.zwei{grid-template-columns:repeat(2,1fr)}
+@media(max-width:640px){
+  .admin-kacheln.vier,.admin-kacheln.zwei{grid-template-columns:1fr 1fr}
+  .admin-kacheln.drei{grid-template-columns:repeat(3,1fr);gap:10px}
+  .admin-kacheln.drei .admin-kachel{min-height:0;padding:14px 12px}
+  .admin-kacheln.drei .admin-kachel .symbol{width:38px;height:38px;margin-bottom:4px}
+  .admin-kacheln.drei .admin-kachel b{font-size:14.5px}
+}

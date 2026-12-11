@@ -149,9 +149,9 @@ export async function mitCodeNeuesPasswort(name: string, code: string, neuesPass
   if (neuesPasswort.length < MIN_LAENGE) throw new Error(`Das neue Passwort braucht mindestens ${MIN_LAENGE} Zeichen.`);
   const { datei } = await zugangLaden();
   const e = datei?.codes?.[await namensSchluessel(codeName(name))];
-  if (!e || !datei?.benutzer[await namensSchluessel(name)]) throw new Error('Benutzername oder Wiederherstellungscode ist falsch.');
+  if (!e || !datei?.benutzer[await namensSchluessel(name)]) throw new Error('Benutzername oder Notfall-Code ist falsch.');
   let v: Verbindung;
-  try { v = await entschluesseln(codeName(name), codeNormal(code), e); } catch { throw new Error('Benutzername oder Wiederherstellungscode ist falsch.'); }
+  try { v = await entschluesseln(codeName(name), codeNormal(code), e); } catch { throw new Error('Benutzername oder Notfall-Code ist falsch.'); }
   await benutzerSpeichern(name, neuesPasswort, v);
   return v;
 }
