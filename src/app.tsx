@@ -219,7 +219,7 @@ export function App() {
     <Ktx.Provider value={ktx}>
       {daten.nurLesen && <style>{'.tableiste .plus,.neu-knopf,.plusblatt,.beleg-leiste,.kopfzeile .rechts .knopf,.bezahlt-knopf,.aktionsleiste{display:none!important}'}</style>}
       <header class="oben">
-        <a class="marke" href="#/"><span class="logo" style="font-size:11.5px;letter-spacing:-.02em">C&amp;D</span><span>C&amp;D Finanzen</span></a>
+        <a class="marke" href="#/"><img class="app-symbol" src="./icon-192-cd.png" alt="" /><span>C&amp;D Finanzen</span></a>
         {bereichAktiv !== 'start' && <a class="nachhause" href="#/"><Icon n="start" groesse={17} /> <span>Startseite</span></a>}
         <a class={`zahnrad ${route.startsWith('/zugang') ? 'aktiv' : ''}`} href="#/zugang" title="App-Einstellungen" aria-label="App-Einstellungen"><Icon n="einstellungen" groesse={19} /><span>Einstellungen</span></a>
       </header>

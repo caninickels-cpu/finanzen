@@ -177,7 +177,7 @@ table.euer tr.summe.gross td{font-size:20px;border-top:0}
 }
 @media(max-width:900px){
   header.oben{padding:8px 12px;gap:10px}
-  header.oben .marke span:last-child,.abmelden span{display:none}
+  .abmelden span{display:none}
   .pillen a span{max-width:110px;overflow:hidden;text-overflow:ellipsis}
   aside.leiste-links{top:0;height:100vh}
   .mobilkopf{top:53px}
@@ -821,3 +821,6 @@ header.oben .marke + .zahnrad{margin-left:auto}
 .benutzer-chip{font-size:13px;color:var(--text2);background:var(--karte);border-radius:999px;padding:6px 12px}
 .benutzer-chip b{color:var(--text)}
 ol.schritte{margin:0 0 14px;padding-left:20px;display:flex;flex-direction:column;gap:8px;font-size:14.5px;line-height:1.45}
+
+.app-symbol{width:36px;height:36px;border-radius:10px;flex:none;display:block;box-shadow:0 2px 8px rgba(196,112,94,.3)}
+@media (max-width:359px){header.oben .marke span:last-child{display:none}}

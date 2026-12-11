@@ -15,7 +15,7 @@ interface Props {
 function Kopf() {
   return (
     <div style="display:flex;align-items:center;gap:14px;margin-bottom:24px">
-      <div class="logo" style="width:52px;height:52px;border-radius:14px;font-size:18px;letter-spacing:-.02em">C&amp;D</div>
+      <img class="app-symbol" src="./icon-192-cd.png" alt="" style="width:56px;height:56px;border-radius:15px" />
       <div><h1>C&amp;D Finanzen</h1><p class="unter">Zuhause, Firmen &amp; Privat</p></div>
     </div>
   );
