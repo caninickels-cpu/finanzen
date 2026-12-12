@@ -1,0 +1,43 @@
+// Registrieren (E-Mail, Benutzername, Passwort), Login mit Name ODER E-Mail, Einladungscode
+import { webcrypto } from 'node:crypto';
+if (!globalThis.crypto) (globalThis as any).crypto = webcrypto;
+(globalThis as any).location = { hostname: 'caninickels-cpu.github.io', pathname: '/finanzen/' };
+const Z = await import('../src/speicher/zugang');
+let f = 0;
+const pruef = (ok: boolean, t: string) => { console.log(`${ok ? '✓' : '✗'} ${t}`); if (!ok) f++; };
+const wirft = async (p: Promise<unknown>) => { try { await p; return ''; } catch (x) { return (x as Error).message; } };
+const v = { token: 'github_pat_TEST', owner: 'caninickels-cpu', repo: 'rechnungen-daten', branch: 'main' };
+let datei: string | null = null; let rechte = true;
+(globalThis as any).fetch = async (_u: string, o?: RequestInit) => {
+  if (o?.method === 'PUT') { if (!rechte) return new Response('{}', { status: 403 }); datei = JSON.parse(String(o.body)).content; return new Response('{}'); }
+  return datei ? new Response(JSON.stringify({ content: datei, sha: 's' })) : new Response('', { status: 404 });
+};
+rechte = false;
+pruef(/darf noch nicht/.test(await wirft(Z.registrieren('carsten@x.de', 'Carsten', 'passwort-123', v))), 'Ohne Rechte auf „finanzen“: klare Fehlermeldung');
+rechte = true;
+pruef(!(await Z.irgendeinBenutzer()), 'Am Anfang ist niemand registriert');
+await Z.registrieren('Carsten@X.de', 'Carsten', 'passwort-123', v);
+const a1 = await Z.anmelden('carsten', 'passwort-123') as any;
+const a2 = await Z.anmelden('carsten@x.de', 'passwort-123') as any;
+pruef(a1.token === v.token && a2.token === v.token && a2.person === 'Carsten', 'Login mit Benutzername und mit E-Mail (Name wird erkannt)');
+pruef(/falsch/.test(await wirft(Z.anmelden('carsten@x.de', 'falsch-falsch'))), 'Falsches Passwort wird abgelehnt');
+pruef(/gibt es schon/.test(await wirft(Z.registrieren('neu@x.de', 'carsten', 'passwort-456', v))), 'Benutzername doppelt: abgelehnt');
+pruef(/schon jemand/.test(await wirft(Z.registrieren('carsten@x.de', 'Neu', 'passwort-456', v))), 'E-Mail doppelt: abgelehnt');
+pruef(/keinen gültigen/.test(await wirft(Z.einladungEinloesen('ABCD-EFGH-JKLM'))), 'Ohne Code: Registrieren per Einladung nicht möglich');
+const code = Z.einladungscodeErzeugen();
+pruef(/^[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}$/.test(code), `Einladungscode sieht gut aus (${code})`);
+await Z.einladungSetzen(code, v);
+pruef(/stimmt nicht/.test(await wirft(Z.einladungEinloesen('ABCD-EFGH-JKLM'))), 'Falscher Code wird abgelehnt');
+const vd = await Z.einladungEinloesen(code.toLowerCase().replace(/-/g, ' '));
+await Z.registrieren('dani@x.de', 'Dani', 'danis-passwort', vd, true);
+pruef(((await Z.anmelden('dani@x.de', 'danis-passwort')) as any).person === 'Dani', 'Dani registriert sich mit Code und meldet sich mit E-Mail an');
+await Z.registrieren('dani@x.de', 'Dani', 'neues-passwort-1', await Z.einladungEinloesen(code), true);
+pruef(!!(await Z.anmelden('Dani', 'neues-passwort-1')) && /falsch/.test(await wirft(Z.anmelden('Dani', 'danis-passwort'))), 'Passwort vergessen: mit Code neu registrieren ersetzt das alte Passwort');
+await Z.benutzerSpeichern('Carsten', 'passwort-789', v, 'carsten@x.de');
+pruef(!!(await Z.anmelden('carsten@x.de', 'passwort-789')), 'Passwort ändern gilt auch für den E-Mail-Login');
+await Z.benutzerEntfernen('Dani', v, 'dani@x.de');
+pruef(/falsch/.test(await wirft(Z.anmelden('dani@x.de', 'neues-passwort-1'))), 'Entfernen sperrt Name und E-Mail');
+await Z.einladungSetzen(null, v);
+pruef(!(await Z.einladungAktiv()), 'Einladungscode lässt sich löschen');
+if (f) process.exit(1);
+export {};

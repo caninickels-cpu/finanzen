@@ -94,6 +94,15 @@ export function App() {
       const d = new Daten(gh, schriften, info.login);
       d.person = v === 'demo' ? 'Demo' : person;
       await d.laden();
+      // Nach dem Registrieren: in die Benutzerliste eintragen
+      try {
+        const reg = JSON.parse(localStorage.getItem('finanzen.registriert') ?? 'null');
+        if (reg && v !== 'demo' && !d.nurLesen) {
+          await d.einstellungAendern<{ name: string; email?: string; rolle: string }[]>('einstellungen/benutzer.json', `Benutzer: ${reg.name}`, (alt) =>
+            [...(alt ?? []).filter((x) => x.name.trim().toLowerCase() !== reg.name.toLowerCase()), { name: reg.name, email: reg.email, rolle: 'admin' }]);
+          localStorage.removeItem('finanzen.registriert');
+        }
+      } catch { /* nicht schlimm */ }
       if (v === 'demo') localStorage.setItem(VERBINDUNG, JSON.stringify({ demo: true }));
       else {
         localStorage.removeItem(VERBINDUNG); // Klartext-Token der alten Version entfernen

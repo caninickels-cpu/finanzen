@@ -112,37 +112,73 @@ export async function benutzerAnzahl(): Promise<number> {
 }
 
 /** Benutzer anlegen oder Passwort ändern – schreibt zugang.json mit dem Token ins App-Repository. */
-export async function benutzerSpeichern(name: string, passwort: string, v: Verbindung): Promise<void> {
+export async function benutzerSpeichern(name: string, passwort: string, v: Verbindung, email?: string): Promise<void> {
   if (!normal(name)) throw new Error('Bitte einen Benutzernamen eingeben.');
   if (passwort.length < MIN_LAENGE) throw new Error(`Das Passwort braucht mindestens ${MIN_LAENGE} Zeichen.`);
   const { datei, sha } = await zugangLaden();
   const neu: ZugangDatei = datei ?? { version: 1, benutzer: {} };
   neu.benutzer[await namensSchluessel(name)] = await verschluesseln(name, passwort, v);
-  try {
-    await zugangSchreiben(neu, sha, v, `Anmeldung gespeichert (${normal(name).slice(0, 1)}…)`);
-  } catch (x) {
-    // Schlüssel darf nicht ins App-Repository: Anmeldung im (privaten) Daten-Repository ablegen –
-    // von dort wird sie für alle Geräte übernommen.
-    if (!/darf noch nicht/.test((x as Error).message)) throw x;
-    await datenKopieSchreiben(neu, v);
-    try { localStorage.setItem(WARTET, normal(name)); } catch { /* egal */ }
-  }
+  if (email && normal(email)) neu.benutzer[await namensSchluessel(email)] = await verschluesseln(email, passwort, { ...v, person: name.trim() } as Verbindung);
+  await zugangSchreiben(neu, sha, v, `Anmeldung gespeichert (${normal(name).slice(0, 1)}…)`);
 }
 
-/** Merker: Anmeldung liegt im Daten-Repository und wird gerade für alle Geräte übernommen */
-export const WARTET = 'finanzen.zugangWartet';
+/** Link, der bei GitHub einen passenden Schlüssel vorausfüllt (Name, Ablauf, Inhalte lesen & schreiben) */
+export const SCHLUESSEL_LINK = 'https://github.com/settings/personal-access-tokens/new?name=C%26D+Finanzen&description=Anmeldung+f%C3%BCr+die+App+C%26D+Finanzen&target_name=caninickels-cpu&expires_in=366&contents=write';
 
-async function datenKopieSchreiben(neu: ZugangDatei, v: Verbindung): Promise<void> {
-  const url = `https://api.github.com/repos/${v.owner}/${v.repo}/contents/einstellungen/zugang.json`;
-  const h = { Authorization: `Bearer ${v.token}`, Accept: 'application/vnd.github+json' };
-  let sha: string | undefined;
-  const alt = await fetch(`${url}?ref=${v.branch}&t=${Date.now()}`, { headers: h, cache: 'no-store' });
-  if (alt.ok) sha = (await alt.json()).sha;
-  const r = await fetch(url, {
-    method: 'PUT', headers: { ...h, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ message: 'Gemeinsame Anmeldung gespeichert', content: b64(new TextEncoder().encode(JSON.stringify(neu, null, 2) + '\n')), sha, branch: v.branch }),
-  });
-  if (!r.ok) throw new Error(`Anmeldung konnte nicht gespeichert werden (GitHub ${r.status}).`);
+/** Ist für diese Verbindung schon irgendeine Anmeldung eingerichtet? */
+export async function irgendeinBenutzer(): Promise<boolean> {
+  const { datei } = await zugangLaden();
+  return !!datei && Object.keys(datei.benutzer).length > 0;
+}
+
+/**
+ * Registrieren: eigener Benutzername + E-Mail + Passwort. Anmelden geht danach mit Benutzername ODER E-Mail.
+ * `ueberschreiben`: mit Einladungscode darf ein vorhandener Zugang neu gesetzt werden (= Passwort vergessen).
+ */
+export async function registrieren(email: string, name: string, passwort: string, v: Verbindung, ueberschreiben = false): Promise<void> {
+  if (!normal(name)) throw new Error('Bitte einen Benutzernamen eingeben.');
+  if (normal(name).includes('@')) throw new Error('Der Benutzername darf kein @ enthalten.');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) throw new Error('Bitte eine gültige E-Mail-Adresse eingeben.');
+  if (passwort.length < MIN_LAENGE) throw new Error(`Das Passwort braucht mindestens ${MIN_LAENGE} Zeichen.`);
+  const { datei, sha } = await zugangLaden();
+  const neu: ZugangDatei = datei ?? { version: 1, benutzer: {} };
+  const kn = await namensSchluessel(name), ke = await namensSchluessel(email);
+  if (!ueberschreiben && neu.benutzer[kn]) throw new Error(`Den Benutzernamen „${name.trim()}“ gibt es schon. Bitte einen anderen wählen.`);
+  if (!ueberschreiben && neu.benutzer[ke]) throw new Error('Mit dieser E-Mail-Adresse ist schon jemand registriert.');
+  const mitName = { ...v, person: name.trim() } as Verbindung;
+  neu.benutzer[kn] = await verschluesseln(name, passwort, mitName);
+  neu.benutzer[ke] = await verschluesseln(email, passwort, mitName);
+  await zugangSchreiben(neu, sha, v, 'Registrierung');
+}
+
+// ------------------------------------------------ Einladungscode ----
+const EINLADUNG = '#einladung';
+
+/** Kurzer Code wie „K7QF-M9XR-4HWP“ (60 Bit Zufall) */
+export function einladungscodeErzeugen(): string {
+  const z = crypto.getRandomValues(new Uint8Array(12));
+  return [...z].map((x) => CODE_ZEICHEN[x % 32]).join('').match(/.{4}/g)!.join('-');
+}
+
+export async function einladungAktiv(): Promise<boolean> {
+  const { datei } = await zugangLaden();
+  return !!datei?.codes?.[await namensSchluessel(EINLADUNG)];
+}
+
+export async function einladungSetzen(code: string | null, v: Verbindung): Promise<void> {
+  const { datei, sha } = await zugangLaden();
+  if (!datei) throw new Error('Bitte zuerst dein eigenes Login für alle Geräte einrichten.');
+  const k = await namensSchluessel(EINLADUNG);
+  datei.codes = { ...(datei.codes ?? {}) };
+  if (code) datei.codes[k] = await verschluesseln(EINLADUNG, codeNormal(code), v); else delete datei.codes[k];
+  await zugangSchreiben(datei, sha, v, code ? 'Einladungscode erstellt' : 'Einladungscode gelöscht');
+}
+
+export async function einladungEinloesen(code: string): Promise<Verbindung> {
+  const { datei } = await zugangLaden();
+  const e = datei?.codes?.[await namensSchluessel(EINLADUNG)];
+  if (!e) throw new Error('Es gibt gerade keinen gültigen Einladungscode. Bitte in der App unter Einstellungen → „Person einladen“ einen erstellen lassen.');
+  try { return await entschluesseln(EINLADUNG, codeNormal(code), e); } catch { throw new Error('Der Einladungscode stimmt nicht.'); }
 }
 
 // ------------------------------------------------ Wiederherstellung ----
@@ -217,12 +253,14 @@ export async function mitGeheimnisNeuesPasswort(name: string, geheimnis: string,
 }
 
 /** Benutzer entfernen (nicht den gerade angemeldeten). */
-export async function benutzerEntfernen(name: string, v: Verbindung): Promise<void> {
+export async function benutzerEntfernen(name: string, v: Verbindung, email?: string): Promise<void> {
   const { datei, sha } = await zugangLaden();
   const k = await namensSchluessel(name);
   if (!datei?.benutzer[k]) throw new Error(`Einen Benutzer „${name.trim()}“ gibt es nicht.`);
-  if (Object.keys(datei.benutzer).length <= 1) throw new Error('Der letzte Benutzer kann nicht entfernt werden.');
+  const ke = email ? await namensSchluessel(email) : '';
+  if (Object.keys(datei.benutzer).filter((x) => x !== k && x !== ke).length === 0) throw new Error('Der letzte Benutzer kann nicht entfernt werden.');
   delete datei.benutzer[k];
+  if (ke) delete datei.benutzer[ke];
   if (datei.codes) delete datei.codes[await namensSchluessel(codeName(name))];
   if (datei.mail) delete datei.mail[await namensSchluessel(mailName(name))];
   await zugangSchreiben(datei, sha, v, 'Anmeldung entfernt');

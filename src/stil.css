@@ -829,3 +829,8 @@ ol.schritte{margin:0 0 14px;padding-left:20px;display:flex;flex-direction:column
 .rechte-hilfe p{margin:0 0 12px;color:var(--text2);font-size:14.5px;line-height:1.45}
 .rechte-hilfe .schritte{margin-bottom:16px}
 .rechte-hilfe .knopf{width:100%;justify-content:center}
+.schluessel-box{background:#fbefe9;border:1px solid #efcfc3;border-radius:16px;padding:16px;margin-top:16px}
+.schluessel-box>b{display:block;font-size:15.5px;margin-bottom:6px;color:#9b4a38}
+.schluessel-box p{margin:0 0 10px;color:var(--text2);font-size:14px;line-height:1.45}
+.schluessel-box .schritte{margin:0 0 14px;font-size:14px}
+@media(max-width:640px){.admin-kacheln.drei{grid-template-columns:1fr 1fr 1fr;gap:8px}.admin-kacheln.drei .admin-kachel{padding:12px;min-height:110px}.admin-kacheln.drei .admin-kachel b{font-size:14px}}
