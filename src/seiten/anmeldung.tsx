@@ -153,7 +153,7 @@ function Registrieren({ erste, altToken, fehler, onVerbinden, onDemo, zurueck }:
           <div class="schluessel-box">
             <b>{erste ? 'Allererste Anmeldung: einmal mit GitHub verbinden' : 'Mit GitHub-Schlüssel registrieren'}</b>
             <ol class="schritte">
-              <li>Auf <b>„Schlüssel bei GitHub erstellen“</b> tippen – Name, Laufzeit und Rechte sind schon ausgefüllt.</li>
+              <li>Auf <b>„Schlüssel bei GitHub erstellen“</b> tippen – Name, Rechte und „läuft nie ab“ sind schon ausgefüllt. Bei <b>Expiration</b> muss <b>„No expiration“</b> stehen.</li>
               <li>Bei <b>Repository access</b> „Only select repositories“ wählen und <b>rechnungen-daten</b> und <b>{app.repo}</b> anhaken.</li>
               <li>Ganz unten <b>Generate token</b> tippen, den Schlüssel kopieren und hier einfügen.</li>
             </ol>

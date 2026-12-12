@@ -123,7 +123,7 @@ export async function benutzerSpeichern(name: string, passwort: string, v: Verbi
 }
 
 /** Link, der bei GitHub einen passenden Schlüssel vorausfüllt (Name, Ablauf, Inhalte lesen & schreiben) */
-export const SCHLUESSEL_LINK = 'https://github.com/settings/personal-access-tokens/new?name=C%26D+Finanzen&description=Anmeldung+f%C3%BCr+die+App+C%26D+Finanzen&target_name=caninickels-cpu&expires_in=366&contents=write';
+export const SCHLUESSEL_LINK = 'https://github.com/settings/personal-access-tokens/new?name=C%26D+Finanzen&description=Anmeldung+f%C3%BCr+die+App+C%26D+Finanzen&target_name=caninickels-cpu&expires_in=none&contents=write';
 
 /** Ist für diese Verbindung schon irgendeine Anmeldung eingerichtet? */
 export async function irgendeinBenutzer(): Promise<boolean> {

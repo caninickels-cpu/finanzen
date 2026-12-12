@@ -119,6 +119,10 @@ export function App() {
       setDaten(d);
       setVersion((x) => x + 1);
       if (!info.privat) melde('warn', 'Achtung: Das Daten-Repository ist ÖFFENTLICH. Bitte in GitHub auf „Private“ stellen!');
+      if (info.ablauf) {
+        const tage = Math.round((new Date(info.ablauf.replace(' UTC', 'Z').replace(' ', 'T')).getTime() - Date.now()) / 864e5);
+        if (tage <= 30) melde('warn', `Euer GitHub-Schlüssel läuft in ${Math.max(tage, 0)} Tagen ab. Bitte unter Zahnrad → „Dein Login für alle Geräte“ einen neuen ohne Ablaufdatum hinterlegen.`);
+      }
       return true;
     } catch (e) {
       setStartFehler((e as Error).message);

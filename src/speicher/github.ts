@@ -43,7 +43,7 @@ function bytesAusB64(b64: string): Uint8Array {
 
 export interface Speicher {
   v: Verbindung;
-  pruefen(): Promise<{ privat: boolean; schreiben: boolean; login: string }>;
+  pruefen(): Promise<{ privat: boolean; schreiben: boolean; login: string; ablauf?: string }>;
   kopf(): Promise<string>;
   alleDateien(commitSha?: string): Promise<{ sha: string; dateien: Map<string, string> }>;
   blobBytes(blobSha: string): Promise<Uint8Array>;
@@ -68,6 +68,8 @@ export class GitHubSpeicher implements Speicher {
         ...(init.headers ?? {}),
       },
     });
+    const ab = res.headers.get('github-authentication-token-expiration');
+    if (ab) this.ablauf = ab;
     if (!res.ok) {
       let text = res.statusText;
       try {
@@ -89,10 +91,13 @@ export class GitHubSpeicher implements Speicher {
   }
 
   /** Prüft Token + Repository + Schreibrecht. */
-  async pruefen(): Promise<{ privat: boolean; schreiben: boolean; login: string }> {
+  async pruefen(): Promise<{ privat: boolean; schreiben: boolean; login: string; ablauf?: string }> {
     const [repo, user] = await Promise.all([this.api(this.basis), this.api('/user')]);
-    return { privat: !!repo.private, schreiben: !!repo.permissions?.push, login: user.login };
+    return { privat: !!repo.private, schreiben: !!repo.permissions?.push, login: user.login, ablauf: this.ablauf };
   }
+
+  /** Ablaufdatum des Schlüssels (GitHub schickt es bei jeder Antwort mit, falls er abläuft) */
+  ablauf?: string;
 
   async kopf(): Promise<string> {
     const ref = await this.api(`${this.basis}/git/ref/heads/${encodeURIComponent(this.v.branch)}`);

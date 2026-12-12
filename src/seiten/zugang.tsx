@@ -153,7 +153,7 @@ function LoginFuerAlle({ gh, ich, fertig }: { gh: GitHubSpeicher; ich: string; f
           <b>Einmal noch: neuer GitHub-Schlüssel</b>
           <p>Dein bisheriger Schlüssel darf das Login nicht speichern. Erstell einmal einen neuen – das dauert eine Minute und ist danach nie wieder nötig.</p>
           <ol class="schritte">
-            <li>Auf <b>„Schlüssel bei GitHub erstellen“</b> tippen – fast alles ist schon ausgefüllt.</li>
+            <li>Auf <b>„Schlüssel bei GitHub erstellen“</b> tippen – Name, Rechte und „läuft nie ab“ sind schon ausgefüllt. Bei <b>Expiration</b> muss <b>„No expiration“</b> stehen.</li>
             <li>Bei <b>Repository access</b> „Only select repositories“ wählen und <b>rechnungen-daten</b> und <b>finanzen</b> anhaken.</li>
             <li>Ganz unten <b>Generate token</b>, Schlüssel kopieren, hier einfügen und speichern.</li>
           </ol>
