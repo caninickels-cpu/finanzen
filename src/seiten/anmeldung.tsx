@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { Verbindung } from '../speicher/github';
-import { einrichten as geraetEinrichten, entsperren, geraetEingerichtet, geraetZuruecksetzen } from '../speicher/schloss';
+import { einrichten as geraetEinrichten, entsperren, geraetEingerichtet } from '../speicher/schloss';
 import { GitHubSpeicher } from '../speicher/github';
 import { anmelden, appRepo, benutzerSpeichern, MIN_LAENGE, mitCodeNeuesPasswort, zugangLaden } from '../speicher/zugang';
 import { nachReset, resetAnfordern, resetEinloesen } from '../speicher/mailreset';
@@ -108,10 +108,9 @@ function Einrichtung({ fehler, altToken, onVerbinden, onDemo, zurueck }: Props &
           catch (x) { throw new Error(/ungültig|abgelaufen/.test((x as Error).message) ? 'Dieser GitHub-Schlüssel ist ungültig oder abgelaufen. Bitte den Schlüssel neu kopieren (oder bei GitHub einen neuen erstellen, siehe unten) und einfügen.' : (x as Error).message); }
           if (!info.schreiben) throw new Error('Der GitHub-Schlüssel hat keine Schreibrechte auf „rechnungen-daten“ (bei GitHub unter Permissions → Contents „Read and write“ wählen).');
           // Für alle Geräte speichern – klappt das nicht (fehlende Rechte), trotzdem auf diesem Gerät anmelden
-          let ueberall = true;
-          try { await benutzerSpeichern(name, pw1, v); } catch { ueberall = false; }
+          try { await benutzerSpeichern(name, pw1, v); } catch { /* trotzdem anmelden */ }
           localStorage.setItem(NAME_KEY, name.trim());
-          if (ueberall) geraetZuruecksetzen(); else await geraetEinrichten(v, pw1, name.trim());
+          await geraetEinrichten(v, pw1, name.trim()); // zusätzlich auf diesem Gerät – so kommt man immer rein
           await onVerbinden(v, name.trim());
         } catch (x) { setFehlerLokal((x as Error).message); }
         setWarte(false);

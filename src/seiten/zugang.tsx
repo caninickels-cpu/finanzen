@@ -3,7 +3,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { useApp } from '../app';
 import { GitHubSpeicher } from '../speicher/github';
 import { sitzungVergessen } from '../speicher/sitzung';
-import { anmelden, appRepo, benutzerAnzahl, benutzerEntfernen, benutzerSpeichern, benutzerVorhanden, codeErzeugen, codeSpeichern, hatCode, MIN_LAENGE } from '../speicher/zugang';
+import { WARTET, anmelden, benutzerAnzahl, benutzerEntfernen, benutzerSpeichern, benutzerVorhanden, codeErzeugen, codeSpeichern, hatCode, MIN_LAENGE } from '../speicher/zugang';
 import { Icon, type IconName } from '../icons';
 import { BENUTZER_DATEI, DIENST_DATEI, dienstEinrichten, emailEntfernen, emailGueltig, emailHinterlegen, MAIL_SKRIPT, type BenutzerInfo, type DienstInfo } from '../speicher/mailreset';
 import type { Daten } from '../speicher/daten';
@@ -49,7 +49,7 @@ export function ZugangSeite() {
         <span class={`rolle-chip ${admin ? 'admin' : ''}`}>{admin ? 'Admin' : 'Betrachter'}</span>
       </div>
 
-      {gh && eingetragen === false && <GeraeteEinrichten gh={gh} ich={ich} fertig={() => { setEingetragen(true); neuLaden(); }} />}
+      {gh && eingetragen === false && !localStorage.getItem(WARTET) && <GeraeteEinrichten gh={gh} ich={ich} fertig={() => { setEingetragen(true); neuLaden(); }} />}
       {gh && admin && eingetragen && dienst === null && (
         <button type="button" class="karte einrichten-karte einrichten-knopf" onClick={() => setFenster('dienst')}>
           <span class="pin-symbol"><Icon n="mail" groesse={18} /></span>
@@ -245,41 +245,18 @@ function GeraeteEinrichten({ gh, ich, fertig }: { gh: GitHubSpeicher; ich: strin
       const ok = await aktion('Richte Anmeldung ein …', async () => {
         try { await benutzerSpeichern(name, pw1, gh.v); return true; } catch (x) { msg = (x as Error).message; throw x; }
       });
-      if (ok) { localStorage.setItem('finanzen.benutzer', name.trim()); melde('ok', 'Eingerichtet – jetzt klappt die Anmeldung auf jedem Gerät.'); fertig(); } else { setFehler(msg); setTimeout(() => document.querySelector('.rechte-hilfe')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50); }
+      if (ok) { localStorage.setItem('finanzen.benutzer', name.trim()); melde('ok', 'Gespeichert – ab jetzt klappt die Anmeldung auf jedem Gerät.'); fertig(); } else setFehler(msg);
     }}>
-      <div class="leiste" style="margin:0 0 6px;align-items:center"><span class="pin-symbol"><Icon n="hinweis" groesse={18} /></span><h2 style="margin:0">Anmeldung für alle Geräte einrichten</h2></div>
-      <p class="grau" style="margin:0 0 12px">Deine Anmeldung ist bisher nur auf diesem Gerät gespeichert. Leg einmal Benutzername und Passwort fest – dann klappt die Anmeldung überall, und Notfall-Code und weitere Benutzer funktionieren.</p>
-      {fehler && (fehler.includes('darf noch nicht') ? <RechteHilfe repo={appRepoName()} /> : <div class="meldung fehler">{fehler}</div>)}
+      <h2 style="margin:0 0 6px">Gemeinsame Anmeldung festlegen</h2>
+      <p class="grau" style="margin:0 0 12px">Mit diesem Benutzernamen und Passwort meldet ihr euch beide auf jedem Handy an.</p>
+      {fehler && <div class="meldung fehler">{fehler}</div>}
       <div class="raster">
         <div class="feld s6"><label>Benutzername</label><input type="text" value={name} autoCapitalize="none" autoComplete="username" onInput={(e) => setName((e.target as HTMLInputElement).value)} /></div>
         <div class="feld s3"><label>Passwort (mind. {MIN_LAENGE} Zeichen)</label><input type="password" value={pw1} autoComplete="new-password" onInput={(e) => setPw1((e.target as HTMLInputElement).value)} /></div>
         <div class="feld s3"><label>Wiederholen</label><input type="password" value={pw2} autoComplete="new-password" onInput={(e) => setPw2((e.target as HTMLInputElement).value)} /></div>
       </div>
-      <button class="knopf" style="margin-top:14px">{fehler?.includes('darf noch nicht') ? 'Nochmal versuchen' : 'Einrichten'}</button>
+      <button class="knopf" style="margin-top:14px">Speichern</button>
     </form>
-  );
-}
-
-function appRepoName() {
-  try { return appRepo().repo; } catch { return 'finanzen'; }
-}
-
-/** Schritt-für-Schritt-Hilfe, wenn der GitHub-Schlüssel noch nicht ins App-Repository schreiben darf */
-function RechteHilfe({ repo }: { repo: string }) {
-  return (
-    <div class="rechte-hilfe">
-      <b>Noch ein Schritt bei GitHub nötig</b>
-      <p>Dein GitHub-Schlüssel darf bisher nur eure Daten speichern. Für die gemeinsame Anmeldung muss er zusätzlich ins Repository „{repo}“ schreiben dürfen. So geht’s (ca. 1 Minute):</p>
-      <ol class="schritte">
-        <li>Unten auf <b>„GitHub öffnen“</b> tippen und bei GitHub anmelden, falls nötig.</li>
-        <li>Euren Schlüssel in der Liste antippen (z. B. „Rechnungen“) und oben rechts auf <b>Edit</b> tippen.</li>
-        <li>Runterscrollen zu <b>Repository access</b> → <b>Select repositories</b> → zusätzlich <b>{repo}</b> anhaken. „rechnungen-daten“ bleibt angehakt.</li>
-        <li>Darunter bei <b>Permissions → Contents</b> muss <b>Read and write</b> stehen.</li>
-        <li>Ganz unten auf <b>Update</b> tippen. Der Schlüssel bleibt derselbe – nichts neu eintippen.</li>
-        <li>Zurück in die App und auf <b>„Nochmal versuchen“</b> tippen.</li>
-      </ol>
-      <a class="knopf zweit" href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noopener">GitHub öffnen <Icon n="pfeil" groesse={16} /></a>
-    </div>
   );
 }
 

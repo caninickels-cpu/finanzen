@@ -118,7 +118,31 @@ export async function benutzerSpeichern(name: string, passwort: string, v: Verbi
   const { datei, sha } = await zugangLaden();
   const neu: ZugangDatei = datei ?? { version: 1, benutzer: {} };
   neu.benutzer[await namensSchluessel(name)] = await verschluesseln(name, passwort, v);
-  await zugangSchreiben(neu, sha, v, `Anmeldung gespeichert (${normal(name).slice(0, 1)}…)`);
+  try {
+    await zugangSchreiben(neu, sha, v, `Anmeldung gespeichert (${normal(name).slice(0, 1)}…)`);
+  } catch (x) {
+    // Schlüssel darf nicht ins App-Repository: Anmeldung im (privaten) Daten-Repository ablegen –
+    // von dort wird sie für alle Geräte übernommen.
+    if (!/darf noch nicht/.test((x as Error).message)) throw x;
+    await datenKopieSchreiben(neu, v);
+    try { localStorage.setItem(WARTET, normal(name)); } catch { /* egal */ }
+  }
+}
+
+/** Merker: Anmeldung liegt im Daten-Repository und wird gerade für alle Geräte übernommen */
+export const WARTET = 'finanzen.zugangWartet';
+
+async function datenKopieSchreiben(neu: ZugangDatei, v: Verbindung): Promise<void> {
+  const url = `https://api.github.com/repos/${v.owner}/${v.repo}/contents/einstellungen/zugang.json`;
+  const h = { Authorization: `Bearer ${v.token}`, Accept: 'application/vnd.github+json' };
+  let sha: string | undefined;
+  const alt = await fetch(`${url}?ref=${v.branch}&t=${Date.now()}`, { headers: h, cache: 'no-store' });
+  if (alt.ok) sha = (await alt.json()).sha;
+  const r = await fetch(url, {
+    method: 'PUT', headers: { ...h, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message: 'Gemeinsame Anmeldung gespeichert', content: b64(new TextEncoder().encode(JSON.stringify(neu, null, 2) + '\n')), sha, branch: v.branch }),
+  });
+  if (!r.ok) throw new Error(`Anmeldung konnte nicht gespeichert werden (GitHub ${r.status}).`);
 }
 
 // ------------------------------------------------ Wiederherstellung ----
