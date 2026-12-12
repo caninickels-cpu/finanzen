@@ -495,7 +495,7 @@ function NummernBereich({ f, setF, nummernkreis }: { f: Firma; setF: (f: Firma) 
   );
 }
 
-const ANLEITUNG: Record<MailAnbieter, { link: string; schritte: string[] }> = {
+export const ANLEITUNG: Record<MailAnbieter, { link: string; schritte: string[] }> = {
   gmail: {
     link: 'https://myaccount.google.com/apppasswords',
     schritte: [

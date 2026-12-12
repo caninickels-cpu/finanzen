@@ -1,3 +1,4 @@
+import { LOGIN_EMAIL } from '../kern/absender';
 import { Passwort } from './passwort';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
@@ -138,7 +139,7 @@ function LoginFuerAlle({ gh, ich, fertig }: { gh: GitHubSpeicher; ich: string; f
           throw x;
         }
       });
-      if (ok) { localStorage.setItem('finanzen.benutzer', name.trim()); melde('ok', 'Gespeichert – ab jetzt meldest du dich auf jedem Gerät mit Benutzername oder E-Mail an.'); fertig(); } else setFehler(msg);
+      if (ok) { localStorage.setItem('finanzen.benutzer', name.trim()); localStorage.setItem(LOGIN_EMAIL, email.trim().toLowerCase()); melde('ok', 'Gespeichert – ab jetzt meldest du dich auf jedem Gerät mit Benutzername oder E-Mail an.'); fertig(); } else setFehler(msg);
     }}>
       <h2 style="margin:0 0 6px">Dein Login für alle Geräte</h2>
       <p class="grau" style="margin:0 0 12px">Bisher bist du nur auf diesem Gerät angemeldet. Leg einmal dein Login an – dann klappt die Anmeldung überall.</p>

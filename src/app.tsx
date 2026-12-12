@@ -94,6 +94,14 @@ export function App() {
       const d = new Daten(gh, schriften, info.login);
       d.person = v === 'demo' ? 'Demo' : person;
       await d.laden();
+      // E-Mail des angemeldeten Benutzers = Absender beim Versand
+      if (v !== 'demo' && !localStorage.getItem('finanzen.email')) {
+        try {
+          const l = await d.einstellungLesen<{ name: string; email?: string }[]>('einstellungen/benutzer.json');
+          const ich = l?.find((x) => x.name.trim().toLowerCase() === person.trim().toLowerCase());
+          if (ich?.email) localStorage.setItem('finanzen.email', ich.email);
+        } catch { /* egal */ }
+      }
       // Nach dem Registrieren: in die Benutzerliste eintragen
       try {
         const reg = JSON.parse(localStorage.getItem('finanzen.registriert') ?? 'null');

@@ -1,3 +1,5 @@
+import { loginEmail, versandPostfach } from '../kern/absender';
+import { PostfachHinweis } from './postfach';
 import { kundeFuer } from '../speicher/daten';
 import { useEffect, useState } from 'preact/hooks';
 import { useApp } from '../app';
@@ -130,7 +132,7 @@ function fuelle(vorlage: string, w: Record<string, string>): string {
 function MailKarte({ e }: { e: IndexEintrag }) {
   const { daten, aktion, melde } = useApp();
   const fd = daten.aktiv!;
-  const m = fd.firma.mail;
+  const m = versandPostfach(fd.firma.mail, loginEmail());
   const kunde = kundeFuer(e, fd.kunden);
   const w = {
     nummer: e.nummer, datum: datum(e.datum), betrag: euro(e.bruttoCent), faellig: datum(e.faelligAm), kunde: e.kundeName,
@@ -157,7 +159,7 @@ function MailKarte({ e }: { e: IndexEintrag }) {
         </div>
       ))}
       {!m ? (
-        <p>Für diese Firma ist noch kein Postfach eingerichtet. <a href={`#/firmen/${fd.firma.id}`}>Jetzt unter Firma → E-Mail-Versand einrichten →</a></p>
+        <p>Melde dich mit deiner E-Mail-Adresse an – dann gehen die Rechnungen direkt von dieser Adresse raus. Oder <a href={`#/einstellungen`}>unter Firma → E-Mail-Versand ein Postfach eintragen →</a></p>
       ) : (
         <form onSubmit={async (x) => {
           x.preventDefault();
@@ -175,8 +177,9 @@ function MailKarte({ e }: { e: IndexEintrag }) {
           </div>
           <div class="leiste" style="margin-top:14px">
             <button class="knopf gross" disabled={wartet}><Icon n="mail" groesse={18} /> Senden</button>
-            <span class="hilfe">Absender: {m.adresse} · Anhang: {e.nummer}.pdf{xml ? ` + ${e.nummer}_xrechnung.xml` : ''}{m.kopieAnMich ? ' · Kopie an dich' : ''}</span>
+            <span class="hilfe">Absender: <b>{m.adresse}</b>{m.vomLogin ? ' (dein Login)' : ''} · Anhang: {e.nummer}.pdf{xml ? ` + ${e.nummer}_xrechnung.xml` : ''}{m.kopieAnMich ? ' · Kopie an dich' : ''}</span>
           </div>
+          <PostfachHinweis m={m} />
         </form>
       )}
     </div>

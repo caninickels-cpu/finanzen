@@ -1,0 +1,16 @@
+import { versandPostfach, kennungAus } from '../src/kern/absender';
+import type { MailEinstellung } from '../src/kern/typen';
+let f = 0;
+const pruef = (ok: boolean, t: string) => { console.log(`${ok ? '✓' : '✗'} ${t}`); if (!ok) f++; };
+const firma: MailEinstellung = { anbieter: 'gmail', adresse: 'cani.nickels@googlemail.com', host: 'smtp.gmail.com', port: 465, kennung: 'GMAIL', kopieAnMich: true, betreff: 'B {nummer}', text: 'T' };
+const a = versandPostfach(firma, 'Cani.Nickels@googlemail.com')!;
+pruef(a.adresse === 'cani.nickels@googlemail.com' && a.kennung === 'GMAIL' && a.vomLogin, 'Login = eingerichtetes Postfach → bestehendes Secret GMAIL wird genutzt');
+const d = versandPostfach(firma, 'dani@gmx.de')!;
+pruef(d.adresse === 'dani@gmx.de' && d.host === 'mail.gmx.net' && d.kennung === 'DANI_GMX_DE' && d.betreff === 'B {nummer}', 'Dani mit GMX-Login → Absender dani@gmx.de, GMX-Server, eigenes Secret');
+const w = versandPostfach(undefined, 'x@web.de')!;
+pruef(w.host === 'smtp.web.de' && w.port === 587, 'web.de wird erkannt (ohne Firmen-Postfach)');
+pruef(versandPostfach(undefined, 'x@firma-xy.de')!.host === '', 'Unbekannter Anbieter → Server muss eingetragen werden');
+pruef(versandPostfach(firma, undefined)!.adresse === firma.adresse && !versandPostfach(firma, undefined)!.vomLogin, 'Ohne E-Mail-Login → Firmen-Postfach');
+pruef(versandPostfach(undefined, undefined) === undefined, 'Weder Login-E-Mail noch Postfach → kein Versand');
+pruef(kennungAus('a.b-c@x.de') === 'A_B_C_X_DE', 'Secret-Name ist gültig (nur A-Z, 0-9, _)');
+if (f) process.exit(1);

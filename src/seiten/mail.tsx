@@ -1,3 +1,5 @@
+import { loginEmail, versandPostfach } from '../kern/absender';
+import { PostfachHinweis } from './postfach';
 import { useState } from 'preact/hooks';
 import { useApp } from '../app';
 import { Icon } from '../icons';
@@ -12,7 +14,8 @@ export function MailSenden({ kennung, anhaenge, betreffStart, textStart, an: anS
   const [betreff, setBetreff] = useState(betreffStart);
   const [text, setText] = useState(textStart);
   const verlauf = fd.versand.filter((v) => v.rechnung === kennung && (!verlaufFilter || verlaufFilter(v.betreff ?? '')));
-  if (!fd.firma.mail) return <p class="hilfe">Für den E-Mail-Versand bitte zuerst unter Firma → Firmendaten → „E-Mail-Versand“ das Postfach einrichten. Bis dahin: PDF herunterladen und selbst verschicken.</p>;
+  const m = versandPostfach(fd.firma.mail, loginEmail());
+  if (!m) return <p class="hilfe">Für den E-Mail-Versand bitte mit deiner E-Mail-Adresse anmelden oder unter Firma → „E-Mail-Versand“ ein Postfach eintragen. Bis dahin: PDF herunterladen und selbst verschicken.</p>;
   return (
     <form onSubmit={async (x) => {
       x.preventDefault();
@@ -30,8 +33,9 @@ export function MailSenden({ kennung, anhaenge, betreffStart, textStart, an: anS
         <div class="feld s6"><label>Betreff</label><input type="text" value={betreff} onInput={(x) => setBetreff((x.target as HTMLInputElement).value)} /></div>
         <div class="feld s6"><label>Nachricht</label><textarea rows={6} value={text} onInput={(x) => setText((x.target as HTMLTextAreaElement).value)} /></div>
       </div>
-      <p class="hilfe">Anhang: {anhaenge.map((a) => a.name).join(', ')}</p>
+      <p class="hilfe">Absender: <b>{m.adresse}</b>{m.vomLogin ? ' (dein Login)' : ''} · Anhang: {anhaenge.map((a) => a.name).join(', ')}</p>
       <button class="knopf"><Icon n="mail" groesse={18} /> Jetzt senden</button>
+      <PostfachHinweis m={m} />
     </form>
   );
 }

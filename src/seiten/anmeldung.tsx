@@ -1,3 +1,4 @@
+import { LOGIN_EMAIL } from '../kern/absender';
 import { Passwort } from './passwort';
 import { useEffect, useState } from 'preact/hooks';
 import type { Verbindung } from '../speicher/github';
@@ -61,6 +62,7 @@ export function Anmeldung({ fehler, altToken, onVerbinden, onDemo }: Props) {
             }
             const person = v.person || kennung.trim();
             localStorage.setItem(NAME_KEY, person);
+            if (kennung.includes('@')) localStorage.setItem(LOGIN_EMAIL, kennung.trim().toLowerCase()); else localStorage.removeItem(LOGIN_EMAIL);
             await onVerbinden(v, person);
           } catch (x) { setFehlerLokal((x as Error).message.replace('Benutzername oder Passwort ist falsch.', 'Benutzername/E-Mail oder Passwort ist falsch.')); }
           setWarte(false);
@@ -129,6 +131,7 @@ function Registrieren({ erste, altToken, fehler, onVerbinden, onDemo, zurueck }:
           }
           localStorage.setItem(NAME_KEY, name.trim());
           localStorage.setItem('finanzen.registriert', JSON.stringify({ name: name.trim(), email: email.trim().toLowerCase() }));
+          localStorage.setItem(LOGIN_EMAIL, email.trim().toLowerCase());
           await geraetEinrichten(v, pw1, name.trim()); // zusätzlich auf diesem Gerät
           await onVerbinden(v, name.trim());
         } catch (x) { setFehlerLokal((x as Error).message); }

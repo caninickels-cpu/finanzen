@@ -1,3 +1,4 @@
+import { loginEmail, versandPostfach } from '../kern/absender';
 /**
  * Fachliche Datenhaltung im Daten-Repository.
  *
@@ -726,8 +727,9 @@ export class Daten {
   /** Versandauftrag ablegen – die GitHub Action im Daten-Repository verschickt ihn. */
   async mailSenden(nummer: string, mail: { an: string; cc?: string; betreff: string; text: string; xml: boolean; anhaenge?: { pfad: string; name: string }[] }): Promise<void> {
     const fd = this.aktiv!;
-    const m = fd.firma.mail;
-    if (!m?.adresse || !m.host) throw new Error('Für diese Firma ist noch kein E-Mail-Versand eingerichtet (Firmen → bearbeiten → E-Mail-Versand).');
+    const m = versandPostfach(fd.firma.mail, loginEmail());
+    if (!m?.adresse) throw new Error('Für den Versand fehlt eine Absender-Adresse – bitte mit deiner E-Mail-Adresse anmelden oder unter Firma → E-Mail-Versand ein Postfach eintragen.');
+    if (!m.host) throw new Error(`Für ${m.adresse} kenne ich den Postausgangsserver nicht – bitte unter Firma → E-Mail-Versand („Anderer Anbieter“) eintragen.`);
     const e = fd.index.rechnungen.find((x) => x.nummer === nummer);
     if (!e && !mail.anhaenge) throw new Error('Rechnung nicht gefunden.');
     const id = `${new Date().toISOString().replace(/[:.]/g, '-')}_${nummer}`;
@@ -736,7 +738,7 @@ export class Daten {
       an: mail.an, cc: mail.cc || undefined, bcc: m.kopieAnMich ? m.adresse : undefined,
       betreff: mail.betreff, text: mail.text,
       absender: { adresse: m.adresse, name: fd.firma.name },
-      antwortAn: fd.firma.email || m.adresse,
+      antwortAn: m.vomLogin ? m.adresse : fd.firma.email || m.adresse,
       server: { host: m.host, port: m.port, kennung: m.kennung },
       anhaenge: mail.anhaenge ?? [{ pfad: `${e!.pfad}.pdf`, name: `${nummer}.pdf` }, ...(mail.xml ? [{ pfad: `${e!.pfad}.xml`, name: `${nummer}_xrechnung.xml` }] : [])],
     };

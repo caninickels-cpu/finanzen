@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "test": "tsx test/registrieren.test.ts && tsx test/mailreset.test.ts && tsx test/beleg.test.ts && tsx test/erechnung.test.ts && tsx test/bank.test.ts && tsx test/haushalt.test.ts && tsx test/schloss.test.ts && tsx test/nummer.test.ts && tsx test/zugang.test.ts",
+    "test": "tsx test/absender.test.ts && tsx test/registrieren.test.ts && tsx test/mailreset.test.ts && tsx test/beleg.test.ts && tsx test/erechnung.test.ts && tsx test/bank.test.ts && tsx test/haushalt.test.ts && tsx test/schloss.test.ts && tsx test/nummer.test.ts && tsx test/zugang.test.ts",
     "prebuild": "node scripts/ocr-kopieren.mjs",
     "predev": "node scripts/ocr-kopieren.mjs"
   },
