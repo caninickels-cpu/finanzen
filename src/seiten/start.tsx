@@ -7,6 +7,8 @@ import { Icon } from '../icons';
 import { istEntsperrt } from '../kern/sperre';
 import type { FirmenIndex } from '../speicher/daten';
 import { benutzerVorhanden } from '../speicher/zugang';
+import { SERVER_TOKEN } from '../speicher/github';
+import { UmzugKarte } from './umzug';
 import { firmaVorlage } from './firmen';
 import { neueId } from '../speicher/daten';
 
@@ -19,7 +21,7 @@ export function Start() {
   const [codeFehlt, setCodeFehlt] = useState(false);
   useEffect(() => {
     const ich = localStorage.getItem('finanzen.benutzer') ?? '';
-    if (!ich || daten.benutzer === 'demo') return;
+    if (!ich || daten.benutzer === 'demo' || daten.gh.v.token === SERVER_TOKEN || !location.hostname.endsWith('github.io')) return;
     benutzerVorhanden(ich).then((da) => setCodeFehlt(!da)).catch(() => undefined);
   }, []);
   useEffect(() => {
@@ -87,7 +89,7 @@ export function Start() {
           );
         })}
       </div>
-      {codeFehlt && <a class="hinweis-karte" href="#/zugang"><Icon n="hinweis" groesse={18} /><span><b>Login für alle Geräte anlegen</b> – E-Mail, Benutzername, Passwort. Dauert eine Minute.</span></a>}
+      <UmzugKarte />
 
     </div>
   );

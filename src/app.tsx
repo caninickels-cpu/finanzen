@@ -1,6 +1,8 @@
+import { ServerAnmeldung } from './seiten/anmeldung_server';
+import { serverStatus, type ServerIch, type ServerStatus } from './speicher/server';
 import { createContext } from 'preact';
 import { useContext, useEffect, useState } from 'preact/hooks';
-import { GitHubSpeicher, type Speicher, type Verbindung } from './speicher/github';
+import { GitHubSpeicher, SERVER_TOKEN, type Speicher, type Verbindung } from './speicher/github';
 import { DemoSpeicher } from './speicher/demo';
 import { Daten } from './speicher/daten';
 import type { Schriften } from './kern/pdf';
@@ -144,8 +146,26 @@ export function App() {
   });
   const resetLink = location.hash.startsWith('#/passwort-neu');
   const [sitzungPruefen, setSitzungPruefen] = useState(() => !resetLink && sitzungVorhanden());
+  // Server-Betrieb (eigene Web-Adresse): Anmeldung mit E-Mail/Benutzername + Passwort, kein GitHub-Schlüssel im Browser
+  const [server, setServer] = useState<ServerStatus | null | undefined>(() => (location.hostname.endsWith('github.io') ? null : undefined));
+  const serverAnmelden = async (ich: ServerIch, st?: ServerStatus) => {
+    const s2 = st ?? (await serverStatus());
+    if (!s2?.daten) return;
+    localStorage.setItem('finanzen.benutzer', ich.name);
+    localStorage.setItem('finanzen.email', ich.email);
+    await verbinden({ token: SERVER_TOKEN, ...s2.daten, rolle: ich.rolle }, ich.name);
+  };
   useEffect(() => {
+    if (server !== undefined) return;
+    serverStatus().then(async (st) => {
+      setServer(st);
+      if (st?.ich && !JSON.parse(localStorage.getItem(VERBINDUNG) ?? 'null')?.demo) await serverAnmelden(st.ich, st);
+    });
+  }, []);
+  useEffect(() => {
+    if (server === undefined) return;
     try { if (JSON.parse(localStorage.getItem(VERBINDUNG) ?? 'null')?.demo) { verbinden('demo'); return; } } catch { /* egal */ }
+    if (server) { setSitzungPruefen(false); return; }
     // Angemeldet bleiben: gespeicherte Sitzung wiederherstellen (nicht beim Link aus der Passwort-E-Mail)
     if (!resetLink && sitzungVorhanden()) {
       sitzungLaden().then(async (s) => {
@@ -153,11 +173,19 @@ export function App() {
         setSitzungPruefen(false);
       });
     }
-  }, []);
+  }, [server]);
 
   const gehe = (p: string) => (location.hash = p);
 
-  if (!daten && sitzungPruefen) return <div class="lade"><span>Einen Moment …</span></div>;
+  if (!daten && (sitzungPruefen || server === undefined)) return <div class="lade"><span>Einen Moment …</span></div>;
+  if (!daten && server) {
+    return (
+      <>
+        {lade && <div class="lade"><span>{lade}</span></div>}
+        <ServerAnmeldung eingerichtet={server.eingerichtet} fehler={startFehler} onFertig={(ich) => serverAnmelden(ich)} onDemo={() => { verbinden('demo'); }} />
+      </>
+    );
+  }
   if (!daten) {
     return (
       <>

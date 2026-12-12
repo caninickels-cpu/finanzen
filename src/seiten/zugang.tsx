@@ -3,7 +3,8 @@ import { Passwort } from './passwort';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { useApp } from '../app';
-import { GitHubSpeicher } from '../speicher/github';
+import { GitHubSpeicher, SERVER_TOKEN } from '../speicher/github';
+import { ServerEinstellungen } from './zugang_server';
 import { sitzungVergessen } from '../speicher/sitzung';
 import { anmelden, benutzerEntfernen, benutzerSpeichern, benutzerVorhanden, codeErzeugen, codeSpeichern, einladungAktiv, einladungscodeErzeugen, einladungSetzen, MIN_LAENGE, registrieren, SCHLUESSEL_LINK } from '../speicher/zugang';
 import { sitzungMerken } from '../speicher/sitzung';
@@ -29,6 +30,12 @@ export const codeMerker = (name: string) => `finanzen.code.${name.trim().toLower
 
 /** App-Einstellungen: aufgebaut wie die Einstellungen am iPhone – Gruppen mit Zeilen, jede Aktion in einem eigenen Fenster. */
 export function ZugangSeite() {
+  const { daten } = useApp();
+  if (daten.gh.v.token === SERVER_TOKEN) return <ServerEinstellungen />;
+  return <ZugangAlt />;
+}
+
+function ZugangAlt() {
   const { daten } = useApp();
   const gh = daten.gh instanceof GitHubSpeicher ? daten.gh : undefined;
   const admin = !daten.nurLesen;

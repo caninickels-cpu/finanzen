@@ -1,3 +1,4 @@
+import { UmzugLink } from './umzug';
 import { LOGIN_EMAIL } from '../kern/absender';
 import { Passwort } from './passwort';
 import { useEffect, useState } from 'preact/hooks';
@@ -48,6 +49,7 @@ export function Anmeldung({ fehler, altToken, onVerbinden, onDemo }: Props) {
     return (
       <div class="einzeln" style="max-width:440px;padding-top:10vh">
         <Kopf />
+        <UmzugLink />
         <form class="karte" onSubmit={async (e) => {
           e.preventDefault();
           setWarte(true); setFehlerLokal(undefined);

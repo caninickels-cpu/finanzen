@@ -53,15 +53,20 @@ export interface Speicher {
   pruefStatus(commitSha: string): Promise<'ok' | 'fehler' | 'laeuft' | 'unbekannt'>;
 }
 
+/** Platzhalter: Im Server-Betrieb kennt der Browser keinen Schlüssel – der Server leitet weiter. */
+export const SERVER_TOKEN = 'server';
+
 export class GitHubSpeicher implements Speicher {
   constructor(public v: Verbindung) {}
 
   private async api<T = any>(pfad: string, init: RequestInit = {}, roh = false): Promise<T> {
-    const res = await fetch(`${API}${pfad}`, {
+    const server = this.v.token === SERVER_TOKEN;
+    const res = await fetch(server ? `./api/gh?pfad=${encodeURIComponent(pfad)}` : `${API}${pfad}`, {
       ...init,
       cache: 'no-store',
+      credentials: server ? 'same-origin' : undefined,
       headers: {
-        Authorization: `Bearer ${this.v.token}`,
+        ...(server ? {} : { Authorization: `Bearer ${this.v.token}` }),
         Accept: roh ? 'application/vnd.github.raw+json' : 'application/vnd.github+json',
         'X-GitHub-Api-Version': '2022-11-28',
         ...(init.body ? { 'Content-Type': 'application/json' } : {}),
@@ -73,9 +78,14 @@ export class GitHubSpeicher implements Speicher {
     if (!res.ok) {
       let text = res.statusText;
       try {
-        text = (await res.json()).message ?? text;
+        const j = await res.json();
+        text = j.message ?? j.fehler ?? text;
       } catch {
         /* leer */
+      }
+      if (server) {
+        if (res.status === 401) { location.reload(); text = 'Bitte neu anmelden.'; }
+        throw new GitHubFehler(res.status, text);
       }
       if (res.status === 401) text = 'Der Zugangsschlüssel (Token) ist ungültig oder abgelaufen.';
       if (res.status === 404 && pfad.endsWith(`/repos/${this.v.owner}/${this.v.repo}`))

@@ -842,3 +842,6 @@ ol.schritte{margin:0 0 14px;padding-left:20px;display:flex;flex-direction:column
 .postfach-hinweis{margin-top:14px;border-top:1px solid var(--linie);padding-top:12px;font-size:14px}
 .postfach-hinweis summary{cursor:pointer;color:var(--akzent,#c4705e);font-weight:600}
 .code-chip{font:600 12.5px ui-monospace,Menlo,monospace;background:#f3e7df;border:0;border-radius:8px;padding:3px 8px;cursor:pointer;color:var(--text);display:inline-flex;align-items:center;gap:5px}
+.umzug-karte{display:block;border:1.5px solid #e9b8a6;background:#fdf3ee;margin-bottom:16px;text-decoration:none;color:var(--text)}
+.umzug-karte>b{display:block;font-size:16.5px;color:#9b4a38;margin-bottom:4px}
+.umzug-karte>span{display:block;color:var(--text2);font-size:14.5px;line-height:1.45}
