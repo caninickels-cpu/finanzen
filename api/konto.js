@@ -32,6 +32,15 @@ export default async function handler(req, res) {
         daten: a ? { owner: DATEN.owner, repo: DATEN.repo, branch: DATEN.branch } : null,
       });
     }
+    if (req.method === 'GET' && aktion === 'selbsttest') {
+      // Prüft, ob der Server speichern und lesen kann (schreibt nur eine Testdatei)
+      const { put, get } = await import('@vercel/blob');
+      const t = new Date().toISOString();
+      await put('zugang/selbsttest.json', JSON.stringify({ t }), { access: 'private', allowOverwrite: true, addRandomSuffix: false, contentType: 'application/json' });
+      const r = await get('zugang/selbsttest.json', { access: 'private', useCache: false });
+      const ok = r && JSON.parse(await new Response(r.stream).text()).t === t;
+      return res.status(ok ? 200 : 500).json({ speichern: !!ok, geheimnis: (process.env.SITZUNG_GEHEIMNIS || '').length >= 32 });
+    }
     if (req.method !== 'POST' && !(req.method === 'GET' && aktion === 'konten')) throw new Fehler(405, 'Ungültige Anfrage.');
     if (req.method === 'POST' && !eigeneHerkunft(req, aktion === 'einrichten')) throw new Fehler(403, 'Ungültige Herkunft.');
 
