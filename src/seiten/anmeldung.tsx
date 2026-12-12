@@ -1,8 +1,8 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import type { Verbindung } from '../speicher/github';
-import { entsperren, geraetEingerichtet, geraetZuruecksetzen } from '../speicher/schloss';
+import { einrichten as geraetEinrichten, entsperren, geraetEingerichtet, geraetZuruecksetzen } from '../speicher/schloss';
 import { GitHubSpeicher } from '../speicher/github';
-import { anmelden, appRepo, benutzerSpeichern, MIN_LAENGE, mitCodeNeuesPasswort } from '../speicher/zugang';
+import { anmelden, appRepo, benutzerSpeichern, MIN_LAENGE, mitCodeNeuesPasswort, zugangLaden } from '../speicher/zugang';
 import { nachReset, resetAnfordern, resetEinloesen } from '../speicher/mailreset';
 
 interface Props {
@@ -31,6 +31,12 @@ export function Anmeldung({ fehler, altToken, onVerbinden, onDemo }: Props) {
   const [fehlerLokal, setFehlerLokal] = useState<string>();
   const [warte, setWarte] = useState(false);
 
+  // Noch gar nichts eingerichtet (weder für alle Geräte noch auf diesem Gerät)? Dann direkt zur Einrichtung.
+  useEffect(() => {
+    if (modus !== 'login' || geraetEingerichtet()) return;
+    zugangLaden().then(({ datei }) => { if (!datei) setModus('einrichten'); }).catch(() => undefined);
+  }, []);
+
   if (modus === 'login') {
     return (
       <div class="einzeln" style="max-width:440px;padding-top:10vh">
@@ -43,9 +49,9 @@ export function Anmeldung({ fehler, altToken, onVerbinden, onDemo }: Props) {
             try {
               v = await anmelden(name, passwort);
             } catch (x) {
-              // Geräte aus der Zeit vor Benutzernamen: lokal gespeicherten Schlüssel nutzen
+              // Anmeldung, die nur auf diesem Gerät gespeichert ist
               if (!geraetEingerichtet()) throw x;
-              try { v = (await entsperren(passwort)).v; } catch { throw x; }
+              try { v = (await entsperren(passwort)).v; } catch { throw new Error('Benutzername oder Passwort ist falsch.'); }
             }
             localStorage.setItem(NAME_KEY, name.trim());
             await onVerbinden(v, name.trim());
@@ -53,7 +59,11 @@ export function Anmeldung({ fehler, altToken, onVerbinden, onDemo }: Props) {
           setWarte(false);
         }}>
           <h2 style="margin-top:0">Anmelden</h2>
-          {(fehlerLokal || fehler) && <div class="meldung fehler">{fehlerLokal || fehler}</div>}
+          {(fehlerLokal || fehler) && <div class="meldung fehler">{fehlerLokal || fehler}
+            {/Token|Schlüssel|Repository/.test(fehlerLokal || fehler || '') && <div style="margin-top:8px">
+              {/nicht gefunden|keinen Zugriff/.test(fehlerLokal || fehler || '') && <>Bei GitHub muss beim Schlüssel unter „Repository access“ <b>rechnungen-daten</b> angehakt sein (und zusätzlich <b>{appRepo().repo}</b>). </>}
+              <a onClick={() => setModus('einrichten')}><b>GitHub-Schlüssel neu eingeben →</b></a></div>}
+          </div>}
           <div class="feld"><label>Benutzername</label>
             <input type="text" value={name} onInput={(e) => setName((e.target as HTMLInputElement).value)} autoFocus={!name} autoComplete="username" autoCapitalize="none" autoCorrect="off" spellcheck={false} required /></div>
           <div class="feld" style="margin-top:14px"><label>Passwort</label>
@@ -62,7 +72,7 @@ export function Anmeldung({ fehler, altToken, onVerbinden, onDemo }: Props) {
           <p style="text-align:center;margin:14px 0 0"><a class="hilfe" onClick={() => setModus('vergessen')}>Passwort vergessen?</a></p>
         </form>
         <p class="hilfe" style="text-align:center;margin-top:18px">
-          Noch keine Anmeldung? <a onClick={() => setModus('einrichten')}>Einmalig einrichten</a> · <a onClick={onDemo}>Demo ansehen</a>
+          <a onClick={() => setModus('einrichten')}>Neu einrichten (mit GitHub-Schlüssel)</a> · <a onClick={onDemo}>Demo ansehen</a>
         </p>
       </div>
     );
@@ -90,24 +100,29 @@ function Einrichtung({ fehler, altToken, onVerbinden, onDemo, zurueck }: Props &
         setFehlerLokal(undefined);
         if (pw1.length < MIN_LAENGE) return setFehlerLokal(`Das Passwort braucht mindestens ${MIN_LAENGE} Zeichen – am besten ein kleiner Satz, z. B. „Unser-Haus-am-See-2026“.`);
         if (pw1 !== pw2) return setFehlerLokal('Die beiden Passwörter stimmen nicht überein.');
+        if (!name.trim()) return setFehlerLokal('Bitte einen Benutzernamen eingeben.');
         setWarte(true);
         try {
-          const info = await new GitHubSpeicher(v).pruefen();
-          if (!info.schreiben) throw new Error('Der GitHub-Schlüssel hat keine Schreibrechte auf „rechnungen-daten“.');
-          await benutzerSpeichern(name, pw1, v);
+          let info;
+          try { info = await new GitHubSpeicher(v).pruefen(); }
+          catch (x) { throw new Error(/ungültig|abgelaufen/.test((x as Error).message) ? 'Dieser GitHub-Schlüssel ist ungültig oder abgelaufen. Bitte den Schlüssel neu kopieren (oder bei GitHub einen neuen erstellen, siehe unten) und einfügen.' : (x as Error).message); }
+          if (!info.schreiben) throw new Error('Der GitHub-Schlüssel hat keine Schreibrechte auf „rechnungen-daten“ (bei GitHub unter Permissions → Contents „Read and write“ wählen).');
+          // Für alle Geräte speichern – klappt das nicht (fehlende Rechte), trotzdem auf diesem Gerät anmelden
+          let ueberall = true;
+          try { await benutzerSpeichern(name, pw1, v); } catch { ueberall = false; }
           localStorage.setItem(NAME_KEY, name.trim());
-          geraetZuruecksetzen();
+          if (ueberall) geraetZuruecksetzen(); else await geraetEinrichten(v, pw1, name.trim());
           await onVerbinden(v, name.trim());
         } catch (x) { setFehlerLokal((x as Error).message); }
         setWarte(false);
       }}>
         <h2 style="margin-top:0">Anmeldung einrichten</h2>
-        <p style="margin-top:0">Das macht ihr <b>nur ein einziges Mal</b>. Danach meldet ihr euch auf jedem Gerät – Handy, Laptop, Tablet – nur noch mit <b>Benutzername und Passwort</b> an.</p>
+        <p style="margin-top:0">Das macht ihr <b>nur ein einziges Mal</b>. Ein gemeinsamer Benutzer für euch beide reicht – danach meldet ihr euch nur noch mit <b>Benutzername und Passwort</b> an.</p>
         {(fehlerLokal || fehler) && <div class="meldung fehler">{fehlerLokal || fehler}</div>}
         <div class="raster">
           {!altToken && <div class="feld s6"><label>GitHub-Schlüssel (Token) *</label>
             <input type="password" value={v.token} onInput={(e) => setV({ ...v, token: (e.target as HTMLInputElement).value.trim() })} placeholder="github_pat_…" autoComplete="off" required /></div>}
-          <div class="feld s6"><label>Benutzername *</label><input type="text" value={name} onInput={(e) => setName((e.target as HTMLInputElement).value)} placeholder="z. B. nickels" autoComplete="username" autoCapitalize="none" required /></div>
+          <div class="feld s6"><label>Benutzername *</label><input type="text" value={name} onInput={(e) => setName((e.target as HTMLInputElement).value)} placeholder="z. B. Cani&Dani" autoComplete="username" autoCapitalize="none" required /></div>
           <div class="feld s3"><label>Passwort * (mind. {MIN_LAENGE} Zeichen)</label><input type="password" value={pw1} onInput={(e) => setPw1((e.target as HTMLInputElement).value)} autoComplete="new-password" required /></div>
           <div class="feld s3"><label>Passwort wiederholen *</label><input type="password" value={pw2} onInput={(e) => setPw2((e.target as HTMLInputElement).value)} autoComplete="new-password" required /></div>
         </div>
