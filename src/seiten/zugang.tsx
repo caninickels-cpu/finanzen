@@ -1,3 +1,4 @@
+import { Passwort } from './passwort';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { useApp } from '../app';
@@ -144,8 +145,8 @@ function LoginFuerAlle({ gh, ich, fertig }: { gh: GitHubSpeicher; ich: string; f
       {fehler && <div class="meldung fehler">{fehler}</div>}
       <div class="feld"><label>E-Mail-Adresse</label><input type="email" value={email} autoCapitalize="none" autoComplete="email" onInput={(e) => setEmail((e.target as HTMLInputElement).value)} required /></div>
       <div class="feld" style="margin-top:10px"><label>Benutzername</label><input type="text" value={name} autoCapitalize="none" autoComplete="username" onInput={(e) => setName((e.target as HTMLInputElement).value)} required /></div>
-      <div class="feld" style="margin-top:10px"><label>Passwort (mind. {MIN_LAENGE} Zeichen)</label><input type="password" value={pw1} autoComplete="new-password" onInput={(e) => setPw1((e.target as HTMLInputElement).value)} required /></div>
-      <div class="feld" style="margin-top:10px"><label>Passwort wiederholen</label><input type="password" value={pw2} autoComplete="new-password" onInput={(e) => setPw2((e.target as HTMLInputElement).value)} required /></div>
+      <div class="feld" style="margin-top:10px"><label>Passwort (mind. {MIN_LAENGE} Zeichen)</label><Passwort value={pw1} autoComplete="new-password" onInput={(e) => setPw1((e.target as HTMLInputElement).value)} required /></div>
+      <div class="feld" style="margin-top:10px"><label>Passwort wiederholen</label><Passwort value={pw2} autoComplete="new-password" onInput={(e) => setPw2((e.target as HTMLInputElement).value)} required /></div>
       {brauchtSchluessel && (
         <div class="schluessel-box">
           <b>Einmal noch: neuer GitHub-Schlüssel</b>
@@ -156,7 +157,7 @@ function LoginFuerAlle({ gh, ich, fertig }: { gh: GitHubSpeicher; ich: string; f
             <li>Ganz unten <b>Generate token</b>, Schlüssel kopieren, hier einfügen und speichern.</li>
           </ol>
           <a class="knopf zweit" href={SCHLUESSEL_LINK} target="_blank" rel="noopener" style="width:100%;justify-content:center">Schlüssel bei GitHub erstellen <Icon n="pfeil" groesse={16} /></a>
-          <div class="feld" style="margin-top:12px"><label>Neuer GitHub-Schlüssel</label><input type="password" value={token} onInput={(e) => setToken((e.target as HTMLInputElement).value.trim())} placeholder="github_pat_…" autoComplete="off" required /></div>
+          <div class="feld" style="margin-top:12px"><label>Neuer GitHub-Schlüssel</label><Passwort value={token} onInput={(e) => setToken((e.target as HTMLInputElement).value.trim())} placeholder="github_pat_…" autoComplete="off" required /></div>
         </div>
       )}
       <button class="knopf gross" style="width:100%;justify-content:center;margin-top:16px">Speichern</button>
@@ -226,8 +227,8 @@ function NeuerBenutzer({ gh, dienst, fertig }: { gh: GitHubSpeicher; dienst?: Di
           <button type="button" class={rolle === 'betrachter' ? 'aktiv' : ''} onClick={() => setRolle('betrachter')}><b>Betrachter</b><span>Sieht alles, ändert nichts</span></button>
         </div></div>
       <div class="raster" style="margin-top:12px">
-        <div class="feld s3"><label>Passwort (mind. {MIN_LAENGE} Zeichen)</label><input type="password" value={pw1} autoComplete="new-password" onInput={(e) => setPw1((e.target as HTMLInputElement).value)} /></div>
-        <div class="feld s3"><label>Wiederholen</label><input type="password" value={pw2} autoComplete="new-password" onInput={(e) => setPw2((e.target as HTMLInputElement).value)} /></div>
+        <div class="feld s3"><label>Passwort (mind. {MIN_LAENGE} Zeichen)</label><Passwort value={pw1} autoComplete="new-password" onInput={(e) => setPw1((e.target as HTMLInputElement).value)} /></div>
+        <div class="feld s3"><label>Wiederholen</label><Passwort value={pw2} autoComplete="new-password" onInput={(e) => setPw2((e.target as HTMLInputElement).value)} /></div>
       </div>
       <button class="knopf gross" style="width:100%;justify-content:center;margin-top:16px">Benutzer anlegen</button>
     </form>
@@ -254,10 +255,10 @@ function PasswortAendern({ gh, email, fertig }: { gh: GitHubSpeicher; email?: st
       if (ok) { melde('ok', 'Passwort geändert – gilt ab sofort auf allen Geräten.'); fertig(); } else setFehler(msg);
     }}>
       {fehler && <div class="meldung fehler">{fehler}</div>}
-      <div class="feld"><label>Bisheriges Passwort</label><input type="password" value={alt} autoComplete="current-password" onInput={(e) => setAlt((e.target as HTMLInputElement).value)} /></div>
+      <div class="feld"><label>Bisheriges Passwort</label><Passwort value={alt} autoComplete="current-password" onInput={(e) => setAlt((e.target as HTMLInputElement).value)} /></div>
       <div class="raster" style="margin-top:12px">
-        <div class="feld s3"><label>Neues Passwort</label><input type="password" value={pw1} autoComplete="new-password" onInput={(e) => setPw1((e.target as HTMLInputElement).value)} /></div>
-        <div class="feld s3"><label>Wiederholen</label><input type="password" value={pw2} autoComplete="new-password" onInput={(e) => setPw2((e.target as HTMLInputElement).value)} /></div>
+        <div class="feld s3"><label>Neues Passwort</label><Passwort value={pw1} autoComplete="new-password" onInput={(e) => setPw1((e.target as HTMLInputElement).value)} /></div>
+        <div class="feld s3"><label>Wiederholen</label><Passwort value={pw2} autoComplete="new-password" onInput={(e) => setPw2((e.target as HTMLInputElement).value)} /></div>
       </div>
       <button class="knopf gross" style="width:100%;justify-content:center;margin-top:16px">Passwort ändern</button>
     </form>

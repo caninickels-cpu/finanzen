@@ -1,3 +1,4 @@
+import { Passwort } from './passwort';
 import { useState } from 'preact/hooks';
 import { useApp } from '../app';
 import { entsperren, pinPruefen, sperreErzeugen, sperren } from '../kern/sperre';
@@ -23,7 +24,7 @@ export function SperrBildschirm({ weiter }: { weiter: () => void }) {
       <p class="grau">Dieser Bereich ist mit einer PIN geschützt.</p>
       {!vergessen ? (
         <form onSubmit={(e) => { e.preventDefault(); pruefen(pin); }}>
-          <input type="password" inputMode="numeric" autoComplete="off" autoFocus value={pin} placeholder="PIN"
+          <Passwort inputMode="numeric" autoComplete="off" autoFocus value={pin} placeholder="PIN"
             class={falsch ? 'falsch' : ''} onInput={(e) => { setFalsch(false); setPin((e.target as HTMLInputElement).value); }} />
           {falsch && <p class="fehlertext">Falsche PIN – bitte nochmal.</p>}
           <button class="knopf gross" style="width:100%;justify-content:center">Öffnen</button>
@@ -39,7 +40,7 @@ export function SperrBildschirm({ weiter }: { weiter: () => void }) {
           entsperren(f.id); melde('ok', 'PIN entfernt. Ihr könnt in den Einstellungen eine neue festlegen.'); weiter();
         }}>
           <p class="grau" style="margin-top:0">Mit dem Anmelde-Passwort von <b>{f.sperre!.von ?? daten.benutzer}</b> lässt sich die PIN selbst entfernen. Passwort auch vergessen? Abmelden und auf der Anmeldeseite „Passwort vergessen?“ wählen.</p>
-          <input type="password" value={pw} placeholder="Anmelde-Passwort" onInput={(e) => setPw((e.target as HTMLInputElement).value)} />
+          <Passwort value={pw} placeholder="Anmelde-Passwort" onInput={(e) => setPw((e.target as HTMLInputElement).value)} />
           <button class="knopf gross" style="width:100%;justify-content:center">PIN entfernen</button>
           <p style="margin:18px 0 0"><a class="hilfe" onClick={() => setVergessen(false)}>Zurück</a></p>
         </form>
@@ -71,9 +72,9 @@ export function PinEinstellung() {
         {f.sperre && <button type="button" class="knopf text" onClick={() => { sperren(f.id); location.hash = '#/'; }}>Jetzt sperren</button>}
       </div>}
       {modus === 'neu' && <div class="raster">
-        {f.sperre && <div class="feld s2"><label>Bisherige PIN</label><input type="password" inputMode="numeric" onKeyDown={keinEnter} value={alt} onInput={(e) => setAlt((e.target as HTMLInputElement).value)} /></div>}
-        <div class="feld s2"><label>Neue PIN (mind. 4 Zeichen)</label><input type="password" inputMode="numeric" onKeyDown={keinEnter} value={a} onInput={(e) => setA((e.target as HTMLInputElement).value)} /></div>
-        <div class="feld s2"><label>Neue PIN wiederholen</label><input type="password" inputMode="numeric" onKeyDown={keinEnter} value={b} onInput={(e) => setB((e.target as HTMLInputElement).value)} /></div>
+        {f.sperre && <div class="feld s2"><label>Bisherige PIN</label><Passwort inputMode="numeric" onKeyDown={keinEnter} value={alt} onInput={(e) => setAlt((e.target as HTMLInputElement).value)} /></div>}
+        <div class="feld s2"><label>Neue PIN (mind. 4 Zeichen)</label><Passwort inputMode="numeric" onKeyDown={keinEnter} value={a} onInput={(e) => setA((e.target as HTMLInputElement).value)} /></div>
+        <div class="feld s2"><label>Neue PIN wiederholen</label><Passwort inputMode="numeric" onKeyDown={keinEnter} value={b} onInput={(e) => setB((e.target as HTMLInputElement).value)} /></div>
         <div class="s6 leiste" style="margin:0">
           <button type="button" class="knopf" onClick={async () => {
             if (a.length < 4) return melde('fehler', 'Die PIN muss mindestens 4 Zeichen haben.');
@@ -86,7 +87,7 @@ export function PinEinstellung() {
         </div>
       </div>}
       {modus === 'weg' && <div class="raster">
-        <div class="feld s2"><label>Aktuelle PIN</label><input type="password" inputMode="numeric" onKeyDown={keinEnter} value={alt} onInput={(e) => setAlt((e.target as HTMLInputElement).value)} /></div>
+        <div class="feld s2"><label>Aktuelle PIN</label><Passwort inputMode="numeric" onKeyDown={keinEnter} value={alt} onInput={(e) => setAlt((e.target as HTMLInputElement).value)} /></div>
         <div class="s6 leiste" style="margin:0">
           <button type="button" class="knopf gefahr" onClick={async () => {
             if (!f.sperre || !(await pinPruefen(alt, f.sperre))) return melde('fehler', 'Die PIN ist falsch.');

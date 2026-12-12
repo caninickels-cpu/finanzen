@@ -1,3 +1,4 @@
+import { Passwort } from './passwort';
 import { useEffect, useState } from 'preact/hooks';
 import type { Verbindung } from '../speicher/github';
 import { einrichten as geraetEinrichten, entsperren, geraetEingerichtet } from '../speicher/schloss';
@@ -69,7 +70,7 @@ export function Anmeldung({ fehler, altToken, onVerbinden, onDemo }: Props) {
           <div class="feld"><label>Benutzername oder E-Mail</label>
             <input type="text" value={kennung} onInput={(e) => setKennung((e.target as HTMLInputElement).value)} autoFocus={!kennung} autoComplete="username" autoCapitalize="none" autoCorrect="off" spellcheck={false} required /></div>
           <div class="feld" style="margin-top:14px"><label>Passwort</label>
-            <input type="password" value={passwort} onInput={(e) => setPasswort((e.target as HTMLInputElement).value)} autoFocus={!!kennung} autoComplete="current-password" required /></div>
+            <Passwort value={passwort} onInput={(e) => setPasswort((e.target as HTMLInputElement).value)} autoFocus={!!kennung} autoComplete="current-password" required /></div>
           <button class="knopf gross" style="width:100%;justify-content:center;margin-top:18px" disabled={warte}>{warte ? 'Einen Moment …' : 'Anmelden'}</button>
           <p style="text-align:center;margin:14px 0 0"><a class="hilfe" onClick={() => setModus('vergessen')}>Passwort vergessen?</a></p>
         </form>
@@ -84,11 +85,11 @@ export function Anmeldung({ fehler, altToken, onVerbinden, onDemo }: Props) {
   if (modus === 'vergessen') return <VergessenWahl zurueck={() => setModus('login')} registrieren={() => setModus('registrieren')} mail={() => setModus('mail')} code={() => setModus('code')} />;
   if (modus === 'mail') return <PerEmail zurueck={() => setModus('login')} mitCode={() => setModus('code')} />;
   if (modus === 'code') return <Vergessen name={kennung} onVerbinden={onVerbinden} zurueck={() => setModus('login')} />;
-  return <Registrieren erste={ersteEinrichtung} altToken={altToken} fehler={fehler} onVerbinden={onVerbinden} zurueck={() => setModus('login')} />;
+  return <Registrieren erste={ersteEinrichtung} altToken={altToken} fehler={fehler} onVerbinden={onVerbinden} onDemo={onDemo} zurueck={() => setModus('login')} />;
 }
 
 /** Registrieren: E-Mail, Benutzername, Passwort – plus Einladungscode (bzw. beim allerersten Mal der GitHub-Schlüssel) */
-function Registrieren({ erste, altToken, fehler, onVerbinden, zurueck }: { erste: boolean; altToken?: string; fehler?: string; onVerbinden: Props['onVerbinden']; zurueck: () => void }) {
+function Registrieren({ erste, altToken, fehler, onVerbinden, onDemo, zurueck }: { erste: boolean; altToken?: string; fehler?: string; onVerbinden: Props['onVerbinden']; onDemo: () => void; zurueck: () => void }) {
   const [email, setEmail] = useState('');
   const [name, setName] = useState('');
   const [pw1, setPw1] = useState('');
@@ -138,8 +139,8 @@ function Registrieren({ erste, altToken, fehler, onVerbinden, zurueck }: { erste
         {(fehlerLokal || fehler) && <div class="meldung fehler">{fehlerLokal || fehler}</div>}
         <div class="feld"><label>E-Mail-Adresse</label><input type="email" value={email} onInput={(e) => setEmail((e.target as HTMLInputElement).value)} autoComplete="email" autoCapitalize="none" required /></div>
         <div class="feld" style="margin-top:12px"><label>Benutzername</label><input type="text" value={name} onInput={(e) => setName((e.target as HTMLInputElement).value)} placeholder="z. B. Carsten" autoComplete="username" autoCapitalize="none" required /></div>
-        <div class="feld" style="margin-top:12px"><label>Passwort (mind. {MIN_LAENGE} Zeichen)</label><input type="password" value={pw1} onInput={(e) => setPw1((e.target as HTMLInputElement).value)} autoComplete="new-password" required /></div>
-        <div class="feld" style="margin-top:12px"><label>Passwort wiederholen</label><input type="password" value={pw2} onInput={(e) => setPw2((e.target as HTMLInputElement).value)} autoComplete="new-password" required /></div>
+        <div class="feld" style="margin-top:12px"><label>Passwort (mind. {MIN_LAENGE} Zeichen)</label><Passwort value={pw1} onInput={(e) => setPw1((e.target as HTMLInputElement).value)} autoComplete="new-password" required /></div>
+        <div class="feld" style="margin-top:12px"><label>Passwort wiederholen</label><Passwort value={pw2} onInput={(e) => setPw2((e.target as HTMLInputElement).value)} autoComplete="new-password" required /></div>
         {!mitSchluessel ? (
           <>
             <div class="feld" style="margin-top:12px"><label>Einladungscode</label><input type="text" value={code} onInput={(e) => setCode((e.target as HTMLInputElement).value)} placeholder="XXXX-XXXX-XXXX" autoCapitalize="characters" autoComplete="off" required /></div>
@@ -154,7 +155,7 @@ function Registrieren({ erste, altToken, fehler, onVerbinden, zurueck }: { erste
               <li>Ganz unten <b>Generate token</b> tippen, den Schlüssel kopieren und hier einfügen.</li>
             </ol>
             <a class="knopf zweit" href={SCHLUESSEL_LINK} target="_blank" rel="noopener" style="width:100%;justify-content:center">Schlüssel bei GitHub erstellen <Icon n="pfeil" groesse={16} /></a>
-            <div class="feld" style="margin-top:12px"><label>GitHub-Schlüssel</label><input type="password" value={token} onInput={(e) => setToken((e.target as HTMLInputElement).value.trim())} placeholder="github_pat_…" autoComplete="off" required /></div>
+            <div class="feld" style="margin-top:12px"><label>GitHub-Schlüssel</label><Passwort value={token} onInput={(e) => setToken((e.target as HTMLInputElement).value.trim())} placeholder="github_pat_…" autoComplete="off" required /></div>
           </div>
         )}
         <button class="knopf gross" style="width:100%;justify-content:center;margin-top:18px" disabled={warte}>{warte ? 'Einen Moment …' : 'Registrieren & anmelden'}</button>
@@ -162,6 +163,7 @@ function Registrieren({ erste, altToken, fehler, onVerbinden, zurueck }: { erste
       <p class="hilfe" style="text-align:center;margin-top:16px">
         <a onClick={zurueck}>← Zur Anmeldung</a>
         {!erste && <> · <a onClick={() => setMitSchluessel(!mitSchluessel)}>{mitSchluessel ? 'Ich habe einen Einladungscode' : 'Ohne Code, mit GitHub-Schlüssel'}</a></>}
+        {' · '}<a onClick={onDemo}>Demo ansehen</a>
       </p>
     </div>
   );
@@ -212,8 +214,8 @@ function Vergessen({ name: start, onVerbinden, zurueck }: { name: string; onVerb
         {fehler && <div class="meldung fehler">{fehler}</div>}
         <div class="feld"><label>Benutzername</label><input type="text" value={name} autoCapitalize="none" autoCorrect="off" spellcheck={false} onInput={(e) => setName((e.target as HTMLInputElement).value)} required /></div>
         <div class="feld" style="margin-top:12px"><label>Notfall-Code</label><input type="text" value={code} placeholder="XXXXX-XXXXX-XXXXX-XXXXX" autoCapitalize="characters" autoCorrect="off" spellcheck={false} style="font-family:ui-monospace,monospace;letter-spacing:.05em" onInput={(e) => setCode((e.target as HTMLInputElement).value)} required /></div>
-        <div class="feld" style="margin-top:12px"><label>Neues Passwort (mind. {MIN_LAENGE} Zeichen)</label><input type="password" value={pw1} autoComplete="new-password" onInput={(e) => setPw1((e.target as HTMLInputElement).value)} required /></div>
-        <div class="feld" style="margin-top:12px"><label>Neues Passwort wiederholen</label><input type="password" value={pw2} autoComplete="new-password" onInput={(e) => setPw2((e.target as HTMLInputElement).value)} required /></div>
+        <div class="feld" style="margin-top:12px"><label>Neues Passwort (mind. {MIN_LAENGE} Zeichen)</label><Passwort value={pw1} autoComplete="new-password" onInput={(e) => setPw1((e.target as HTMLInputElement).value)} required /></div>
+        <div class="feld" style="margin-top:12px"><label>Neues Passwort wiederholen</label><Passwort value={pw2} autoComplete="new-password" onInput={(e) => setPw2((e.target as HTMLInputElement).value)} required /></div>
         <button class="knopf gross" style="width:100%;justify-content:center;margin-top:18px" disabled={warte}>{warte ? 'Einen Moment …' : 'Neues Passwort speichern'}</button>
       </form>
       <p class="hilfe" style="text-align:center;margin-top:18px"><a onClick={zurueck}>← Zurück zur Anmeldung</a></p>
@@ -280,8 +282,8 @@ function NeuesPasswort({ name, geheimnis, onVerbinden, zurueck }: { name: string
       }}>
         <h2 style="margin-top:0">Neues Passwort für {name}</h2>
         {fehler && <div class="meldung fehler">{fehler}</div>}
-        <div class="feld"><label>Neues Passwort (mind. {MIN_LAENGE} Zeichen)</label><input type="password" value={pw1} autoComplete="new-password" autoFocus onInput={(e) => setPw1((e.target as HTMLInputElement).value)} required /></div>
-        <div class="feld" style="margin-top:12px"><label>Wiederholen</label><input type="password" value={pw2} autoComplete="new-password" onInput={(e) => setPw2((e.target as HTMLInputElement).value)} required /></div>
+        <div class="feld"><label>Neues Passwort (mind. {MIN_LAENGE} Zeichen)</label><Passwort value={pw1} autoComplete="new-password" autoFocus onInput={(e) => setPw1((e.target as HTMLInputElement).value)} required /></div>
+        <div class="feld" style="margin-top:12px"><label>Wiederholen</label><Passwort value={pw2} autoComplete="new-password" onInput={(e) => setPw2((e.target as HTMLInputElement).value)} required /></div>
         <button class="knopf gross" style="width:100%;justify-content:center;margin-top:18px" disabled={warte}>{warte ? 'Einen Moment …' : 'Speichern & anmelden'}</button>
       </form>
       <p class="hilfe" style="text-align:center;margin-top:18px"><a onClick={zurueck}>← Zur Anmeldung</a></p>

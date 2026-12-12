@@ -834,3 +834,8 @@ ol.schritte{margin:0 0 14px;padding-left:20px;display:flex;flex-direction:column
 .schluessel-box p{margin:0 0 10px;color:var(--text2);font-size:14px;line-height:1.45}
 .schluessel-box .schritte{margin:0 0 14px;font-size:14px}
 @media(max-width:640px){.admin-kacheln.drei{grid-template-columns:1fr 1fr 1fr;gap:8px}.admin-kacheln.drei .admin-kachel{padding:12px;min-height:110px}.admin-kacheln.drei .admin-kachel b{font-size:14px}}
+.pw-feld{position:relative;display:block}
+.pw-feld input{width:100%;padding-right:46px}
+.pw-auge{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:40px;height:40px;border:0;background:none;color:var(--text3);display:grid;place-items:center;border-radius:10px;cursor:pointer;padding:0}
+.pw-auge:hover,.pw-auge[aria-pressed="true"]{color:var(--akzent,#c4705e)}
+#mail,#mahnen,[id]{scroll-margin-top:84px}
