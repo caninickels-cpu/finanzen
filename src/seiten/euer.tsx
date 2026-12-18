@@ -5,6 +5,7 @@ import { auswertung, EUER_KATEGORIEN, nettoUndSteuer, type Betriebsbuchung, type
 import { heute, neueId } from '../speicher/daten';
 import { Icon } from '../icons';
 import { BelegFeld } from './belegfeld';
+import { belegVerkleinern } from '../kern/bildklein';
 import { privatKategorie } from '../kern/privat';
 import type { Erkannt } from '../kern/belegerkennung';
 import { datum, herunterladen, Unterreiter } from '../ui';
@@ -45,11 +46,21 @@ export function Betriebsausgaben() {
           return (
             <tr>
               <td class="hk-datum">{datum(b.datum)}</td>
-              <td class="fett hk-titel">{b.beschreibung}{b.korrigiertDurch && <span class="badge b-storno" style="margin-left:6px">storniert</span>}{b.korrekturZu && <span class="badge b-storno" style="margin-left:6px">Korrektur</span>}{b.quelle && <div class="klein grau" style="font-weight:400">{b.quelle}</div>}</td>
+              <td class="fett hk-titel">{b.beschreibung}{b.korrigiertDurch && <span class="badge b-storno" style="margin-left:6px">storniert</span>}{b.korrekturZu && <span class="badge b-storno" style="margin-left:6px">Korrektur</span>}{b.monatlich && <span class="badge b-offen" style="margin-left:6px">{b.monatlich.bis ? `monatlich bis ${b.monatlich.bis.split('-').reverse().join('/')}` : 'monatlich'}</span>}{b.aus && <span class="badge" style="margin-left:6px">automatisch</span>}{b.quelle && <div class="klein grau" style="font-weight:400">{b.quelle}</div>}</td>
               <td class="klein hk-neben">{k?.einnahme ? <span class="badge b-bezahlt">Einnahme</span> : null} {k?.text}</td>
               <td class="r zahlen hk-betrag">{euro(b.bruttoCent)}</td>
               <td class="r zahlen grau hk-weg">{steuer ? euro(steuer) : '–'}</td>
               <td class="r hk-aktion" style="white-space:nowrap">
+                {b.monatlich && !b.monatlich.bis && <button class="weg" title="Monatliche Wiederholung beenden" onClick={() => confirm(`Monatliche Wiederholung von „${b.beschreibung}“ beenden?\n\nBisherige Buchungen bleiben, ab nächstem Monat wird nichts mehr automatisch gebucht.`) && aktion('Beende Wiederholung …', () => daten.dauerBeenden(b.id))}><Icon n="uhr" groesse={16} /></button>}
+                {!b.beleg && !b.aus && !b.korrekturZu && !EUER_KATEGORIEN.find((k) => k.wert === b.kategorie)?.einnahme && <label class="weg beleg-nach" title="Beleg nachreichen (Foto oder PDF)" style="cursor:pointer;display:inline-flex">
+                  <Icon n="kamera" groesse={16} />
+                  <input type="file" accept="image/*,application/pdf" style="display:none" onChange={async (e) => {
+                    const f0 = (e.target as HTMLInputElement).files?.[0]; (e.target as HTMLInputElement).value = '';
+                    if (!f0) return;
+                    const f1 = await belegVerkleinern(f0);
+                    await aktion('Lege Beleg ab …', async () => daten.belegNachreichen(b.id, { name: f1.name, bytes: new Uint8Array(await f1.arrayBuffer()) }));
+                  }} />
+                </label>}
                 {b.beleg && <button class="weg" title={`Beleg: ${b.belegName}`} onClick={() => aktion('Lade Beleg …', async () => herunterladen(await daten.dateiBytes(b.beleg!), b.belegName ?? 'beleg', ''))}><Icon n="beleg" groesse={16} /></button>}
                 {!b.korrekturZu && !b.korrigiertDurch && (festgeschrieben(b.datum, heute())
                   ? <button class="weg" title="Stornieren (Korrekturbuchung)" onClick={() => confirm(`„${b.beschreibung}“ ist festgeschrieben.\n\nEs wird eine Korrekturbuchung mit dem negativen Betrag angelegt, die diese Buchung aufhebt. Das Original bleibt sichtbar.\n\nFortfahren?`) && aktion('Lege Korrekturbuchung an …', () => daten.betriebLoeschen(b.id))}><Icon n="wiederholen" groesse={16} /></button>
@@ -79,6 +90,7 @@ function BuchungFormular({ start, schliessen }: { start: { beschreibung: string;
   const [autoKat, setAutoKat] = useState(false);
   const [teils, setTeils] = useState(false);
   const [beruflich, setBeruflich] = useState('50');
+  const [monatlich, setMonatlich] = useState(false);
   const uebernehmen = (e: Erkannt) => {
     const felder: string[] = [];
     if (e.beschreibung) { setBeschreibung(e.beschreibung); felder.push('Titel'); }
@@ -99,13 +111,15 @@ function BuchungFormular({ start, schliessen }: { start: { beschreibung: string;
       try { cent = Math.abs(euroZuCent(betrag)); } catch (x) { return melde('fehler', (x as Error).message); }
       if (!cent || !beschreibung.trim()) return melde('fehler', 'Bitte Beschreibung und Betrag angeben.');
       if (kategorie === 'bewirtung' && (!anlass.trim() || !teilnehmer.trim())) return melde('fehler', 'Bei Bewirtungen sind Anlass und Teilnehmer Pflicht (§ 4 Abs. 5 Nr. 2 EStG).');
-      if (beleg && beleg.size > 15_000_000) return melde('fehler', 'Der Beleg ist zu groß (max. 15 MB).');
+      if (beleg && beleg.size > 25_000_000) return melde('fehler', 'Der Beleg ist zu groß (max. 25 MB).');
       // Teils privat: nur der berufliche Anteil geht in die EÜR (auch nur dessen Vorsteuer), der Rest ins Privatbuch
       const pct = teils && !kat.einnahme ? Math.min(99, Math.max(1, Math.round(Number(beruflich.replace(',', '.')) || 0))) : 100;
       const firmaCent = Math.round((cent * pct) / 100);
-      const b: Betriebsbuchung = { id: neueId(), datum: tag, beschreibung: beschreibung.trim() + (kategorie === 'bewirtung' ? ` – Anlass: ${anlass.trim()}; Teilnehmer: ${teilnehmer.trim()}` : '') + (pct < 100 ? ` (${pct} % beruflich)` : ''), kategorie, bruttoCent: firmaCent, ustSatz: kat.ohneUst || klein ? 0 : ust, quelle: start.quelle };
+      const b: Betriebsbuchung = { id: neueId(), datum: tag, beschreibung: beschreibung.trim() + (kategorie === 'bewirtung' ? ` – Anlass: ${anlass.trim()}; Teilnehmer: ${teilnehmer.trim()}` : '') + (pct < 100 ? ` (${pct} % beruflich)` : ''), kategorie, bruttoCent: firmaCent, ustSatz: kat.ohneUst || klein ? 0 : ust, quelle: start.quelle, ...(monatlich && !kat.einnahme ? { monatlich: {} } : {}) };
       const ok = await aktion('Speichere …', async () => {
-        await daten.betriebSpeichern(b, beleg ? { name: beleg.name, bytes: new Uint8Array(await beleg.arrayBuffer()) } : undefined);
+        const datei = beleg ? await belegVerkleinern(beleg) : null;
+        await daten.betriebSpeichern(b, datei ? { name: datei.name, bytes: new Uint8Array(await datei.arrayBuffer()) } : undefined);
+        if (b.monatlich) await daten.dauerbuchungenNachholen(); // rückdatiert? Dann die Monate bis heute gleich nachbuchen
         if (pct < 100) await daten.privatBuchungSpeichern('ausgabe', {
           id: neueId(), datum: tag, text: beschreibung.trim(), betragCent: cent - firmaCent,
           kategorie: privatKategorie(beschreibung) ?? (kategorie === 'telefon' ? 'technik' : kategorie === 'fahrzeug' ? 'auto' : 'sonstiges'),
@@ -148,6 +162,10 @@ function BuchungFormular({ start, schliessen }: { start: { beschreibung: string;
           {(() => { try { const c = Math.abs(euroZuCent(betrag)); const p = Math.min(99, Math.max(1, Number(beruflich.replace(',', '.')) || 0)); const f = Math.round(c * p / 100); return c ? <span class="grau">→ Firma {euro(f)} · Privat {euro(c - f)}</span> : null; } catch { return null; } })()}
         </div>}
       </div>
+      {!kat.einnahme && <label class="schalter-zeile" style="display:flex;gap:10px;align-items:flex-start;margin-top:12px;cursor:pointer">
+        <input type="checkbox" checked={monatlich} onChange={(e) => setMonatlich((e.target as HTMLInputElement).checked)} style="width:auto;margin-top:3px" />
+        <span><b>Jeden Monat wiederholen</b><span class="grau klein" style="display:block">Für feste Beträge wie Leasingrate, Handyvertrag oder Software-Abo: Die App bucht ab nächstem Monat jeweils am selben Tag automatisch. Den Vertrag als Beleg hier einmal anhängen.</span></span>
+      </label>}
       <div class="leiste" style="margin:14px 0 0"><button class="knopf">Speichern</button></div>
     </form>
   );
@@ -166,15 +184,10 @@ export function Euer() {
   );
 
   function csv() {
-    const z = [['Bereich', 'Position', 'Betrag'].join(';')];
+    const z = [['Bereich', 'Feld in der Anlage EÜR', 'Betrag'].join(';')];
     const add = (b: string, p: string, c: number) => z.push([b, `"${p}"`, euro(c, false)].join(';'));
-    add('Einnahmen', a.kleinunternehmer ? 'Umsatzerlöse (Kleinunternehmer)' : 'Umsatzerlöse netto', a.umsatzNetto);
-    if (!a.kleinunternehmer) add('Einnahmen', 'Vereinnahmte Umsatzsteuer', a.umsatzsteuer);
-    add('Einnahmen', 'Sonstige Betriebseinnahmen', a.sonstigeEinnahmen);
-    add('Einnahmen', 'Erstattete Umsatzsteuer', a.ustErstattung);
-    for (const x of a.ausgaben) add('Ausgaben', x.text, x.netto);
-    if (!a.kleinunternehmer) add('Ausgaben', 'Gezahlte Vorsteuer', a.vorsteuer);
-    add('Ausgaben', 'An das Finanzamt gezahlte Umsatzsteuer', a.ustZahlungen);
+    for (const x of a.anlageEinnahmen) add('Einnahmen', x.anlage, x.betrag);
+    for (const x of a.anlageAusgaben) add(x.hinweis ? 'Info (nicht abziehbar)' : 'Ausgaben', x.anlage, x.betrag);
     add('Ergebnis', 'Gewinn / Verlust', a.ergebnis);
     z.push('', ['Rechnung', 'Bezahlt am', 'Kunde', 'Netto', 'USt'].join(';'));
     for (const r of a.rechnungen) z.push([r.nummer, r.datum, `"${r.kunde}"`, euro(r.netto, false), euro(r.ust, false)].join(';'));
@@ -200,33 +213,31 @@ export function Euer() {
         <div class={`kachel betont ${a.ergebnis < 0 ? 'warn' : ''}`}><div class="lbl">{a.ergebnis < 0 ? 'Verlust' : 'Gewinn'}</div><div class="wert">{euro(a.ergebnis)}</div></div>
       </div>
       {fd.firma.kleinunternehmer && (() => { const w = kleinunternehmerWarnung(fd.index.rechnungen, Number(jahr)); return w ? <div class="meldung warn nicht-drucken">{w}</div> : null; })()}
-      {a.nichtAbziehbar > 0 && <div class="meldung info nicht-drucken">Bewirtung: {euro(a.nichtAbziehbar)} (30 %) sind nicht als Betriebsausgabe abziehbar und daher nicht enthalten.</div>}
       {offenNichtGezahlt.length > 0 && <div class="meldung info nicht-drucken">{offenNichtGezahlt.length} Rechnung(en) aus {jahr} sind noch nicht als bezahlt markiert und zählen deshalb noch nicht als Einnahme ({euro(offenNichtGezahlt.reduce((s, r) => s + r.bruttoCent, 0))}).</div>}
+      <p class="hilfe nicht-drucken" style="margin:0 0 10px">Die Bezeichnungen entsprechen den Feldern der <b>Anlage EÜR</b>. In WISO Steuer sucht ihr das Feld mit genau diesem Namen und tragt den Betrag ein.</p>
       <div class="zwei">
         <div class="karte">
           <h2>Betriebseinnahmen</h2>
           <table class="euer">
-            {zeile(a.kleinunternehmer ? 'Umsatzerlöse (Kleinunternehmer, § 19 UStG)' : 'Umsatzerlöse (netto)', a.umsatzNetto)}
-            {!a.kleinunternehmer && zeile('Vereinnahmte Umsatzsteuer', a.umsatzsteuer)}
-            {a.sonstigeEinnahmen > 0 && zeile('Sonstige Betriebseinnahmen', a.sonstigeEinnahmen)}
-            {a.ustErstattung > 0 && zeile('Vom Finanzamt erstattete Umsatzsteuer', a.ustErstattung)}
+            {a.anlageEinnahmen.map((x) => zeile(x.anlage, x.betrag))}
+            {!a.anlageEinnahmen.length && <tr><td class="grau">Noch keine bezahlten Rechnungen.</td><td /></tr>}
             {zeile('Summe Betriebseinnahmen', a.einnahmenGesamt, true)}
           </table>
         </div>
         <div class="karte">
           <h2>Betriebsausgaben</h2>
           <table class="euer">
-            {a.ausgaben.map((x) => zeile(x.text, x.netto))}
-            {!a.kleinunternehmer && a.vorsteuer > 0 && zeile('Gezahlte Vorsteuer', a.vorsteuer)}
-            {a.ustZahlungen > 0 && zeile('An das Finanzamt gezahlte Umsatzsteuer', a.ustZahlungen)}
-            {!a.ausgaben.length && !a.vorsteuer && !a.ustZahlungen && <tr><td class="grau">Noch keine Ausgaben erfasst. <a href="#/ausgaben">Ausgaben erfassen</a></td><td /></tr>}
+            {a.anlageAusgaben.map((x) => (
+              <tr class={x.hinweis ? 'grau' : ''}><td>{x.anlage}{x.hinweis && <div class="klein">{x.hinweis}</div>}</td><td class="r zahlen">{euro(x.betrag)}</td></tr>
+            ))}
+            {!a.anlageAusgaben.length && <tr><td class="grau">Noch keine Ausgaben erfasst. <a href="#/ausgaben">Ausgaben erfassen</a></td><td /></tr>}
             {zeile('Summe Betriebsausgaben', a.ausgabenGesamt, true)}
           </table>
         </div>
       </div>
       <div class="karte">
         <table class="euer"><tr class="summe gross"><td>{a.ergebnis < 0 ? 'Verlust' : 'Gewinn'} {jahr}</td><td class="r zahlen">{euro(a.ergebnis)}</td></tr></table>
-        <p class="hilfe" style="margin:10px 0 0">Gegliedert in Anlehnung an die Anlage EÜR. Abschreibungen (AfA) für Anschaffungen über 800 € netto, private Kfz-Nutzung, Homeoffice-Pauschale u. ä. sind hier nicht enthalten – das ergänzt ihr in WISO Steuer (Anlage EÜR bzw. Anlage AVEÜR).</p>
+        <p class="hilfe" style="margin:10px 0 0">Abschreibungen (AfA) für Anschaffungen über 800 € netto, private Kfz-Nutzung, Homeoffice-Pauschale u. ä. sind hier nicht enthalten – das ergänzt ihr in WISO Steuer (Anlage EÜR bzw. Anlage AVEÜR).</p>
       </div>
       <h2>Bezahlte Rechnungen {jahr}</h2>
       <table class="liste">

@@ -849,3 +849,4 @@ ol.schritte{margin:0 0 14px;padding-left:20px;display:flex;flex-direction:column
 .archiv-karte.ok{border-left-color:#5b9a6b}.archiv-karte.warn{border-left-color:#d08a3c}
 .archiv-karte>b{font-size:15.5px}.archiv-karte>span{color:var(--text2);font-size:14px;line-height:1.45}
 .archiv-karte .fehlerzeile{color:#b4442f}.archiv-karte .knopf.zweit{align-self:flex-start}
+.euer td.zahlen,table.liste td.zahlen{white-space:nowrap}

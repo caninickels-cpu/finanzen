@@ -120,6 +120,8 @@ export function App() {
       }
       setDaten(d);
       setVersion((x) => x + 1);
+      // Monatlich wiederkehrende Ausgaben (z. B. Leasingrate) im Hintergrund nachbuchen
+      if (v !== 'demo' && !d.nurLesen) d.dauerbuchungenNachholen().then((n) => { if (n) { setVersion((x) => x + 1); melde('ok', n === 1 ? '1 monatliche Ausgabe wurde automatisch gebucht.' : `${n} monatliche Ausgaben wurden automatisch gebucht.`); } }).catch(() => { /* beim nächsten Start erneut */ });
       if (!info.privat) melde('warn', 'Achtung: Das Daten-Repository ist ÖFFENTLICH. Bitte in GitHub auf „Private“ stellen!');
       if (info.ablauf) {
         const tage = Math.round((new Date(info.ablauf.replace(' UTC', 'Z').replace(' ', 'T')).getTime() - Date.now()) / 864e5);

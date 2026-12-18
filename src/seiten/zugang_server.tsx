@@ -33,6 +33,7 @@ export function ServerEinstellungen() {
       </div>
       <h2 class="abschnitt">Aufbewahrung (GoBD)</h2>
       <ArchivKarte admin={admin} oeffnen={() => setFenster('archiv')} />
+      <VerfahrensdokuKarte admin={admin} />
       {liste.length > 0 && <div class="benutzer-liste">{liste.map((b) => <span class="benutzer-chip"><b>{b.name}</b> · {b.email}{b.rolle === 'betrachter' ? ' · nur lesen' : ''}</span>)}</div>}
       {admin && <p class="hilfe" style="text-align:center;margin-top:14px"><a onClick={() => setFenster('schluessel')}>GitHub-Zugang des Servers</a> – nur nötig, falls er einmal erneuert werden muss</p>}
       <div class="admin-fuss">
@@ -151,6 +152,31 @@ function Schluessel({ fertig }: { fertig: () => void }) {
       <div class="feld" style="margin-top:12px"><label>GitHub-Schlüssel</label><Passwort value={token} autoComplete="off" onInput={(e: Event) => setToken((e.target as HTMLInputElement).value.trim())} /></div>
       <button class="knopf gross" style="width:100%;justify-content:center;margin-top:16px">Speichern</button>
     </form>
+  );
+}
+
+/** Verfahrensdokumentation: jede Fassung als PDF ablegen – wandert automatisch ins gesperrte Archiv */
+function VerfahrensdokuKarte({ admin }: { admin: boolean }) {
+  const { daten, aktion, melde } = useApp();
+  const [, neu] = useState(0);
+  const fassungen = daten.verfahrensdokus;
+  const letzte = fassungen[0]?.split('/').pop()?.slice(0, 10);
+  return (
+    <div class={`karte archiv-karte ${letzte ? 'ok' : 'warn'}`} style="margin-top:10px">
+      <b>Verfahrensdokumentation</b>
+      <span>{letzte ? `Fassung vom ${letzte.split('-').reverse().join('.')} abgelegt${fassungen.length > 1 ? ` · ${fassungen.length} Fassungen insgesamt` : ''} – unveränderbar archiviert.` : 'Noch keine Fassung abgelegt. Legt das PDF hier ab, dann liegt es zusammen mit den Unterlagen im gesperrten Archiv.'}</span>
+      <span class="grau klein">Wenn sich an euren Abläufen etwas ändert: Dokument anpassen, als PDF herunterladen und hier als neue Fassung ablegen. Alte Fassungen bleiben erhalten.</span>
+      <span style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+        {fassungen[0] && <button type="button" class="knopf zweit" onClick={() => aktion('Lade …', async () => { const b = await daten.dateiBytes(fassungen[0]); const u = URL.createObjectURL(new Blob([b as BlobPart], { type: 'application/pdf' })); window.open(u, '_blank'); })}>Ansehen</button>}
+        {admin && <label class="knopf zweit" style="cursor:pointer">Neue Fassung ablegen (PDF)
+          <input type="file" accept="application/pdf,.pdf" style="display:none" onChange={async (e) => {
+            const f = (e.target as HTMLInputElement).files?.[0]; (e.target as HTMLInputElement).value = '';
+            if (!f) return;
+            if (await aktion('Lege Verfahrensdokumentation ab …', async () => { await daten.verfahrensdokuAblegen({ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) }); return true; })) { melde('ok', 'Neue Fassung abgelegt – sie wird gleich ins Archiv übernommen.'); neu((x) => x + 1); }
+          }} />
+        </label>}
+      </span>
+    </div>
   );
 }
 

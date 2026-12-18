@@ -8,6 +8,7 @@ import { BezahltKnopf, datum, StatusBadge } from '../ui';
 import { MAHNSTUFEN, naechsteStufe } from '../kern/mahnung';
 import { letztesQuartal } from '../kern/paket';
 import { pruefeFirma } from '../kern/pruefung';
+import { monatsCheck } from '../kern/euer';
 
 const kurzFehlt = (m: string) =>
   m.startsWith('Anschrift') ? 'Anschrift' : m.startsWith('Steuernummer') ? 'Steuernummer oder USt-IdNr.' : m.startsWith('Telefon') ? 'Telefon'
@@ -46,6 +47,7 @@ export function Uebersicht() {
   const offeneAngebote = fd.angebote.filter((a) => a.status !== 'entwurf' && a.angebotStatus === 'offen');
   const fehlend = pruefeFirma(fd.firma).filter((x) => !x.startsWith('E-Mail-Versand'));
   const aktMonat = new Date().getMonth();
+  const check = monatsCheck(fd.betrieb, fd.bank, heute());
 
   return (
     <>
@@ -63,6 +65,18 @@ export function Uebersicht() {
             <span class="grau">Bevor ihr die erste Rechnung ausstellt, braucht die App noch: {fehlend.map(kurzFehlt).join(' · ')}</span></span>
           <span class="knopf klein-knopf">Ergänzen</span>
         </a>
+      )}
+
+      {(check.ohneBeleg > 0 || check.zahlungenOffen > 0) && (
+        <div class="meldung info mit-icon monats-check" style="justify-content:space-between;flex-wrap:wrap;gap:10px">
+          <span><Icon n="haken" groesse={17} /> <b>Monats-Check:</b>{' '}
+            {[check.ohneBeleg ? `${check.ohneBeleg} ${check.ohneBeleg === 1 ? 'Ausgabe' : 'Ausgaben'} ohne Beleg` : '', check.zahlungenOffen ? `${check.zahlungenOffen} ${check.zahlungenOffen === 1 ? 'Zahlungseingang' : 'Zahlungseingänge'} nicht zugeordnet` : ''].filter(Boolean).join(' · ')}
+            <span class="grau"> – bis zum 10. des Folgemonats erledigen</span></span>
+          <span style="display:flex;gap:8px">
+            {check.ohneBeleg > 0 && <a class="knopf zweit klein-knopf" href="#/ausgaben">Ausgaben</a>}
+            {check.zahlungenOffen > 0 && <a class="knopf zweit klein-knopf" href="#/bank">Konto</a>}
+          </span>
+        </div>
       )}
 
       {daten.drive && !fd.sicherungen.some((x) => x.zeitraum === letztesQuartal(heute()).ordner) && (

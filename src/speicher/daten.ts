@@ -1,4 +1,4 @@
-import { festgeschrieben } from '../kern/euer';
+import { festgeschrieben, faelligeDauerbuchungen } from '../kern/euer';
 import { loginEmail, versandPostfach } from '../kern/absender';
 /**
  * Fachliche Datenhaltung im Daten-Repository.
@@ -672,7 +672,76 @@ export class Daten {
     }
     await this.transaktion(`EÜR: Buchung gelöscht (${was})`, async (lesen) => {
       const liste: Betriebsbuchung[] = (await lesen(`${f}/betrieb.json`)) ?? [];
+      const weg = liste.find((x) => x.id === id);
+      // Automatisch erzeugte Monatsbuchung gelöscht → diesen Monat nicht erneut erzeugen
+      const vorlage = weg?.aus ? liste.find((x) => x.id === weg.aus) : undefined;
+      if (vorlage?.monatlich && weg) vorlage.monatlich = { ...vorlage.monatlich, ohne: [...(vorlage.monatlich.ohne ?? []), weg.datum.slice(0, 7)] };
       return { dateien: [{ pfad: `${f}/betrieb.json`, inhalt: json(liste.filter((x) => x.id !== id)) }] };
+    });
+  }
+
+  /** Abgelegte Fassungen der Verfahrensdokumentation (neueste zuerst) */
+  get verfahrensdokus(): string[] {
+    return [...this.dateien.keys()].filter((p) => p.startsWith('verfahrensdoku/')).sort().reverse();
+  }
+
+  /** Neue Fassung der Verfahrensdokumentation ablegen – alte Fassungen bleiben, alles wird unveränderbar archiviert */
+  async verfahrensdokuAblegen(datei: { name: string; bytes: Uint8Array }): Promise<void> {
+    if (!/\.pdf$/i.test(datei.name)) throw new Error('Bitte die Verfahrensdokumentation als PDF ablegen.');
+    const pfad = `verfahrensdoku/${heute()}_${Date.now().toString(36)}_Verfahrensdokumentation.pdf`;
+    await this.transaktion(`Verfahrensdokumentation: neue Fassung abgelegt (${datei.name})`, async () => ({ dateien: [{ pfad, inhalt: datei.bytes }] }));
+    if ((this.gh as { v?: { token?: string } }).v?.token === 'server') archivAnstossen();
+  }
+
+  /** Monatlich wiederkehrende Ausgaben aller Firmen bis heute nachbuchen (idempotent, ein Eintrag im Protokoll) */
+  async dauerbuchungenNachholen(): Promise<number> {
+    if (this.nurLesen) return 0;
+    const pfade = [...this.dateien.keys()].filter((p) => /^firmen\/[^/]+\/betrieb\.json$/.test(p));
+    let offen = 0;
+    for (const p of pfade) offen += faelligeDauerbuchungen((await this.jsonLesen(p)) ?? [], heute()).length;
+    if (!offen) return 0;
+    let anzahl = 0;
+    await this.transaktion(`EÜR: ${offen} wiederkehrende Ausgabe(n) automatisch gebucht`, async (lesen) => {
+      const dateien: Aenderung['dateien'] = [];
+      anzahl = 0;
+      for (const p of pfade) {
+        const liste: Betriebsbuchung[] = (await lesen(p)) ?? [];
+        const neu = faelligeDauerbuchungen(liste, heute());
+        if (!neu.length) continue;
+        anzahl += neu.length;
+        dateien.push({ pfad: p, inhalt: json([...neu, ...liste].sort((x, y) => y.datum.localeCompare(x.datum))) });
+      }
+      return { dateien };
+    });
+    return anzahl;
+  }
+
+  /** Beleg zu einer Buchung nachreichen. Ändert keine Beträge – nur die fehlende Belegdatei kommt dazu (auch nach der Festschreibung, protokolliert). */
+  async belegNachreichen(id: string, beleg: { name: string; bytes: Uint8Array }): Promise<void> {
+    const f = `firmen/${this.fid()}`;
+    const alt = this.aktiv?.betrieb.find((x) => x.id === id);
+    await this.transaktion(`EÜR: Beleg nachgereicht zu ${alt ? `${alt.datum} · ${alt.beschreibung}` : id} (${beleg.name})`, async (lesen) => {
+      const liste: Betriebsbuchung[] = (await lesen(`${f}/betrieb.json`)) ?? [];
+      const b = liste.find((x) => x.id === id);
+      if (!b) throw new Error('Buchung nicht gefunden.');
+      if (b.beleg) throw new Error('Diese Buchung hat schon einen Beleg.');
+      const endung = (beleg.name.match(/\.([a-z0-9]{2,5})$/i)?.[1] ?? 'pdf').toLowerCase();
+      b.beleg = `${f}/belege/${b.datum.slice(0, 4)}/${b.datum}_${b.id}.${endung}`;
+      b.belegName = beleg.name;
+      return { dateien: [{ pfad: b.beleg, inhalt: beleg.bytes }, { pfad: `${f}/betrieb.json`, inhalt: json(liste) }] };
+    });
+  }
+
+  /** Wiederholung einer monatlichen Ausgabe beenden: ab dem nächsten Monat wird nichts mehr gebucht. Beträge bleiben unverändert. */
+  async dauerBeenden(id: string): Promise<void> {
+    const f = `firmen/${this.fid()}`;
+    const bis = heute().slice(0, 7);
+    await this.transaktion(`EÜR: Monatliche Wiederholung beendet (letzter Monat ${bis})`, async (lesen) => {
+      const liste: Betriebsbuchung[] = (await lesen(`${f}/betrieb.json`)) ?? [];
+      const v = liste.find((x) => x.id === id);
+      if (!v?.monatlich) throw new Error('Diese Buchung wiederholt sich nicht.');
+      v.monatlich = { bis };
+      return { dateien: [{ pfad: `${f}/betrieb.json`, inhalt: json(liste) }] };
     });
   }
 
