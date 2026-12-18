@@ -11,7 +11,7 @@ const LOKAL = process.env.CDF_LOKAL_DATEI ? process.env.CDF_LOKAL_DATEI.replace(
 const JAHRE = 10; // Rechnungen/Belege 8 Jahre, Bücher/Aufzeichnungen 10 Jahre → einheitlich 10 volle Jahre nach Jahresende
 
 /** Was archiviert wird: alles Geschäftliche der Firmen (nicht Zuhause/Privat) */
-export const zuArchivieren = (pfad) => /^firmen\/[^/]+\/(rechnungen|eingang|belege|angebote)\//.test(pfad)
+export const zuArchivieren = (pfad) => /^firmen\/[^/]+\/(rechnungen|eingang|belege|angebote|bank)\//.test(pfad)
   || /^firmen\/[^/]+\/[^/]+\.json$/.test(pfad) && !/\/privat\.json$/.test(pfad);
 
 async function konfigLaden() {
