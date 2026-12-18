@@ -6,7 +6,7 @@ import { konto, type ServerIch } from '../speicher/server';
 import { SCHLUESSEL_LINK } from '../speicher/zugang';
 import { Passwort } from './passwort';
 
-type Fenster = '' | 'einladen' | 'pw' | 'weg' | 'schluessel';
+type Fenster = '' | 'einladen' | 'pw' | 'weg' | 'schluessel' | 'archiv';
 
 /** Einstellungen im Server-Betrieb: Benutzer einladen, Passwort ändern, Benutzer entfernen. */
 export function ServerEinstellungen() {
@@ -31,6 +31,8 @@ export function ServerEinstellungen() {
         <Kachel icon="schloss" titel="Passwort ändern" text="Für dich selbst" onClick={() => setFenster('pw')} />
         {admin && <Kachel icon="kreuz" titel="Benutzer entfernen" text={`${liste.length} registriert`} onClick={() => setFenster('weg')} />}
       </div>
+      <h2 class="abschnitt">Aufbewahrung (GoBD)</h2>
+      <ArchivKarte admin={admin} oeffnen={() => setFenster('archiv')} />
       {liste.length > 0 && <div class="benutzer-liste">{liste.map((b) => <span class="benutzer-chip"><b>{b.name}</b> · {b.email}</span>)}</div>}
       {admin && <p class="hilfe" style="text-align:center;margin-top:14px"><a onClick={() => setFenster('schluessel')}>GitHub-Zugang des Servers</a> – nur nötig, falls er einmal erneuert werden muss</p>}
       <div class="admin-fuss">
@@ -40,6 +42,7 @@ export function ServerEinstellungen() {
       {fenster === 'einladen' && <Blatt titel="Person einladen" zu={zu}><Einladen /></Blatt>}
       {fenster === 'pw' && <Blatt titel="Passwort ändern" zu={zu}><PasswortAendern fertig={zu} /></Blatt>}
       {fenster === 'weg' && <Blatt titel="Benutzer entfernen" zu={zu}><Entfernen liste={liste.filter((b) => b.email !== ich.email)} fertig={() => { zu(); laden(); }} /></Blatt>}
+      {fenster === 'archiv' && <Blatt titel="Unveränderbares Archiv" zu={zu}><ArchivEinrichten fertig={zu} /></Blatt>}
       {fenster === 'schluessel' && <Blatt titel="GitHub-Zugang des Servers" zu={zu}><Schluessel fertig={zu} /></Blatt>}
     </div>
   );
@@ -141,6 +144,70 @@ function Schluessel({ fertig }: { fertig: () => void }) {
       <a class="knopf zweit" href={SCHLUESSEL_LINK} target="_blank" rel="noopener" style="width:100%;justify-content:center">Neuen Schlüssel bei GitHub erstellen <Icon n="pfeil" groesse={16} /></a>
       <div class="feld" style="margin-top:12px"><label>GitHub-Schlüssel</label><Passwort value={token} autoComplete="off" onInput={(e: Event) => setToken((e.target as HTMLInputElement).value.trim())} /></div>
       <button class="knopf gross" style="width:100%;justify-content:center;margin-top:16px">Speichern</button>
+    </form>
+  );
+}
+
+interface ArchivStatus { eingerichtet: boolean; bucket: string | null; gesamt: number; zuletzt: string | null; sperreBis: string | null; fehler: { am: string; text: string } | null }
+const datum = (iso: string) => new Date(iso).toLocaleDateString('de-DE');
+
+/** Statuskarte: wie viele Unterlagen unveränderbar archiviert sind */
+function ArchivKarte({ admin, oeffnen }: { admin: boolean; oeffnen: () => void }) {
+  const { aktion, melde } = useApp();
+  const [st, setSt] = useState<ArchivStatus>();
+  const laden = () => fetch('./api/archiv?aktion=status', { credentials: 'same-origin', cache: 'no-store' }).then((r) => r.ok ? r.json() : undefined).then(setSt).catch(() => undefined);
+  useEffect(() => { laden(); }, []);
+  if (!st) return <div class="karte archiv-karte"><span class="grau">Lade …</span></div>;
+  if (!st.eingerichtet) return (
+    <div class="karte archiv-karte warn">
+      <b>Noch nicht eingerichtet</b>
+      <span>Rechnungen und Belege müssen 8 Jahre (Bücher 10 Jahre) so aufbewahrt werden, dass niemand sie ändern oder löschen kann. Das Archiv kostet nichts und ist in etwa 10 Minuten eingerichtet.</span>
+      {admin && <button type="button" class="knopf gross" style="margin-top:12px;width:100%;justify-content:center" onClick={oeffnen}>Archiv einrichten</button>}
+    </div>
+  );
+  return (
+    <div class={`karte archiv-karte ${st.fehler ? 'warn' : 'ok'}`}>
+      <b>{st.gesamt} Unterlagen unveränderbar gesichert</b>
+      <span>Sperre bis {st.sperreBis ? datum(st.sperreBis) : '–'} · Backblaze-Bucket „{st.bucket}“ · zuletzt abgeglichen {st.zuletzt ? new Date(st.zuletzt).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }) : '–'}</span>
+      {st.fehler && <span class="fehlerzeile">Letzter Fehler ({datum(st.fehler.am)}): {st.fehler.text}</span>}
+      <button type="button" class="knopf zweit" style="margin-top:12px" onClick={async () => {
+        let r: any;
+        if (await aktion('Gleiche ab …', async () => { const x = await fetch('./api/archiv?aktion=abgleich', { method: 'POST', credentials: 'same-origin' }); r = await x.json(); if (!x.ok) throw new Error(r.fehler); return true; })) {
+          melde('ok', r.neu ? `${r.neu} neue Unterlagen gesichert.` : 'Alles ist bereits gesichert.'); laden();
+        }
+      }}>Jetzt abgleichen</button>
+    </div>
+  );
+}
+
+/** Einrichtung: Backblaze-Konto, Bucket mit Object Lock, Schlüssel */
+function ArchivEinrichten({ fertig }: { fertig: () => void }) {
+  const { aktion, melde } = useApp();
+  const [keyId, setKeyId] = useState(''); const [appKey, setAppKey] = useState(''); const [bucket, setBucket] = useState('cd-finanzen-archiv');
+  const [fehler, setFehler] = useState<string>();
+  return (
+    <form onSubmit={async (e) => {
+      e.preventDefault(); setFehler(undefined);
+      let r: any; let msg: string | undefined;
+      const ok = await aktion('Richte Archiv ein …', async () => {
+        const x = await fetch('./api/archiv?aktion=einrichten', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ keyId, appKey, bucket }) });
+        r = await x.json(); if (!x.ok) { msg = r.fehler; throw new Error(r.fehler); } return true;
+      });
+      if (ok) { melde('ok', `Archiv eingerichtet – ${r.gesamt ?? 0} Unterlagen gesichert.`); fertig(); location.reload(); } else setFehler(msg);
+    }}>
+      <p class="grau" style="margin:0 0 12px">Die Unterlagen landen zusätzlich bei <b>Backblaze</b> (kostenlos bis 10 GB – das reicht für Jahrzehnte) in einem gesperrten Speicher. Dort kann sie <b>10 Jahre lang niemand ändern oder löschen</b> – auch ihr selbst nicht. Jede neue Rechnung wird automatisch dazugelegt.</p>
+      <ol class="schritte">
+        <li><a href="https://www.backblaze.com/sign-up/cloud-storage" target="_blank" rel="noopener"><b>Kostenloses Backblaze-Konto anlegen</b></a> (nur E-Mail und Passwort, keine Kreditkarte). Region: <b>EU Central</b>.</li>
+        <li>„Buckets“ → <b>Create a Bucket</b>: Name z. B. <b>cd-finanzen-archiv</b>, Files: <b>Private</b>, <b>Object Lock: Enable</b>. Erstellen.</li>
+        <li>„Application Keys“ → <b>Add a New Application Key</b>: Name „C&amp;D Finanzen“, Zugriff nur auf <b>diesen Bucket</b>, Typ <b>Read and Write</b>. Erstellen.</li>
+        <li><b>keyID</b> und <b>applicationKey</b> hier einfügen (der applicationKey wird nur einmal angezeigt).</li>
+      </ol>
+      {fehler && <div class="meldung fehler">{fehler}</div>}
+      <div class="feld" style="margin-top:8px"><label>Bucket-Name</label><input type="text" value={bucket} onInput={(e) => setBucket((e.target as HTMLInputElement).value)} autoCapitalize="none" spellcheck={false} required /></div>
+      <div class="feld" style="margin-top:10px"><label>keyID</label><input type="text" value={keyId} onInput={(e) => setKeyId((e.target as HTMLInputElement).value.trim())} autoCapitalize="none" spellcheck={false} required /></div>
+      <div class="feld" style="margin-top:10px"><label>applicationKey</label><Passwort value={appKey} onInput={(e: Event) => setAppKey((e.target as HTMLInputElement).value.trim())} autoComplete="off" required /></div>
+      <button class="knopf gross" style="width:100%;justify-content:center;margin-top:16px">Prüfen &amp; einrichten</button>
+      <p class="hilfe" style="margin:10px 0 0">Die App prüft beim Einrichten mit einer Testdatei, dass die Sperre wirklich greift. Der Schlüssel wird nur verschlüsselt auf dem Server gespeichert.</p>
     </form>
   );
 }

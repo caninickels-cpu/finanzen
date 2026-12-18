@@ -845,3 +845,7 @@ ol.schritte{margin:0 0 14px;padding-left:20px;display:flex;flex-direction:column
 .umzug-karte{display:block;border:1.5px solid #e9b8a6;background:#fdf3ee;margin-bottom:16px;text-decoration:none;color:var(--text)}
 .umzug-karte>b{display:block;font-size:16.5px;color:#9b4a38;margin-bottom:4px}
 .umzug-karte>span{display:block;color:var(--text2);font-size:14.5px;line-height:1.45}
+.archiv-karte{display:flex;flex-direction:column;gap:4px;border-left:4px solid var(--linie)}
+.archiv-karte.ok{border-left-color:#5b9a6b}.archiv-karte.warn{border-left-color:#d08a3c}
+.archiv-karte>b{font-size:15.5px}.archiv-karte>span{color:var(--text2);font-size:14px;line-height:1.45}
+.archiv-karte .fehlerzeile{color:#b4442f}.archiv-karte .knopf.zweit{align-self:flex-start}

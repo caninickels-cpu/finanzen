@@ -249,6 +249,7 @@ export class Daten {
       try {
         const neu = await this.gh.commit(sha, nachricht, a.dateien, a.loeschen);
         await this.laden();
+        if ((this.gh as { v?: { token?: string } }).v?.token === 'server' && a.dateien.some((x) => x.pfad.startsWith('firmen/'))) archivAnstossen();
         return neu;
       } catch (e) {
         letzter = e;
@@ -906,4 +907,11 @@ export class Daten {
     if (!sha) throw new Error(`Datei fehlt: ${pfad}`);
     return this.gh.blobBytes(sha);
   }
+}
+
+/** Server-Betrieb: geschäftliche Änderungen kurz danach ins unveränderbare Archiv übernehmen (gebündelt). */
+let archivTimer: ReturnType<typeof setTimeout> | undefined;
+export function archivAnstossen(verzoegerung = 15000) {
+  clearTimeout(archivTimer);
+  archivTimer = setTimeout(() => { fetch('./api/archiv?aktion=abgleich', { method: 'POST', credentials: 'same-origin' }).catch(() => undefined); }, verzoegerung);
 }
