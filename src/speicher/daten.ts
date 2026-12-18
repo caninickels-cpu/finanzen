@@ -1,3 +1,4 @@
+import { festgeschrieben } from '../kern/euer';
 import { loginEmail, versandPostfach } from '../kern/absender';
 /**
  * Fachliche Datenhaltung im Daten-Repository.
@@ -634,6 +635,7 @@ export class Daten {
   async betriebSpeichern(b: Betriebsbuchung, beleg?: { name: string; bytes: Uint8Array }): Promise<void> {
     const f = `firmen/${this.fid()}`;
     const vorher = this.aktiv?.betrieb.find((x) => x.id === b.id);
+    if (vorher && festgeschrieben(vorher.datum, heute())) throw new Error('Diese Buchung ist festgeschrieben und kann nicht mehr geändert werden. Bitte stornieren (Korrekturbuchung) und neu erfassen.');
     await this.transaktion(vorher ? `EÜR geändert: ${vorher.beschreibung} ${(vorher.bruttoCent / 100).toFixed(2)} € → ${b.beschreibung} ${(b.bruttoCent / 100).toFixed(2)} €` : `EÜR: ${b.beschreibung}`, async (lesen) => {
       const liste: Betriebsbuchung[] = (await lesen(`${f}/betrieb.json`)) ?? [];
       const dateien: { pfad: string; inhalt: string | Uint8Array }[] = [];
@@ -655,6 +657,19 @@ export class Daten {
     const alt = this.aktiv?.betrieb.find((x) => x.id === id);
     // Protokoll: was genau gelöscht wurde (Beleg-Datei bleibt erhalten, frühere Fassung liegt im Archiv)
     const was = alt ? `${alt.datum} · ${alt.beschreibung} · ${(alt.bruttoCent / 100).toFixed(2).replace('.', ',')} € · ${alt.kategorie}${alt.beleg ? ` · Beleg ${alt.beleg.split('/').pop()}` : ''}` : id;
+    // Festgeschrieben → nicht löschen, sondern Korrekturbuchung (Storno) anlegen
+    if (alt && festgeschrieben(alt.datum, heute())) {
+      await this.transaktion(`EÜR: Korrekturbuchung zu festgeschriebener Buchung (${was})`, async (lesen) => {
+        const liste: Betriebsbuchung[] = (await lesen(`${f}/betrieb.json`)) ?? [];
+        const orig = liste.find((x) => x.id === id);
+        if (!orig) throw new Error('Buchung nicht gefunden.');
+        if (orig.korrigiertDurch || orig.korrekturZu) throw new Error('Diese Buchung wurde bereits korrigiert.');
+        const k: Betriebsbuchung = { id: neueId(), datum: heute(), beschreibung: `Korrektur (Storno) zu: ${orig.beschreibung} vom ${orig.datum}`, kategorie: orig.kategorie, bruttoCent: -orig.bruttoCent, ustSatz: orig.ustSatz, korrekturZu: orig.id };
+        orig.korrigiertDurch = k.id;
+        return { dateien: [{ pfad: `${f}/betrieb.json`, inhalt: json([k, ...liste].sort((x, y) => y.datum.localeCompare(x.datum))) }] };
+      });
+      return;
+    }
     await this.transaktion(`EÜR: Buchung gelöscht (${was})`, async (lesen) => {
       const liste: Betriebsbuchung[] = (await lesen(`${f}/betrieb.json`)) ?? [];
       return { dateien: [{ pfad: `${f}/betrieb.json`, inhalt: json(liste.filter((x) => x.id !== id)) }] };

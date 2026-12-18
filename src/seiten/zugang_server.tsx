@@ -33,7 +33,7 @@ export function ServerEinstellungen() {
       </div>
       <h2 class="abschnitt">Aufbewahrung (GoBD)</h2>
       <ArchivKarte admin={admin} oeffnen={() => setFenster('archiv')} />
-      {liste.length > 0 && <div class="benutzer-liste">{liste.map((b) => <span class="benutzer-chip"><b>{b.name}</b> · {b.email}</span>)}</div>}
+      {liste.length > 0 && <div class="benutzer-liste">{liste.map((b) => <span class="benutzer-chip"><b>{b.name}</b> · {b.email}{b.rolle === 'betrachter' ? ' · nur lesen' : ''}</span>)}</div>}
       {admin && <p class="hilfe" style="text-align:center;margin-top:14px"><a onClick={() => setFenster('schluessel')}>GitHub-Zugang des Servers</a> – nur nötig, falls er einmal erneuert werden muss</p>}
       <div class="admin-fuss">
         <button type="button" class="knopf zweit" onClick={async () => { await konto('abmelden', {}).catch(() => undefined); location.hash = '#/'; location.reload(); }}><Icon n="schloss" groesse={16} /> Abmelden</button>
@@ -68,6 +68,7 @@ function Blatt({ titel, zu, children }: { titel: string; zu: () => void; childre
 function Einladen() {
   const { aktion, melde } = useApp();
   const [code, setCode] = useState<string>();
+  const [rolle, setRolle] = useState<'admin' | 'betrachter'>('admin');
   const adresse = `${location.origin}${location.pathname}`;
   const text = (c: string) => `Hier kannst du dich für C&D Finanzen registrieren: ${adresse} → „Registrieren“ antippen. Einladungscode: ${c}`;
   if (code) return (
@@ -84,9 +85,14 @@ function Einladen() {
   return (
     <div>
       <p style="margin:0 0 14px">Mit einem Einladungscode legt sich eine weitere Person ihr <b>eigenes Login</b> an – mit E-Mail, Benutzername und Passwort.</p>
+      <div class="segment chips" style="margin-bottom:14px">
+        <a class={rolle === 'admin' ? 'aktiv' : ''} onClick={() => setRolle('admin')}>Voller Zugriff</a>
+        <a class={rolle === 'betrachter' ? 'aktiv' : ''} onClick={() => setRolle('betrachter')}>Nur lesen (Steuerberater, Prüfer)</a>
+      </div>
+      {rolle === 'betrachter' && <p class="grau" style="margin:-4px 0 14px;font-size:13.5px">Für eine Betriebsprüfung (Nur-Lese-Zugriff, § 147 Abs. 6 AO): sieht alles, kann aber nichts ändern. Nach der Prüfung unter „Benutzer entfernen“ wieder löschen.</p>}
       <button type="button" class="knopf gross" style="width:100%;justify-content:center" onClick={async () => {
         let c = '';
-        if (await aktion('Erstelle Code …', async () => { c = (await konto<{ code: string }>('einladen', {})).code; return true; })) setCode(c);
+        if (await aktion('Erstelle Code …', async () => { c = (await konto<{ code: string }>('einladen', { rolle })).code; return true; })) setCode(c);
       }}>Code erstellen</button>
     </div>
   );

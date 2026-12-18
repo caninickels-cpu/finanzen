@@ -80,7 +80,7 @@ export default async function handler(req, res) {
       if (nameBelegt) throw new Fehler(409, `Den Benutzernamen „${String(b.name).trim()}“ hat schon jemand anderes. Bitte einen anderen wählen.`);
       let konto;
       if (vorhanden) { Object.assign(vorhanden, { name: String(b.name).trim(), ...hashen(String(b.passwort)) }); konto = vorhanden; } // = Passwort vergessen
-      else { konto = { id: crypto.randomUUID(), email: normal(b.email), name: String(b.name).trim(), rolle: 'admin', erstellt: new Date().toISOString(), ...hashen(String(b.passwort)) }; d.konten.push(konto); }
+      else { konto = { id: crypto.randomUUID(), email: normal(b.email), name: String(b.name).trim(), rolle: e.rolle === 'betrachter' ? 'betrachter' : 'admin', erstellt: new Date().toISOString(), ...hashen(String(b.passwort)) }; d.konten.push(konto); }
       await speichern(d);
       sitzungSetzen(res, konto);
       return res.status(200).json({ ok: true, ich: oeffentlich(konto), neu: !vorhanden });
@@ -105,7 +105,8 @@ export default async function handler(req, res) {
     if (aktion === 'konten') return res.status(200).json({ konten: d.konten.map(oeffentlich), einladung: !!d.einladung });
     if (aktion === 'einladen') {
       const code = neuerCode();
-      d.einladung = { ...hashen(codeNormal(code)), erstellt: new Date().toISOString(), von: konto.email };
+      const b = await jsonKoerper(req);
+      d.einladung = { ...hashen(codeNormal(code)), erstellt: new Date().toISOString(), von: konto.email, rolle: b.rolle === 'betrachter' ? 'betrachter' : 'admin' };
       await speichern(d);
       return res.status(200).json({ code });
     }

@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks';
 import { useApp } from '../app';
 import { euro, euroZuCent } from '../kern/betraege';
-import { auswertung, EUER_KATEGORIEN, nettoUndSteuer, type Betriebsbuchung, type EuerKategorie, buchungsHinweise, kleinunternehmerWarnung } from '../kern/euer';
+import { auswertung, EUER_KATEGORIEN, nettoUndSteuer, type Betriebsbuchung, type EuerKategorie, buchungsHinweise, kleinunternehmerWarnung, festgeschrieben } from '../kern/euer';
 import { heute, neueId } from '../speicher/daten';
 import { Icon } from '../icons';
 import { BelegFeld } from './belegfeld';
@@ -45,13 +45,15 @@ export function Betriebsausgaben() {
           return (
             <tr>
               <td class="hk-datum">{datum(b.datum)}</td>
-              <td class="fett hk-titel">{b.beschreibung}{b.quelle && <div class="klein grau" style="font-weight:400">{b.quelle}</div>}</td>
+              <td class="fett hk-titel">{b.beschreibung}{b.korrigiertDurch && <span class="badge b-storno" style="margin-left:6px">storniert</span>}{b.korrekturZu && <span class="badge b-storno" style="margin-left:6px">Korrektur</span>}{b.quelle && <div class="klein grau" style="font-weight:400">{b.quelle}</div>}</td>
               <td class="klein hk-neben">{k?.einnahme ? <span class="badge b-bezahlt">Einnahme</span> : null} {k?.text}</td>
               <td class="r zahlen hk-betrag">{euro(b.bruttoCent)}</td>
               <td class="r zahlen grau hk-weg">{steuer ? euro(steuer) : '–'}</td>
               <td class="r hk-aktion" style="white-space:nowrap">
                 {b.beleg && <button class="weg" title={`Beleg: ${b.belegName}`} onClick={() => aktion('Lade Beleg …', async () => herunterladen(await daten.dateiBytes(b.beleg!), b.belegName ?? 'beleg', ''))}><Icon n="beleg" groesse={16} /></button>}
-                <button class="weg" title="Löschen" onClick={() => confirm(`„${b.beschreibung}“ löschen?`) && aktion('Lösche …', () => daten.betriebLoeschen(b.id))}><Icon n="papierkorb" groesse={16} /></button>
+                {!b.korrekturZu && !b.korrigiertDurch && (festgeschrieben(b.datum, heute())
+                  ? <button class="weg" title="Stornieren (Korrekturbuchung)" onClick={() => confirm(`„${b.beschreibung}“ ist festgeschrieben.\n\nEs wird eine Korrekturbuchung mit dem negativen Betrag angelegt, die diese Buchung aufhebt. Das Original bleibt sichtbar.\n\nFortfahren?`) && aktion('Lege Korrekturbuchung an …', () => daten.betriebLoeschen(b.id))}><Icon n="wiederholen" groesse={16} /></button>
+                  : <button class="weg" title="Löschen" onClick={() => confirm(`„${b.beschreibung}“ löschen?\n\nDie Löschung wird im Änderungsprotokoll festgehalten.`) && aktion('Lösche …', () => daten.betriebLoeschen(b.id))}><Icon n="papierkorb" groesse={16} /></button>)}
               </td>
             </tr>
           );
@@ -70,6 +72,8 @@ function BuchungFormular({ start, schliessen }: { start: { beschreibung: string;
   const [betrag, setBetrag] = useState(start.betrag);
   const [tag, setTag] = useState(start.datum);
   const [kategorie, setKategorie] = useState<EuerKategorie>('sonstige');
+  const [anlass, setAnlass] = useState('');
+  const [teilnehmer, setTeilnehmer] = useState('');
   const [ust, setUst] = useState<0 | 7 | 19>(klein ? 0 : 19);
   const [beleg, setBeleg] = useState<File | null>(null);
   const [autoKat, setAutoKat] = useState(false);
@@ -94,11 +98,12 @@ function BuchungFormular({ start, schliessen }: { start: { beschreibung: string;
       let cent: number;
       try { cent = Math.abs(euroZuCent(betrag)); } catch (x) { return melde('fehler', (x as Error).message); }
       if (!cent || !beschreibung.trim()) return melde('fehler', 'Bitte Beschreibung und Betrag angeben.');
+      if (kategorie === 'bewirtung' && (!anlass.trim() || !teilnehmer.trim())) return melde('fehler', 'Bei Bewirtungen sind Anlass und Teilnehmer Pflicht (§ 4 Abs. 5 Nr. 2 EStG).');
       if (beleg && beleg.size > 15_000_000) return melde('fehler', 'Der Beleg ist zu groß (max. 15 MB).');
       // Teils privat: nur der berufliche Anteil geht in die EÜR (auch nur dessen Vorsteuer), der Rest ins Privatbuch
       const pct = teils && !kat.einnahme ? Math.min(99, Math.max(1, Math.round(Number(beruflich.replace(',', '.')) || 0))) : 100;
       const firmaCent = Math.round((cent * pct) / 100);
-      const b: Betriebsbuchung = { id: neueId(), datum: tag, beschreibung: beschreibung.trim() + (pct < 100 ? ` (${pct} % beruflich)` : ''), kategorie, bruttoCent: firmaCent, ustSatz: kat.ohneUst || klein ? 0 : ust, quelle: start.quelle };
+      const b: Betriebsbuchung = { id: neueId(), datum: tag, beschreibung: beschreibung.trim() + (kategorie === 'bewirtung' ? ` – Anlass: ${anlass.trim()}; Teilnehmer: ${teilnehmer.trim()}` : '') + (pct < 100 ? ` (${pct} % beruflich)` : ''), kategorie, bruttoCent: firmaCent, ustSatz: kat.ohneUst || klein ? 0 : ust, quelle: start.quelle };
       const ok = await aktion('Speichere …', async () => {
         await daten.betriebSpeichern(b, beleg ? { name: beleg.name, bytes: new Uint8Array(await beleg.arrayBuffer()) } : undefined);
         if (pct < 100) await daten.privatBuchungSpeichern('ausgabe', {
@@ -126,6 +131,10 @@ function BuchungFormular({ start, schliessen }: { start: { beschreibung: string;
         {!klein && !kat.ohneUst && <div class="feld s1"><label>Enthaltene USt.</label>
           <select value={String(ust)} onChange={(e) => setUst(Number((e.target as HTMLSelectElement).value) as 0 | 7 | 19)}>
             <option value="19">19 %</option><option value="7">7 %</option><option value="0">keine</option></select></div>}
+        {kategorie === 'bewirtung' && <>
+          <div class="feld s3"><label>Anlass der Bewirtung *</label><input type="text" value={anlass} onInput={(e) => setAnlass((e.target as HTMLInputElement).value)} placeholder="z. B. Vertragsgespräch Trainingsplan 2027" /></div>
+          <div class="feld s3"><label>Teilnehmer (alle, auch du) *</label><input type="text" value={teilnehmer} onInput={(e) => setTeilnehmer((e.target as HTMLInputElement).value)} placeholder="z. B. Carsten Nickels, Max Muster (Firma X)" /></div>
+        </>}
         {vorschau && <div class="s6 hilfe">{vorschau}</div>}
         {(() => { let c = 0; try { c = Math.abs(euroZuCent(betrag)); } catch { /* egal */ } const h = c ? buchungsHinweise({ kategorie, bruttoCent: c, ustSatz: kat.ohneUst || klein ? 0 : ust, datum: tag }, klein) : []; return h.map((x) => <div class="s6 meldung info" style="margin:0">{x}</div>); })()}
         {!kat.einnahme && <div class="feld s6"><label>Nutzung</label>

@@ -42,6 +42,21 @@ export interface Betriebsbuchung {
   beleg?: string; // Pfad im Daten-Repository
   belegName?: string;
   quelle?: string; // z. B. "Eingang: RE-123 von X"
+  /** Korrekturbuchung (Storno) zu einer festgeschriebenen Buchung: negativer Betrag, verweist auf das Original */
+  korrekturZu?: string;
+  /** Diese Buchung wurde durch eine Korrekturbuchung aufgehoben */
+  korrigiertDurch?: string;
+}
+
+/**
+ * Festschreibung (GoBD Rz. 107 ff.): Buchungen eines Monats werden am 11. des Folgemonats festgeschrieben
+ * (spätestens zum Termin der Umsatzsteuer-Voranmeldung). Danach ändern oder löschen nicht mehr möglich –
+ * nur noch eine Korrekturbuchung, die das Original sichtbar aufhebt.
+ */
+export function festgeschrieben(datum: string, heute: string): boolean {
+  const [j, m] = datum.slice(0, 7).split('-').map(Number);
+  const frist = new Date(Date.UTC(j, m, 11)); // 11. des Folgemonats (Monat ist 0-basiert → m = Folgemonat)
+  return heute >= frist.toISOString().slice(0, 10);
 }
 
 export function nettoUndSteuer(b: Pick<Betriebsbuchung, 'bruttoCent' | 'ustSatz'>, kleinunternehmer: boolean): { netto: number; steuer: number } {
