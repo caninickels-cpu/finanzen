@@ -123,7 +123,7 @@ export function auswertung(zeitraum: EuerZeitraum, rechnungen: IndexEintrag[], b
 export function buchungsHinweise(b: Pick<Betriebsbuchung, 'kategorie' | 'bruttoCent' | 'ustSatz' | 'datum'>, kleinunternehmer: boolean): string[] {
   const h: string[] = [];
   const { netto } = nettoUndSteuer(b, kleinunternehmer);
-  if (b.kategorie === 'gwg' && netto > 80000) h.push('Über 800 € netto ist das kein GWG mehr: Das Wirtschaftsgut muss über die Nutzungsdauer abgeschrieben werden (AfA). Bitte mit dem Steuerberater klären.');
+  if (b.kategorie === 'gwg' && netto > 80000) h.push('Über 800 € netto ist das kein GWG mehr: Das Wirtschaftsgut muss über die Nutzungsdauer abgeschrieben werden (AfA). In WISO Steuer als Anlagegut mit Abschreibung (AfA) erfassen statt hier als Betriebsausgabe.');
   if (b.kategorie !== 'gwg' && b.kategorie !== 'ust_zahlung' && b.kategorie !== 'einnahme_sonstige' && b.kategorie !== 'ust_erstattung' && b.kategorie !== 'raum' && b.kategorie !== 'versicherung' && b.kategorie !== 'beratung' && b.kategorie !== 'fremd' && netto > 80000)
     h.push('Ein Betrag über 800 € netto – falls das ein Gegenstand ist, den ihr länger als ein Jahr nutzt (z. B. Laptop, Fahrrad), muss er abgeschrieben werden (AfA).');
   if (b.kategorie === 'geschenke' && netto > 5000) h.push('Geschenke über 50 € netto pro Person und Jahr sind nicht als Betriebsausgabe abziehbar.');
@@ -137,7 +137,7 @@ export function buchungsHinweise(b: Pick<Betriebsbuchung, 'kategorie' | 'bruttoC
 export function kleinunternehmerWarnung(rechnungen: IndexEintrag[], jahr: number): string | undefined {
   const summe = (j: number) => rechnungen.filter((r) => r.datum.startsWith(String(j)) && r.status !== 'storniert' && (r.art === 'rechnung' || r.art === 'storno')).reduce((s, r) => s + r.bruttoCent, 0);
   const vj = summe(jahr - 1), lj = summe(jahr);
-  if (lj > 10000000) return `Achtung: Der Umsatz ${jahr} liegt über 100.000 €. Ab dem Umsatz, der die Grenze überschreitet, gilt die Kleinunternehmerregelung nicht mehr – Rechnungen müssen ab dann Umsatzsteuer ausweisen. Bitte sofort mit dem Steuerberater klären.`;
+  if (lj > 10000000) return `Achtung: Der Umsatz ${jahr} liegt über 100.000 €. Ab dem Umsatz, der die Grenze überschreitet, gilt die Kleinunternehmerregelung nicht mehr – Rechnungen müssen ab dann Umsatzsteuer ausweisen. In den Firmendaten den Kleinunternehmer-Haken entfernen und das Finanzamt informieren.`;
   if (vj > 2500000) return `Der Umsatz ${jahr - 1} lag über 25.000 €. Dann ist die Kleinunternehmerregelung ${jahr} nicht mehr möglich – bitte prüfen und ggf. in den Firmendaten abschalten.`;
   if (lj > 2000000) return `Hinweis: Der Umsatz ${jahr} nähert sich 25.000 €. Liegt er am Jahresende darüber, ist die Kleinunternehmerregelung im nächsten Jahr nicht mehr möglich.`;
   return undefined;

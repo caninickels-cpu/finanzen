@@ -146,7 +146,7 @@ export function Archiv() {
         <summary><h2 style="margin:0">Komplett-Export &amp; Änderungsprotokoll</h2><span class="grau klein">für Betriebsprüfung oder Steuerberater</span></summary>
         <h2>Komplett-Export</h2>
         <p>Lädt <b>alle</b> Daten dieser Firma als ZIP herunter: jede ausgestellte Rechnung als ZUGFeRD-PDF, XRechnung und JSON, dazu Kunden, Firmendaten und ein
-          Rechnungsausgangsbuch (CSV für Excel/Steuerberater) – z. B. für eine Betriebsprüfung.</p>
+          Rechnungsausgangsbuch (CSV für Excel oder eine Prüfung) – z. B. für eine Betriebsprüfung.</p>
         <p class="hilfe">Alles liegt zusätzlich versioniert im privaten GitHub-Repository. Rechnungen müssen 8 Jahre aufbewahrt werden.</p>
         <button class="knopf zweit" onClick={exportieren}>Komplett-Export herunterladen</button>
         <h2>Änderungsprotokoll</h2>

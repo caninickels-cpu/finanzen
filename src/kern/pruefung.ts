@@ -85,7 +85,7 @@ export function pruefeRechnung(r: Rechnung, firma: Firma, kunde: Kunde | undefin
     if (kunde && (r.steuerfall === 'ausfuhr' || r.steuerfall === 'drittland_leistung') && EU_LAENDER.includes(land))
       fehler.push(`${fall.titel}: Der Kunde sitzt laut Anschrift in der EU (Land: ${land}).`);
     if (r.steuerfall === 'drittland_leistung' && kunde && !kunde.istUnternehmen)
-      hinweise.push('Bei Privatkunden außerhalb der EU ist der Leistungsort nicht immer im Ausland – im Zweifel mit dem Steuerberater klären.');
+      hinweise.push('Bei Privatkunden außerhalb der EU ist der Leistungsort nicht immer im Ausland – im Zweifel beim Finanzamt nachfragen klären.');
     if (kunde && r.steuerfall === 'bau13b' && land !== 'DE') fehler.push('Bauleistung nach § 13b: Der Kunde muss in Deutschland sitzen.');
     if (kunde && (r.steuerfall === 'fernverkauf' || r.steuerfall === 'edienst')) {
       if (!eu) fehler.push(`${fall.titel}: Der Kunde muss in einem anderen EU-Land sitzen (Land: ${land}).`);

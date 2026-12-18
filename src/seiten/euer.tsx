@@ -226,7 +226,7 @@ export function Euer() {
       </div>
       <div class="karte">
         <table class="euer"><tr class="summe gross"><td>{a.ergebnis < 0 ? 'Verlust' : 'Gewinn'} {jahr}</td><td class="r zahlen">{euro(a.ergebnis)}</td></tr></table>
-        <p class="hilfe" style="margin:10px 0 0">Gegliedert in Anlehnung an die Anlage EÜR. Abschreibungen (AfA) für Anschaffungen über 800 € netto, private Kfz-Nutzung, Homeoffice-Pauschale u. ä. sind hier nicht enthalten – das ergänzt ihr bzw. euer Steuerberater in ELSTER.</p>
+        <p class="hilfe" style="margin:10px 0 0">Gegliedert in Anlehnung an die Anlage EÜR. Abschreibungen (AfA) für Anschaffungen über 800 € netto, private Kfz-Nutzung, Homeoffice-Pauschale u. ä. sind hier nicht enthalten – das ergänzt ihr in WISO Steuer (Anlage EÜR bzw. Anlage AVEÜR).</p>
       </div>
       <h2>Bezahlte Rechnungen {jahr}</h2>
       <table class="liste">
