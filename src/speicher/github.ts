@@ -188,8 +188,8 @@ export class GitHubSpeicher implements Speicher {
     return liste.map((c: any) => ({
       sha: c.sha,
       datum: c.commit.author?.date ?? c.commit.committer?.date,
-      autor: c.author?.login ?? c.commit.author?.name ?? '',
-      nachricht: c.commit.message,
+      autor: c.commit.author?.name ?? c.author?.login ?? '',
+      nachricht: String(c.commit.message).split('\n')[0],
     }));
   }
 

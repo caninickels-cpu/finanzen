@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks';
 import { useApp } from '../app';
 import { euro, euroZuCent } from '../kern/betraege';
-import { auswertung, EUER_KATEGORIEN, nettoUndSteuer, type Betriebsbuchung, type EuerKategorie } from '../kern/euer';
+import { auswertung, EUER_KATEGORIEN, nettoUndSteuer, type Betriebsbuchung, type EuerKategorie, buchungsHinweise, kleinunternehmerWarnung } from '../kern/euer';
 import { heute, neueId } from '../speicher/daten';
 import { Icon } from '../icons';
 import { BelegFeld } from './belegfeld';
@@ -127,6 +127,7 @@ function BuchungFormular({ start, schliessen }: { start: { beschreibung: string;
           <select value={String(ust)} onChange={(e) => setUst(Number((e.target as HTMLSelectElement).value) as 0 | 7 | 19)}>
             <option value="19">19 %</option><option value="7">7 %</option><option value="0">keine</option></select></div>}
         {vorschau && <div class="s6 hilfe">{vorschau}</div>}
+        {(() => { let c = 0; try { c = Math.abs(euroZuCent(betrag)); } catch { /* egal */ } const h = c ? buchungsHinweise({ kategorie, bruttoCent: c, ustSatz: kat.ohneUst || klein ? 0 : ust, datum: tag }, klein) : []; return h.map((x) => <div class="s6 meldung info" style="margin:0">{x}</div>); })()}
         {!kat.einnahme && <div class="feld s6"><label>Nutzung</label>
           <div class="segment chips">
             <a class={!teils ? 'aktiv' : ''} onClick={() => setTeils(false)}>Nur beruflich</a>
@@ -189,6 +190,8 @@ export function Euer() {
         <div class="kachel"><div class="lbl">Betriebsausgaben {jahr}</div><div class="wert">{euro(a.ausgabenGesamt)}</div></div>
         <div class={`kachel betont ${a.ergebnis < 0 ? 'warn' : ''}`}><div class="lbl">{a.ergebnis < 0 ? 'Verlust' : 'Gewinn'}</div><div class="wert">{euro(a.ergebnis)}</div></div>
       </div>
+      {fd.firma.kleinunternehmer && (() => { const w = kleinunternehmerWarnung(fd.index.rechnungen, Number(jahr)); return w ? <div class="meldung warn nicht-drucken">{w}</div> : null; })()}
+      {a.nichtAbziehbar > 0 && <div class="meldung info nicht-drucken">Bewirtung: {euro(a.nichtAbziehbar)} (30 %) sind nicht als Betriebsausgabe abziehbar und daher nicht enthalten.</div>}
       {offenNichtGezahlt.length > 0 && <div class="meldung info nicht-drucken">{offenNichtGezahlt.length} Rechnung(en) aus {jahr} sind noch nicht als bezahlt markiert und zählen deshalb noch nicht als Einnahme ({euro(offenNichtGezahlt.reduce((s, r) => s + r.bruttoCent, 0))}).</div>}
       <div class="zwei">
         <div class="karte">

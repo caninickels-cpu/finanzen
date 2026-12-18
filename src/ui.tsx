@@ -70,12 +70,14 @@ export function Unterreiter({ eintraege }: { eintraege: [pfad: string, text: str
 /** „Bezahlt“ mit einem Tipp – direkt in der Liste, ohne die Rechnung zu öffnen */
 export function BezahltKnopf({ e }: { e: IndexEintrag }) {
   const { daten, aktion, melde } = useApp();
-  if (e.art !== 'rechnung' || e.status !== 'ausgestellt' || e.bezahltAm) return null;
+  const orig = e.art === 'storno' && e.bezugNummer ? daten.aktiv?.index.rechnungen.find((x) => x.nummer === e.bezugNummer) : undefined;
+  const erstattung = !!orig?.bezahltAm;
+  if (!(e.art === 'rechnung' || erstattung) || e.status !== 'ausgestellt' || e.bezahltAm) return null;
   return (
     <button type="button" class="knopf zweit klein-knopf bezahlt-knopf" onClick={async (x) => {
       x.stopPropagation();
       const ok = await aktion('Speichere Zahlung …', async () => { await daten.zahlung(e.nummer, new Date().toISOString().slice(0, 10)); return true; });
-      if (ok) melde('ok', `${e.nummer} als bezahlt markiert (heute).`);
-    }}><Icon n="haken" groesse={15} /> Bezahlt</button>
+      if (ok) melde('ok', erstattung ? `Erstattung zu ${e.nummer} erfasst (heute).` : `${e.nummer} als bezahlt markiert (heute).`);
+    }}><Icon n="haken" groesse={15} /> {erstattung ? 'Erstattet' : 'Bezahlt'}</button>
   );
 }

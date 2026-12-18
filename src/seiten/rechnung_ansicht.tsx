@@ -35,6 +35,8 @@ export function RechnungAnsicht({ nummer }: { nummer: string }) {
   const bezug = e.bezugNummer ? fd.index.rechnungen.find((x) => x.nummer === e.bezugNummer) : undefined;
   const query = new URLSearchParams(location.hash.split('?')[1] ?? '');
   const istOffen = e.art === 'rechnung' && e.status === 'ausgestellt' && !e.bezahltAm;
+  // Storno einer bereits bezahlten Rechnung: die Rückzahlung muss als Erstattung erfasst werden (mindert die Einnahmen)
+  const erstattungOffen = e.art === 'storno' && !!bezug?.bezahltAm && !e.bezahltAm;
   const ueberfaellig = istOffen && !!e.faelligAm && e.faelligAm < heute();
   const verschickt = fd.versand.some((v) => v.rechnung === e.nummer);
   const zeigeMahnung = (istOffen && (ueberfaellig || query.has('mahnen'))) || !!e.mahnungen?.length;
@@ -69,6 +71,7 @@ export function RechnungAnsicht({ nummer }: { nummer: string }) {
       <div class="aktionsleiste">
         {istOffen && ueberfaellig && <button class="knopf" onClick={zuMahnung}><Icon n="uhr" groesse={18} /> {(e.mahnungen?.length ?? 0) ? 'Nächste Mahnung' : 'Zahlungserinnerung'}</button>}
         {istOffen && <button class={`knopf ${ueberfaellig ? 'zweit' : ''}`} onClick={() => bezahlt(heute())}><Icon n="haken" groesse={18} /> Bezahlt</button>}
+        {erstattungOffen && <button class="knopf" onClick={() => setDatumWahl(true)}><Icon n="haken" groesse={18} /> Erstattung erfassen</button>}
         {e.art === 'rechnung' && !verschickt && <button class="knopf zweit" onClick={zuMail}><Icon n="mail" groesse={18} /> Senden</button>}
         <div class="menue-anker">
           <button class="knopf zweit rund" aria-label="Weitere Aktionen" onClick={() => setMenu(!menu)}><Icon n="mehrpunkte" groesse={20} stil="stroke-width:3" /></button>

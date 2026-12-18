@@ -633,7 +633,8 @@ export class Daten {
   // ------------------------------------------------- EÜR / Betrieb ----
   async betriebSpeichern(b: Betriebsbuchung, beleg?: { name: string; bytes: Uint8Array }): Promise<void> {
     const f = `firmen/${this.fid()}`;
-    await this.transaktion(`EÜR: ${b.beschreibung}`, async (lesen) => {
+    const vorher = this.aktiv?.betrieb.find((x) => x.id === b.id);
+    await this.transaktion(vorher ? `EÜR geändert: ${vorher.beschreibung} ${(vorher.bruttoCent / 100).toFixed(2)} € → ${b.beschreibung} ${(b.bruttoCent / 100).toFixed(2)} €` : `EÜR: ${b.beschreibung}`, async (lesen) => {
       const liste: Betriebsbuchung[] = (await lesen(`${f}/betrieb.json`)) ?? [];
       const dateien: { pfad: string; inhalt: string | Uint8Array }[] = [];
       if (beleg) {
@@ -651,7 +652,10 @@ export class Daten {
 
   async betriebLoeschen(id: string): Promise<void> {
     const f = `firmen/${this.fid()}`;
-    await this.transaktion('EÜR: Buchung gelöscht', async (lesen) => {
+    const alt = this.aktiv?.betrieb.find((x) => x.id === id);
+    // Protokoll: was genau gelöscht wurde (Beleg-Datei bleibt erhalten, frühere Fassung liegt im Archiv)
+    const was = alt ? `${alt.datum} · ${alt.beschreibung} · ${(alt.bruttoCent / 100).toFixed(2).replace('.', ',')} € · ${alt.kategorie}${alt.beleg ? ` · Beleg ${alt.beleg.split('/').pop()}` : ''}` : id;
+    await this.transaktion(`EÜR: Buchung gelöscht (${was})`, async (lesen) => {
       const liste: Betriebsbuchung[] = (await lesen(`${f}/betrieb.json`)) ?? [];
       return { dateien: [{ pfad: `${f}/betrieb.json`, inhalt: json(liste.filter((x) => x.id !== id)) }] };
     });

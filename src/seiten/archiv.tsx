@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { zipSync } from 'fflate';
 import { useApp } from '../app';
 import { euro } from '../kern/betraege';
+import { EUER_KATEGORIEN } from '../kern/euer';
 import { heute } from '../speicher/daten';
 import { APPS_SCRIPT, belegPaket, driveTesten, ganzesJahr, inDriveSichern, letztesQuartal, quartal, zippen } from '../kern/paket';
 import { Icon } from '../icons';
@@ -27,6 +28,22 @@ export function Archiv() {
       for (const e of [...fd.index.rechnungen].reverse())
         zeilen.push([e.nummer, e.art, e.status, e.datum, e.faelligAm ?? '', `"${e.kundeName.replace(/"/g, '""')}"`, euro(e.nettoCent, false), euro(e.bruttoCent, false), e.bezahltAm ?? '', e.sha256.pdf, e.sha256.xml].join(';'));
       dateien['rechnungsausgangsbuch.csv'] = new TextEncoder().encode('﻿' + zeilen.join('\r\n') + '\r\n');
+      // Datenzugriff (§ 147 Abs. 6 AO): alle Betriebsbuchungen maschinell auswertbar
+      const kat = (w: string) => EUER_KATEGORIEN.find((k) => k.wert === w)?.text ?? w;
+      const bz = [['ID', 'Datum (Zahlung)', 'Beschreibung', 'Kategorie', 'Brutto', 'USt-Satz', 'Beleg-Datei', 'Belegname', 'Quelle'].join(';')];
+      for (const x of [...fd.betrieb].sort((p, q) => p.datum.localeCompare(q.datum)))
+        bz.push([x.id, x.datum, `"${x.beschreibung.replace(/"/g, '""')}"`, `"${kat(x.kategorie)}"`, euro(x.bruttoCent, false), x.ustSatz, x.beleg ? x.beleg.slice(basis.length) : '', `"${(x.belegName ?? '').replace(/"/g, '""')}"`, `"${(x.quelle ?? '').replace(/"/g, '""')}"`].join(';'));
+      dateien['betriebsbuchungen.csv'] = new TextEncoder().encode('﻿' + bz.join('\r\n') + '\r\n');
+      dateien['LIESMICH.txt'] = new TextEncoder().encode([
+        `Datenexport ${fd.firma.name} – erstellt am ${new Date().toLocaleString('de-DE')} mit C&D Finanzen`, '',
+        'rechnungsausgangsbuch.csv  alle ausgestellten Rechnungen und Stornos (Nummer, Datum, Kunde, Netto, Brutto, Zahlungsdatum, SHA-256 der Originale)',
+        'betriebsbuchungen.csv      alle Betriebseinnahmen/-ausgaben ohne Rechnung (Datum = Zahlungstag, Zufluss-/Abflussprinzip § 11 EStG)',
+        'rechnungen/<Jahr>/         Originale: ZUGFeRD-PDF (mit eingebetteter XML), XRechnung-XML und Rechnungsdaten (JSON)',
+        'eingang/<Jahr>/            empfangene E-Rechnungen im Original',
+        'belege/<Jahr>/             Belege zu den Betriebsbuchungen (Foto/PDF)',
+        '*.json                     Stammdaten (Firma, Kunden, Index) im Originalformat', '',
+        'CSV: Trennzeichen Semikolon, Dezimalkomma, Zeichensatz UTF-8. Alle Originale liegen zusätzlich unveränderbar (WORM) im Archiv.',
+      ].join('\r\n'));
       const zip = zipSync(dateien, { level: 6 });
       herunterladen(zip, `Rechnungen ${fd.firma.name.replace(/[^\p{L}\p{N} _.-]/gu, '')} ${heute()}.zip`, 'application/zip');
     });

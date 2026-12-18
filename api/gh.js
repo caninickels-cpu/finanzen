@@ -16,7 +16,14 @@ export default async function handler(req, res) {
     if (a.konto.rolle !== 'admin' && req.method !== 'GET') throw new Fehler(403, 'Nur lesen erlaubt.');
     if (!a.daten.token) throw new Fehler(503, 'Der GitHub-Zugang ist noch nicht eingerichtet.');
     const token = entsiegeln(a.daten.token);
-    const body = ['GET', 'HEAD'].includes(req.method) ? undefined : await koerper(req);
+    let body = ['GET', 'HEAD'].includes(req.method) ? undefined : await koerper(req);
+    // Änderungsprotokoll (GoBD): Jede Änderung trägt die angemeldete Person als Autor – nicht den technischen Zugang
+    if (body && req.method === 'POST' && /\/git\/commits$/.test(pfad)) {
+      const c = JSON.parse(Buffer.isBuffer(body) ? body.toString('utf8') : JSON.stringify(body));
+      c.author = { name: a.konto.name, email: a.konto.email, date: new Date().toISOString() };
+      c.message = `${c.message}\n\nGeändert-von: ${a.konto.name} <${a.konto.email}>`;
+      body = Buffer.from(JSON.stringify(c));
+    }
     const r = await fetch('https://api.github.com' + pfad, {
       method: req.method,
       headers: {
