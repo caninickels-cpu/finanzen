@@ -70,7 +70,7 @@ export function Betriebsausgaben() {
           );
         })}
         {!liste.length && <tr><td colSpan={6} class="leer"><div class="gross">Noch keine Ausgaben {jahr}</div>
-          Erfasse hier alles, was die Firma bezahlt hat – mit Beleg-Foto oder PDF. Aus Eingangsrechnungen und dem Geschäftskonto kannst du Ausgaben mit einem Klick übernehmen.</td></tr>}
+          Erfasse hier alles, was die Firma bezahlt hat – mit Beleg-Foto oder PDF. Aus Eingangsrechnungen kannst du Ausgaben mit einem Klick übernehmen.</td></tr>}
       </table>
     </>
   );

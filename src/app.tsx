@@ -352,7 +352,7 @@ export function App() {
                 </div>
                 <div class="navgruppe"><div class="titel">Finanzen</div>
                   {link('/euer', 'diagramm', 'Auswertung & Export', 0, ['/archiv'])}
-                  {link('/bank', 'bank', 'Geschäftskonto', fd.bank.filter((u) => u.betragCent > 0 && !u.rechnung && !u.ignoriert).length)}
+                  {fd.bank.length > 0 && link('/bank', 'bank', 'Geschäftskonto', fd.bank.filter((u) => u.betragCent > 0 && !u.rechnung && !u.ignoriert).length)}
                 </div>
                 <div class="navgruppe">{link('/einstellungen', 'einstellungen', 'Einstellungen', 0, ['/briefpapier'])}</div>
               </nav>
