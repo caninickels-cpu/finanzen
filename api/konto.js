@@ -58,6 +58,10 @@ export default async function handler(req, res) {
         daten: a ? { owner: DATEN.owner, repo: DATEN.repo, branch: DATEN.branch } : null,
       });
     }
+    if (req.method === 'GET' && aktion === 'fehlerprotokoll') {
+      // Für die monatliche Kontrolle/Fehlersuche: nur Zeit, Stelle und Fehlerart – keine Daten
+      return res.status(200).json({ fehler: JSON.parse((await ablageLesen('zugang/fehler.json')) || '[]') });
+    }
     if (req.method === 'GET' && aktion === 'selbsttest') {
       // Prüft, ob der Server speichern und lesen kann (schreibt nur eine Testdatei)
       const t = new Date().toISOString();

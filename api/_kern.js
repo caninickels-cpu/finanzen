@@ -142,6 +142,15 @@ export async function githubPruefen(token) {
 export const oeffentlich = (k) => ({ name: k.name, email: k.email, rolle: k.rolle });
 export function antwortFehler(res, e) {
   const status = e instanceof Fehler ? e.status : 500;
-  if (status === 500) console.error('fehler', e?.message);
+  if (status === 500) {
+    console.error('fehler', e?.stack || e?.message);
+    // Für die Fehlersuche: knappe Beschreibung ohne Inhalte (Text in Anführungszeichen wird entfernt)
+    const ohneInhalt = (t) => String(t ?? '').replace(/(["'`„“]).*?\1/g, '…').slice(0, 200);
+    globalThis.__cdfFehler = {
+      zeit: new Date().toISOString(),
+      fehler: `${e?.name || 'Error'}: ${ohneInhalt(e?.message)}`,
+      stelle: String(e?.stack || '').split('\n').slice(1, 5).map((z) => ohneInhalt(z.trim().replace(/\(?file:\/\/[^)]*\/(?=[^/]+:\d+)/, '('))),
+    };
+  }
   res.status(status).json({ fehler: status === 500 ? 'Der Server hat gerade ein Problem. Bitte gleich nochmal versuchen.' : e.message });
 }
