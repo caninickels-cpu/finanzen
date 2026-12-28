@@ -61,7 +61,9 @@ export class GitHubSpeicher implements Speicher {
 
   private async api<T = any>(pfad: string, init: RequestInit = {}, roh = false): Promise<T> {
     const server = this.v.token === SERVER_TOKEN;
-    const res = await fetch(server ? `./api/gh?pfad=${encodeURIComponent(pfad)}` : `${API}${pfad}`, {
+    // Lesen darf bei kurzen Server-Aussetzern automatisch wiederholt werden (Schreiben nicht – das bleibt genau einmal)
+    const lesen = !init.method || init.method === 'GET';
+    const abrufen = () => fetch(server ? `./api/gh?pfad=${encodeURIComponent(pfad)}` : `${API}${pfad}`, {
       ...init,
       cache: 'no-store',
       credentials: server ? 'same-origin' : undefined,
@@ -73,6 +75,13 @@ export class GitHubSpeicher implements Speicher {
         ...(init.headers ?? {}),
       },
     });
+    let res: Response | undefined;
+    for (const warte of lesen ? [0, 400, 1200, 3000] : [0]) {
+      if (warte) await new Promise((r) => setTimeout(r, warte));
+      try { res = await abrufen(); } catch (e) { if (warte === 3000 || !lesen) throw e; continue; }
+      if (!lesen || (res.status < 500 && res.status !== 429)) break;
+    }
+    if (!res) throw new GitHubFehler(0, 'Keine Verbindung zum Server.');
     const ab = res.headers.get('github-authentication-token-expiration');
     if (ab) this.ablauf = ab;
     if (!res.ok) {

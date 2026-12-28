@@ -11,7 +11,7 @@ export default async function handler(req, res) {
     if (!pfad.startsWith('/') || pfad.includes('..') || !ERLAUBT.some((p) => pfad === p || pfad.startsWith(p + '/') || pfad.startsWith(p + '?')))
       throw new Fehler(403, 'Nicht erlaubt.');
     if (req.method !== 'GET' && !eigeneHerkunft(req)) throw new Fehler(403, 'Ungültige Herkunft.');
-    const a = await angemeldet(req);
+    const a = await angemeldet(req, req.method === 'GET');
     if (!a) throw new Fehler(401, 'Bitte neu anmelden.');
     if (a.konto.rolle !== 'admin' && req.method !== 'GET') throw new Fehler(403, 'Nur lesen erlaubt.');
     if (!a.daten.token) throw new Fehler(503, 'Der GitHub-Zugang ist noch nicht eingerichtet.');

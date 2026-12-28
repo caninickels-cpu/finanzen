@@ -35,18 +35,19 @@ export function alsNetlify(handler) {
       // Sollte nie passieren (Handler fangen selbst ab) – trotzdem sauber antworten
       status = 500; kopf.set('Content-Type', 'application/json; charset=utf-8');
       inhalt = JSON.stringify({ fehler: 'Der Server hat gerade ein Problem. Bitte gleich nochmal versuchen.' });
-      globalThis.__cdfFehler = { zeit: new Date().toISOString(), fehler: `${e?.name}: unbehandelt`, stelle: String(e?.stack || '').split('\n').slice(1, 5) };
+      res.__cdfFehler = { zeit: new Date().toISOString(), fehler: `${e?.name}: unbehandelt`, stelle: String(e?.stack || '').split('\n').slice(1, 5) };
       fertig();
     });
     await Promise.race([lauf, ende]);
     await ende;
-    if (status >= 500 && globalThis.__cdfFehler) {
+    const fehlerInfo = res.__cdfFehler || (status >= 500 ? globalThis.__cdfFehler : null);
+    if (status >= 500 && fehlerInfo) {
       // Fehler für die Fehlersuche merken (die letzten 30), ohne Inhalte
       try {
         const alt = JSON.parse((await ablageLesen('zugang/fehler.json')) || '[]');
         const aktion = url.searchParams.get('aktion') || '';
         const pfad = url.searchParams.get('pfad') || '';
-        alt.unshift({ ...globalThis.__cdfFehler, funktion: url.pathname, methode: request.method, aktion, pfad: pfad.replace(/\/contents\/.*/, '/contents/…').replace(/\/blobs\/[0-9a-f]+/, '/blobs/…'), status });
+        alt.unshift({ ...fehlerInfo, funktion: url.pathname, methode: request.method, aktion, pfad: pfad.replace(/\/contents\/.*/, '/contents/…').replace(/\/blobs\/[0-9a-f]+/, '/blobs/…'), status });
         await ablageSchreiben('zugang/fehler.json', JSON.stringify(alt.slice(0, 30)));
       } catch { /* Protokoll darf nie selbst stören */ }
     }

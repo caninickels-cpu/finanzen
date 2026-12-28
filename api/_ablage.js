@@ -14,6 +14,16 @@ function lokalerPfad(name) {
 }
 
 let netlifyStore = null;
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+/** Netlify Blobs kann bei vielen gleichzeitigen Zugriffen kurz ablehnen – dann bis zu 3-mal neu versuchen */
+async function mitWiederholung(fn) {
+  let letzter;
+  for (const warte of [0, 250, 800, 2000]) {
+    if (warte) await pause(warte);
+    try { return await fn(); } catch (e) { letzter = e; }
+  }
+  throw letzter;
+}
 async function store() {
   if (!netlifyStore) {
     const { getStore } = await import('@netlify/blobs');
@@ -29,7 +39,7 @@ export async function ablageLesen(name) {
     const p = lokalerPfad(name);
     return fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : null;
   }
-  if (aufNetlify()) return (await (await store()).get(name, { type: 'text' })) ?? null;
+  if (aufNetlify()) return (await mitWiederholung(async () => (await store()).get(name, { type: 'text' }))) ?? null;
   const { get } = await import('@vercel/blob');
   const r = await get(name, { access: 'private', useCache: false }).catch((e) => { if (e?.name === 'BlobNotFoundError') return null; throw e; });
   return r ? await new Response(r.stream).text() : null;
@@ -38,7 +48,7 @@ export async function ablageLesen(name) {
 /** Schreibt einen Eintrag (Text) */
 export async function ablageSchreiben(name, text) {
   if (LOKAL) { const fs = await import('node:fs'); fs.writeFileSync(lokalerPfad(name), text); return; }
-  if (aufNetlify()) { await (await store()).set(name, text); return; }
+  if (aufNetlify()) { await mitWiederholung(async () => (await store()).set(name, text)); return; }
   const { put } = await import('@vercel/blob');
   await put(name, text, { access: 'private', allowOverwrite: true, addRandomSuffix: false, contentType: 'application/json' });
 }

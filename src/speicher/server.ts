@@ -17,13 +17,20 @@ export async function serverStatus(basis = '.'): Promise<ServerStatus | null> {
 }
 
 export async function konto<T = any>(aktion: string, daten?: unknown, basis = '.'): Promise<T> {
-  const r = await fetch(`${basis}/api/konto?aktion=${aktion}`, {
+  const abrufen = () => fetch(`${basis}/api/konto?aktion=${aktion}`, {
     method: daten === undefined ? 'GET' : 'POST',
     headers: daten === undefined ? {} : { 'Content-Type': 'application/json' },
     body: daten === undefined ? undefined : JSON.stringify(daten),
     credentials: basis === '.' ? 'same-origin' : 'omit',
     cache: 'no-store',
   });
+  // Nur Abfragen (GET) bei kurzen Server-Aussetzern wiederholen
+  let r = await abrufen();
+  for (const warte of daten === undefined ? [400, 1200] : []) {
+    if (r.status < 500) break;
+    await new Promise((x) => setTimeout(x, warte));
+    r = await abrufen();
+  }
   let j: any = {};
   try { j = await r.json(); } catch { /* leer */ }
   if (!r.ok) throw new Error(j.fehler || `Fehler ${r.status}`);

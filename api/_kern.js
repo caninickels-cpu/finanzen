@@ -35,10 +35,20 @@ export class Fehler extends Error { constructor(status, text) { super(text); thi
 const LEER = () => ({ konten: [], token: null, einladung: null, version: 1 });
 export async function laden() {
   const text = await ablageLesen(DATEI);
-  return text ? JSON.parse(text) : LEER();
+  const d = text ? JSON.parse(text) : LEER();
+  kontenCache = { zeit: Date.now(), d: JSON.stringify(d) };
+  return d;
 }
 export async function speichern(daten) {
   await ablageSchreiben(DATEI, JSON.stringify(daten));
+  kontenCache = { zeit: Date.now(), d: JSON.stringify(daten) };
+}
+// Beim Laden der App kommen viele Leseanfragen gleichzeitig. Damit nicht jede einzeln die Benutzerliste aus dem
+// Speicher holt, gilt eine eben gelesene Liste 15 Sekunden (nur zum Prüfen der Anmeldung bei Lesezugriffen).
+let kontenCache = null;
+async function ladenFuerLesen() {
+  if (kontenCache && Date.now() - kontenCache.zeit < 15000) return JSON.parse(kontenCache.d);
+  return laden();
 }
 
 // ---------- GitHub-Schlüssel verschlüsselt ablegen ----------
@@ -94,10 +104,10 @@ export function sitzungLesen(req) {
   if (soll.length !== sig.length || !crypto.timingSafeEqual(Buffer.from(soll), Buffer.from(sig))) return null;
   try { const o = JSON.parse(Buffer.from(daten, 'base64url').toString('utf8')); return o.exp > Date.now() ? o : null; } catch { return null; }
 }
-export async function angemeldet(req) {
+export async function angemeldet(req, nurLesen = false) {
   const s = sitzungLesen(req);
   if (!s) return null;
-  const d = await laden();
+  const d = nurLesen ? await ladenFuerLesen() : await laden();
   const konto = d.konten.find((k) => k.id === s.id);
   return konto ? { konto, daten: d } : null;
 }
@@ -146,7 +156,7 @@ export function antwortFehler(res, e) {
     console.error('fehler', e?.stack || e?.message);
     // Für die Fehlersuche: knappe Beschreibung ohne Inhalte (Text in Anführungszeichen wird entfernt)
     const ohneInhalt = (t) => String(t ?? '').replace(/(["'`„“]).*?\1/g, '…').slice(0, 200);
-    globalThis.__cdfFehler = {
+    res.__cdfFehler = globalThis.__cdfFehler = {
       zeit: new Date().toISOString(),
       fehler: `${e?.name || 'Error'}: ${ohneInhalt(e?.message)}`,
       stelle: String(e?.stack || '').split('\n').slice(1, 5).map((z) => ohneInhalt(z.trim().replace(/\(?file:\/\/[^)]*\/(?=[^/]+:\d+)/, '('))),
