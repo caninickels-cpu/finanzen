@@ -139,7 +139,9 @@ const merkzettel = {
   set: (k: string, v: string) => { try { globalThis.localStorage?.setItem(k, v); } catch { /* egal */ } },
 };
 
-const json = (x: unknown) => JSON.stringify(x, null, 2) + '\n';
+// Unsichtbare Steuerzeichen (z. B. aus PDFs kopiert) werden beim Speichern entfernt – sie machen sonst Text und E-Rechnungen kaputt
+const STEUERZEICHEN = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g;
+const json = (x: unknown) => JSON.stringify(x, (_k, v) => (typeof v === 'string' ? v.replace(STEUERZEICHEN, '') : v), 2) + '\n';
 const LEER_INDEX: FirmenIndex = { nummernkreis: {}, rechnungen: [] };
 
 type Lesen = (pfad: string) => Promise<any | undefined>;
