@@ -1,0 +1,44 @@
+// Kleine private Ablage des Servers (Konten, verschlüsselter GitHub-Zugang, Archiv-Einstellung).
+// Läuft auf Netlify (Netlify Blobs) und – bis zum Abschalten – auf Vercel (privater Vercel-Blob).
+// Für lokale Tests: Dateien statt Cloud-Speicher (CDF_LOKAL_DATEI).
+
+const LOKAL = process.env.CDF_LOKAL_DATEI;
+const STORE = 'cd-finanzen';
+
+export const aufNetlify = () => process.env.CDF_ABLAGE === 'netlify' || typeof globalThis.Netlify !== 'undefined';
+
+function lokalerPfad(name) {
+  if (name === 'zugang/konten.json') return LOKAL;
+  if (name === 'zugang/archiv.json') return LOKAL.replace(/\.json$/, '-archiv.json');
+  return LOKAL.replace(/\.json$/, '-' + name.replace(/[^a-z0-9]+/gi, '_') + '.json');
+}
+
+let netlifyStore = null;
+async function store() {
+  if (!netlifyStore) {
+    const { getStore } = await import('@netlify/blobs');
+    netlifyStore = getStore({ name: STORE, consistency: 'strong' });
+  }
+  return netlifyStore;
+}
+
+/** Liest einen Eintrag als Text (oder null, wenn es ihn nicht gibt) */
+export async function ablageLesen(name) {
+  if (LOKAL) {
+    const fs = await import('node:fs');
+    const p = lokalerPfad(name);
+    return fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : null;
+  }
+  if (aufNetlify()) return (await (await store()).get(name, { type: 'text' })) ?? null;
+  const { get } = await import('@vercel/blob');
+  const r = await get(name, { access: 'private', useCache: false }).catch((e) => { if (e?.name === 'BlobNotFoundError') return null; throw e; });
+  return r ? await new Response(r.stream).text() : null;
+}
+
+/** Schreibt einen Eintrag (Text) */
+export async function ablageSchreiben(name, text) {
+  if (LOKAL) { const fs = await import('node:fs'); fs.writeFileSync(lokalerPfad(name), text); return; }
+  if (aufNetlify()) { await (await store()).set(name, text); return; }
+  const { put } = await import('@vercel/blob');
+  await put(name, text, { access: 'private', allowOverwrite: true, addRandomSuffix: false, contentType: 'application/json' });
+}

@@ -1,0 +1,26 @@
+# C&D Finanzen auf Netlify
+[build]
+  command = "npm run build"
+  publish = "dist"
+  # Jede Veröffentlichung kostet Netlify-Punkte: nur bauen, wenn sich an der App wirklich etwas geändert hat
+  # (Exit 0 = überspringen). Änderungen nur an Tests, Doku oder Prüf-Abläufen lösen keine Veröffentlichung aus.
+  ignore = "git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- src api netlify public index.html package.json package-lock.json netlify.toml vite.config.ts tsconfig.json scripts"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "esbuild"
+
+# Daten und Anmeldung nie zwischenspeichern
+[[headers]]
+  for = "/api/*"
+  [headers.values]
+    Cache-Control = "no-store"
+
+# Dateien mit Versionskennung im Namen dürfen lange im Browser bleiben (spart Datenmenge)
+[[headers]]
+  for = "/assets/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"

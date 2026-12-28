@@ -2,9 +2,10 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { useApp } from '../app';
 import { Icon, type IconName } from '../icons';
-import { konto, type ServerIch } from '../speicher/server';
+import { aufVercel, konto, NETLIFY_ADRESSE, serverStatus, type ServerIch } from '../speicher/server';
 import { SCHLUESSEL_LINK } from '../speicher/zugang';
 import { Passwort } from './passwort';
+import { Feld } from '../ui';
 
 type Fenster = '' | 'einladen' | 'pw' | 'weg' | 'schluessel' | 'archiv';
 
@@ -25,6 +26,7 @@ export function ServerEinstellungen() {
         <span class="mitte"><b>{ich.name}</b><span class="grau klein">{ich.email}</span></span>
         <span class={`rolle-chip ${admin ? 'admin' : ''}`}>{admin ? 'Admin' : 'Betrachter'}</span>
       </div>
+      {admin && aufVercel() && <UmzugNetlifyKarte />}
       <h2 class="abschnitt">Benutzer</h2>
       <div class={`admin-kacheln ${admin ? 'drei' : 'zwei'}`}>
         {admin && <Kachel icon="plus" titel="Person einladen" text="Code zum Registrieren" onClick={() => setFenster('einladen')} />}
@@ -176,6 +178,40 @@ function VerfahrensdokuKarte({ admin }: { admin: boolean }) {
           }} />
         </label>}
       </span>
+    </div>
+  );
+}
+
+/** Einmaliger Umzug von Vercel (nur private Nutzung erlaubt) zu Netlify (geschäftliche Nutzung auch kostenlos erlaubt) */
+function UmzugNetlifyKarte() {
+  const { aktion, melde } = useApp();
+  const [ziel, setZiel] = useState(localStorage.getItem('finanzen.umzugziel') || NETLIFY_ADRESSE);
+  const [fertig, setFertig] = useState('');
+  const umziehen = () => aktion('Ziehe um …', async () => {
+    const z = ziel.trim().replace(/\/+$/, '');
+    if (!/^https:\/\/[a-z0-9-]+\.netlify\.app$/.test(z) && !localStorage.getItem("finanzen.umzugtest")) throw new Error('Bitte die Netlify-Adresse so eintragen: https://name.netlify.app');
+    const st = await serverStatus(z);
+    if (!st) throw new Error(`Unter ${z} läuft die App noch nicht. Bitte erst die Schritte in Netlify abschließen.`);
+    if (st.eingerichtet) throw new Error(`Unter ${z} ist schon alles eingerichtet – der Umzug ist erledigt.`);
+    const paket = await konto('umzugExport', {});
+    const r = await konto<{ konten: number; archiv: boolean }>('umzugImport', paket, z);
+    await konto('umzugFertig', { ziel: z });
+    setFertig(z);
+    melde('ok', `Umzug erledigt: ${r.konten} Benutzer${r.archiv ? ' und das Archiv' : ''} übertragen.`);
+  });
+  if (fertig) return (
+    <div class="karte umzug-karte" style="margin-bottom:16px">
+      <b>Umzug erledigt</b>
+      <span>Ab sofort läuft die App unter <b>{fertig.replace('https://', '')}</b>. Meldet euch dort mit eurem bisherigen Passwort an. Diese Adresse leitet ab jetzt automatisch weiter.</span>
+      <span style="margin-top:12px"><a class="knopf" href={fertig}>Zur neuen Adresse</a></span>
+    </div>
+  );
+  return (
+    <div class="karte umzug-karte" style="margin-bottom:16px">
+      <b>Umzug auf die neue Adresse</b>
+      <span>Überträgt alle Benutzer mit ihren Passwörtern, den GitHub-Zugang und die Archiv-Einstellung auf die neue Adresse. Eure Daten bleiben, wo sie sind.</span>
+      <Feld label="Neue Adresse" wert={ziel} setze={setZiel} />
+      <span style="margin-top:10px"><button type="button" class="knopf" onClick={umziehen}>Jetzt umziehen</button></span>
     </div>
   );
 }

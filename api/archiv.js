@@ -2,12 +2,11 @@
 // Eingangsrechnungen, Belege und JEDE Version der Buchungsdaten – in einen Backblaze-B2-Bucket mit Object Lock
 // im Compliance-Modus. Dort kann sie bis zum Ablauf der Frist niemand ändern oder löschen – auch wir selbst nicht.
 import crypto from 'node:crypto';
-import { get, put } from '@vercel/blob';
+import { ablageLesen, ablageSchreiben } from './_ablage.js';
 import { DATEN, Fehler, angemeldet, antwortFehler, eigeneHerkunft, entsiegeln, jsonKoerper, laden, versiegeln } from './_kern.js';
 
 const B2 = 'https://api.backblazeb2.com/b2api/v3';
 const KONFIG = 'zugang/archiv.json';
-const LOKAL = process.env.CDF_LOKAL_DATEI ? process.env.CDF_LOKAL_DATEI.replace(/\.json$/, '-archiv.json') : null;
 const JAHRE = 10; // Rechnungen/Belege 8 Jahre, Bücher/Aufzeichnungen 10 Jahre → einheitlich 10 volle Jahre nach Jahresende
 
 /** Was archiviert wird: alles Geschäftliche der Firmen (nicht Zuhause/Privat) */
@@ -15,14 +14,12 @@ export const zuArchivieren = (pfad) => /^verfahrensdoku\/[^/]+\.pdf$/.test(pfad)
   || /^firmen\/[^/]+\/(rechnungen|eingang|belege|angebote|bank)\//.test(pfad)
   || /^firmen\/[^/]+\/[^/]+\.json$/.test(pfad) && !/\/privat\.json$/.test(pfad);
 
-async function konfigLaden() {
-  if (LOKAL) { const fs = await import('node:fs'); return fs.existsSync(LOKAL) ? JSON.parse(fs.readFileSync(LOKAL, 'utf8')) : { manifest: {} }; }
-  const r = await get(KONFIG, { access: 'private', useCache: false }).catch((e) => { if (e?.name === 'BlobNotFoundError') return null; throw e; });
-  return r ? JSON.parse(await new Response(r.stream).text()) : { manifest: {} };
+export async function konfigLaden() {
+  const t = await ablageLesen(KONFIG);
+  return t ? JSON.parse(t) : { manifest: {} };
 }
-async function konfigSpeichern(k) {
-  if (LOKAL) { const fs = await import('node:fs'); fs.writeFileSync(LOKAL, JSON.stringify(k)); return; }
-  await put(KONFIG, JSON.stringify(k), { access: 'private', allowOverwrite: true, addRandomSuffix: false, contentType: 'application/json' });
+export async function konfigSpeichern(k) {
+  await ablageSchreiben(KONFIG, JSON.stringify(k));
 }
 
 // ---------- Backblaze B2 ----------
@@ -112,7 +109,7 @@ export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   const aktion = new URL(req.url, 'https://x').searchParams.get('aktion') || 'status';
   try {
-    // Täglicher Lauf (Vercel Cron) – auch wenn niemand die App öffnet
+    // Täglicher Lauf (Vercel Cron) – auch wenn niemand die App öffnet. Auf Netlify: eigene geplante Funktion.
     if (aktion === 'cron') {
       if (!process.env.CRON_SECRET || req.headers.authorization !== `Bearer ${process.env.CRON_SECRET}`) throw new Fehler(401, 'Nicht erlaubt.');
       try { return res.status(200).json(await abgleichen()); }
@@ -131,7 +128,7 @@ export default async function handler(req, res) {
       });
     }
     if (aktion === 'abgleich' && req.method === 'POST') {
-      try { return res.status(200).json(await abgleichen(50000)); }
+      try { return res.status(200).json(await abgleichen(45000)); }
       catch (e) { const k = await konfigLaden(); k.letzterFehler = { am: new Date().toISOString(), text: e.message }; await konfigSpeichern(k); throw e; }
     }
     if (aktion === 'einrichten' && req.method === 'POST') {

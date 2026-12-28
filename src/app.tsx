@@ -160,6 +160,8 @@ export function App() {
   useEffect(() => {
     if (server !== undefined) return;
     serverStatus().then(async (st) => {
+      // Umgezogen: die bisherige Adresse leitet automatisch zur neuen weiter
+      if (st?.umgezogen && location.origin !== st.umgezogen) { location.replace(st.umgezogen + '/' + location.hash); return; }
       setServer(st);
       if (st?.ich && !JSON.parse(localStorage.getItem(VERBINDUNG) ?? 'null')?.demo) await serverAnmelden(st.ich, st);
     });

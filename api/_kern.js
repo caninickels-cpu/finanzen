@@ -1,34 +1,44 @@
-// Gemeinsamer Server-Kern für C&D Finanzen (Vercel Functions).
+// Gemeinsamer Server-Kern für C&D Finanzen (Netlify Functions; bis zum Abschalten auch Vercel).
 // Hält den GitHub-Zugang ausschließlich auf dem Server: Benutzer melden sich mit E-Mail/Benutzername + Passwort an.
 import crypto from 'node:crypto';
-import { get, put } from '@vercel/blob';
+import { ablageLesen, ablageSchreiben } from './_ablage.js';
 
 export const DATEN = { owner: 'caninickels-cpu', repo: 'rechnungen-daten', branch: 'main' };
 export const ALTE_APP = 'https://caninickels-cpu.github.io';
+/** Bisherige Adresse auf Vercel – von dort kommt der einmalige Umzug */
+export const VERCEL_APP = process.env.CDF_VERCEL_APP || 'https://cd-finanzen.vercel.app';
 const DATEI = 'zugang/konten.json';
 const COOKIE = 'cdf_sitzung';
 const JAHR = 365 * 24 * 3600;
 
+// Server-Geheimnis: als Umgebungsvariable (Vercel) oder beim ersten Start zufällig erzeugt und in der privaten
+// Ablage gespeichert (Netlify) – so muss niemand von Hand einen Wert eintragen.
+let geheimCache = null;
+export async function bereit() {
+  if (geheimCache) return;
+  const env = process.env.SITZUNG_GEHEIMNIS;
+  if (env && env.length >= 32) { geheimCache = env; return; }
+  const gespeichert = JSON.parse((await ablageLesen('zugang/geheimnis.json')) || 'null');
+  if (gespeichert?.wert?.length >= 32) { geheimCache = gespeichert.wert; return; }
+  await ablageSchreiben('zugang/geheimnis.json', JSON.stringify({ wert: crypto.randomBytes(48).toString('base64url'), erstellt: new Date().toISOString() }));
+  // Erneut lesen: Starten zwei Aufrufe gleichzeitig, gilt für beide derselbe gespeicherte Wert
+  geheimCache = JSON.parse(await ablageLesen('zugang/geheimnis.json')).wert;
+}
 function geheimnis() {
-  const g = process.env.SITZUNG_GEHEIMNIS;
-  if (!g || g.length < 32) throw new Fehler(503, 'Server ist noch nicht fertig eingerichtet (SITZUNG_GEHEIMNIS fehlt).');
+  const g = geheimCache || process.env.SITZUNG_GEHEIMNIS;
+  if (!g || g.length < 32) throw new Fehler(503, 'Server ist noch nicht fertig eingerichtet (Server-Geheimnis fehlt).');
   return g;
 }
 export class Fehler extends Error { constructor(status, text) { super(text); this.status = status; } }
 
-// ---------- Ablage (privater Vercel-Blob) ----------
-// Nur für lokale Tests: Ablage in einer Datei statt im Blob
-const LOKAL = process.env.CDF_LOKAL_DATEI;
+// ---------- Ablage ----------
+const LEER = () => ({ konten: [], token: null, einladung: null, version: 1 });
 export async function laden() {
-  if (LOKAL) { const fs = await import('node:fs'); return fs.existsSync(LOKAL) ? JSON.parse(fs.readFileSync(LOKAL, 'utf8')) : { konten: [], token: null, einladung: null, version: 1 }; }
-  const r = await get(DATEI, { access: 'private', useCache: false }).catch((e) => { if (e?.name === 'BlobNotFoundError') return null; throw e; });
-  if (!r) return { konten: [], token: null, einladung: null, version: 1 };
-  const text = await new Response(r.stream).text();
-  return JSON.parse(text);
+  const text = await ablageLesen(DATEI);
+  return text ? JSON.parse(text) : LEER();
 }
 export async function speichern(daten) {
-  if (LOKAL) { const fs = await import('node:fs'); fs.writeFileSync(LOKAL, JSON.stringify(daten)); return; }
-  await put(DATEI, JSON.stringify(daten), { access: 'private', allowOverwrite: true, addRandomSuffix: false, contentType: 'application/json' });
+  await ablageSchreiben(DATEI, JSON.stringify(daten));
 }
 
 // ---------- GitHub-Schlüssel verschlüsselt ablegen ----------
@@ -104,6 +114,13 @@ export async function jsonKoerper(req) {
   const b = await koerper(req);
   if (!Buffer.isBuffer(b)) return b;
   if (b.length > 20000) throw new Fehler(413, 'Anfrage zu groß.');
+  try { return JSON.parse(b.toString('utf8') || '{}'); } catch { return {}; }
+}
+/** Größerer JSON-Körper (Umzug mit Archiv-Verzeichnis) */
+export async function jsonKoerperGross(req) {
+  const b = await koerper(req);
+  if (!Buffer.isBuffer(b)) return b;
+  if (b.length > 4_000_000) throw new Fehler(413, 'Anfrage zu groß.');
   try { return JSON.parse(b.toString('utf8') || '{}'); } catch { return {}; }
 }
 export function eigeneHerkunft(req, auchAlteApp = false) {
