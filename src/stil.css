@@ -851,6 +851,28 @@ ol.schritte{margin:0 0 14px;padding-left:20px;display:flex;flex-direction:column
 .archiv-karte .fehlerzeile{color:#b4442f}.archiv-karte .knopf.zweit{align-self:flex-start}
 .euer td.zahlen,table.liste td.zahlen{white-space:nowrap}
 
-/* Platz für den Netlify-Hinweis unten rechts (kostenloser Tarif), damit nichts verdeckt wird */
-.auf-netlify body::after{content:'';display:block;height:84px}
-@media (max-width:860px){.auf-netlify .tableiste{bottom:68px;border-radius:18px;left:8px;right:8px}.auf-netlify .plusblatt{bottom:calc(154px + env(safe-area-inset-bottom))}}
+/* Netlify-Hinweis „Powered by Netlify“ (kostenloser Tarif, nicht abschaltbar): Er bekommt eine eigene
+   Fußleiste ganz unten. Inhalt scrollt darunter weg, und nichts Bedienbares liegt je hinter dem Hinweis. */
+.auf-netlify{--nf:66px}
+.auf-netlify body::after{content:'';position:fixed;left:0;right:0;bottom:0;height:calc(var(--nf) + env(safe-area-inset-bottom));z-index:44;
+  background:rgba(250,244,236,.97);backdrop-filter:saturate(180%) blur(20px);-webkit-backdrop-filter:saturate(180%) blur(20px);border-top:1px solid var(--linie);pointer-events:none}
+.auf-netlify main{padding-bottom:calc(80px + var(--nf))}
+.auf-netlify .speicherleiste,.auf-netlify .beleg-leiste{bottom:calc(20px + var(--nf))}
+.auf-netlify main:has(.beleg-leiste){padding-bottom:calc(130px + var(--nf))}
+.auf-netlify .pdf-fenster{padding-bottom:calc(24px + var(--nf))}
+.auf-netlify .fenster{max-height:calc(100vh - var(--nf) - 24px);overflow:auto}
+@media (max-width:900px){
+  .auf-netlify .speicherleiste,.auf-netlify .beleg-leiste{bottom:calc(84px + var(--nf) + env(safe-area-inset-bottom))}
+  .auf-netlify main:has(.beleg-leiste){padding-bottom:calc(200px + var(--nf))}
+}
+@media (max-width:860px){
+  .auf-netlify main{padding-bottom:calc(110px + var(--nf))}
+  .auf-netlify body::after{border-top:0}
+  .auf-netlify .tableiste{bottom:var(--nf);padding-bottom:6px;border-bottom:1px solid var(--linie2)}
+  .auf-netlify .tableiste{padding-bottom:6px}
+  .auf-netlify body::after{height:calc(var(--nf) + env(safe-area-inset-bottom))}
+  .auf-netlify .plusblatt{bottom:calc(86px + var(--nf) + env(safe-area-inset-bottom))}
+  .auf-netlify .meldungen{bottom:calc(90px + var(--nf) + env(safe-area-inset-bottom))}
+  .auf-netlify .fenster{bottom:var(--nf);max-height:calc(100vh - var(--nf) - 40px)}
+}
+@media (max-width:640px){.auf-netlify .produkt-menue{bottom:calc(160px + var(--nf) + env(safe-area-inset-bottom))}}
