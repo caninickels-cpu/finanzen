@@ -17,8 +17,9 @@ export function Betriebsausgaben() {
   const p = new URLSearchParams(location.hash.split('?')[1] ?? '');
   const vorbelegt = p.get('neu') ? {
     beschreibung: p.get('text') ?? '', betrag: p.get('betrag') ?? '', datum: p.get('datum') ?? heute(), quelle: p.get('quelle') ?? undefined,
+    eingang: p.get('eingang') ?? undefined, pruefung: p.get('pruefung') ?? undefined,
   } : null;
-  const [form, setForm] = useState<typeof vorbelegt | { beschreibung: string; betrag: string; datum: string; quelle?: string }>(vorbelegt);
+  const [form, setForm] = useState<typeof vorbelegt | Start>(vorbelegt);
   const [jahr, setJahr] = useState(heute().slice(0, 4));
   const liste = fd.betrieb.filter((b) => b.datum.startsWith(jahr));
   const jahre = [...new Set([heute().slice(0, 4), ...fd.betrieb.map((b) => b.datum.slice(0, 4))])].sort().reverse();
@@ -76,9 +77,11 @@ export function Betriebsausgaben() {
   );
 }
 
-function BuchungFormular({ start, schliessen }: { start: { beschreibung: string; betrag: string; datum: string; quelle?: string }; schliessen: () => void }) {
+type Start = { beschreibung: string; betrag: string; datum: string; quelle?: string; eingang?: string; pruefung?: string };
+function BuchungFormular({ start, schliessen }: { start: Start; schliessen: () => void }) {
   const { daten, aktion, melde } = useApp();
   const klein = daten.aktiv!.firma.kleinunternehmer;
+  const eingang = start.eingang ? daten.aktiv!.eingang.find((e) => e.id === start.eingang) : undefined;
   const [beschreibung, setBeschreibung] = useState(start.beschreibung);
   const [betrag, setBetrag] = useState(start.betrag);
   const [tag, setTag] = useState(start.datum);
@@ -116,6 +119,8 @@ function BuchungFormular({ start, schliessen }: { start: { beschreibung: string;
       const pct = teils && !kat.einnahme ? Math.min(99, Math.max(1, Math.round(Number(beruflich.replace(',', '.')) || 0))) : 100;
       const firmaCent = Math.round((cent * pct) / 100);
       const b: Betriebsbuchung = { id: neueId(), datum: tag, beschreibung: beschreibung.trim() + (kategorie === 'bewirtung' ? ` – Anlass: ${anlass.trim()}; Teilnehmer: ${teilnehmer.trim()}` : '') + (pct < 100 ? ` (${pct} % beruflich)` : ''), kategorie, bruttoCent: firmaCent, ustSatz: kat.ohneUst || klein ? 0 : ust, quelle: start.quelle, ...(monatlich && !kat.einnahme ? { monatlich: {} } : {}) };
+      // Aus „E-Rechnungen empfangen“ übernommen: die archivierte Original-E-Rechnung ist der Beleg
+      if (eingang && !beleg) { b.beleg = eingang.pfad; b.belegName = eingang.originalName; }
       const ok = await aktion('Speichere …', async () => {
         const datei = beleg ? await belegVerkleinern(beleg) : null;
         await daten.betriebSpeichern(b, datei ? { name: datei.name, bytes: new Uint8Array(await datei.arrayBuffer()) } : undefined);
@@ -131,7 +136,8 @@ function BuchungFormular({ start, schliessen }: { start: { beschreibung: string;
     }}>
       <div class="leiste"><h2 style="margin:0">Ausgabe / Einnahme erfassen</h2>
         <div class="rechts"><button type="button" class="weg" onClick={schliessen} aria-label="Schließen"><Icon n="kreuz" groesse={18} /></button></div></div>
-      {start.quelle && <div class="meldung info">Übernommen aus: {start.quelle}</div>}
+      {start.quelle && <div class="meldung info">Übernommen aus: {start.quelle}{eingang && <> · die archivierte E-Rechnung wird als Beleg verknüpft</>}</div>}
+      {start.pruefung === 'fehler' && <div class="meldung warnung">Diese E-Rechnung hat bei der Prüfung Fehler gezeigt. Fordert beim Lieferanten eine korrigierte Rechnung an. Die Vorsteuer bleibt abziehbar, wenn alle Pflichtangaben (Name, Anschrift, Steuernummer, Datum, Leistung, Netto, Steuersatz und -betrag) stimmen.</div>}
       <BelegFeld uebernehmen={uebernehmen} onDatei={setBeleg} />
       <div class="raster">
         <div class="feld s3"><label>Beschreibung</label><input type="text" value={beschreibung} onInput={(e) => setBeschreibung((e.target as HTMLInputElement).value)} placeholder="z. B. Druckerpapier, Adobe-Abo" required /></div>
@@ -150,7 +156,10 @@ function BuchungFormular({ start, schliessen }: { start: { beschreibung: string;
           <div class="feld s3"><label>Teilnehmer (alle, auch du) *</label><input type="text" value={teilnehmer} onInput={(e) => setTeilnehmer((e.target as HTMLInputElement).value)} placeholder="z. B. Carsten Nickels, Max Muster (Firma X)" /></div>
         </>}
         {vorschau && <div class="s6 hilfe">{vorschau}</div>}
-        {(() => { let c = 0; try { c = Math.abs(euroZuCent(betrag)); } catch { /* egal */ } const h = c ? buchungsHinweise({ kategorie, bruttoCent: c, ustSatz: kat.ohneUst || klein ? 0 : ust, datum: tag }, klein) : []; return h.map((x) => <div class="s6 meldung info" style="margin:0">{x}</div>); })()}
+        {(() => { let c = 0; try { c = Math.abs(euroZuCent(betrag)); } catch { /* egal */ } const h = c ? buchungsHinweise({ kategorie, bruttoCent: c, ustSatz: kat.ohneUst || klein ? 0 : ust, datum: tag }, klein) : [];
+          // Ab 2027 kommen Rechnungen deutscher Firmen über 250 € nach und nach als E-Rechnung (2027 große Lieferanten, ab 2028 alle)
+          if (c > 25000 && !eingang && !kat.einnahme && !kat.ohneUst && tag >= '2027-01-01' && (!beleg || !/\.xml$/i.test(beleg.name)))
+            h.push('Ab 2027 müssen größere Lieferanten aus Deutschland E-Rechnungen schicken, ab 2028 alle (außer Beträgen bis 250 €). Kam diese Rechnung als XRechnung oder ZUGFeRD, ladet sie unter „E-Rechnungen empfangen“ hoch und übernehmt sie von dort. Ist es ein normales PDF oder Papier, bleibt die Vorsteuer abziehbar, wenn alle Pflichtangaben stimmen – bittet den Lieferanten dann aber um eine E-Rechnung.'); return h.map((x) => <div class="s6 meldung info" style="margin:0">{x}</div>); })()}
         {!kat.einnahme && <div class="feld s6"><label>Nutzung</label>
           <div class="segment chips">
             <a class={!teils ? 'aktiv' : ''} onClick={() => setTeils(false)}>Nur beruflich</a>

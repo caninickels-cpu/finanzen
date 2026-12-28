@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'preact/hooks';
 import { zipSync } from 'fflate';
+import { gdpduDateien, type Tabelle } from '../kern/gdpdu';
 import { useApp } from '../app';
-import { euro } from '../kern/betraege';
+import { euro, euroZuCent } from '../kern/betraege';
 import { EUER_KATEGORIEN } from '../kern/euer';
 import { heute } from '../speicher/daten';
 import { APPS_SCRIPT, belegPaket, driveTesten, ganzesJahr, inDriveSichern, letztesQuartal, quartal, zippen } from '../kern/paket';
@@ -24,25 +25,69 @@ export function Archiv() {
       const dateien: Record<string, Uint8Array> = {};
       const basis = `firmen/${fd.firma.id}/`;
       for (const p of daten.archivPfade()) dateien[p.slice(basis.length)] = await daten.dateiBytes(p);
-      const zeilen = [['Nummer', 'Art', 'Status', 'Datum', 'Fällig', 'Kunde', 'Netto', 'Brutto', 'Bezahlt am', 'SHA-256 PDF', 'SHA-256 XML'].join(';')];
-      for (const e of [...fd.index.rechnungen].reverse())
-        zeilen.push([e.nummer, e.art, e.status, e.datum, e.faelligAm ?? '', `"${e.kundeName.replace(/"/g, '""')}"`, euro(e.nettoCent, false), euro(e.bruttoCent, false), e.bezahltAm ?? '', e.sha256.pdf, e.sha256.xml].join(';'));
-      dateien['rechnungsausgangsbuch.csv'] = new TextEncoder().encode('﻿' + zeilen.join('\r\n') + '\r\n');
-      // Datenzugriff (§ 147 Abs. 6 AO): alle Betriebsbuchungen maschinell auswertbar
-      const kat = (w: string) => EUER_KATEGORIEN.find((k) => k.wert === w)?.text ?? w;
-      const bz = [['ID', 'Datum (Zahlung)', 'Beschreibung', 'Kategorie', 'Brutto', 'USt-Satz', 'Beleg-Datei', 'Belegname', 'Quelle'].join(';')];
-      for (const x of [...fd.betrieb].sort((p, q) => p.datum.localeCompare(q.datum)))
-        bz.push([x.id, x.datum, `"${x.beschreibung.replace(/"/g, '""')}"`, `"${kat(x.kategorie)}"`, euro(x.bruttoCent, false), x.ustSatz, x.beleg ? x.beleg.slice(basis.length) : '', `"${(x.belegName ?? '').replace(/"/g, '""')}"`, `"${(x.quelle ?? '').replace(/"/g, '""')}"`].join(';'));
-      dateien['betriebsbuchungen.csv'] = new TextEncoder().encode('﻿' + bz.join('\r\n') + '\r\n');
+      // Datenzugriff (§ 147 Abs. 6 AO): Tabellen im Beschreibungsstandard der Finanzverwaltung (index.xml + DTD)
+      const kat = (w: string) => EUER_KATEGORIEN.find((k) => k.wert === w);
+      const netto = (brutto: number, satz: number) => Math.round(brutto / (1 + satz / 100));
+      const tabellen: Tabelle[] = [
+        {
+          datei: 'rechnungsausgangsbuch.csv', name: 'Rechnungsausgangsbuch', beschreibung: 'Alle ausgestellten Rechnungen und Stornorechnungen',
+          spalten: [
+            { name: 'Nummer', beschreibung: 'Rechnungsnummer (fortlaufend)', typ: 'text' }, { name: 'Art', beschreibung: 'rechnung oder storno', typ: 'text' },
+            { name: 'Status', beschreibung: 'ausgestellt oder storniert', typ: 'text' }, { name: 'Datum', beschreibung: 'Rechnungsdatum', typ: 'datum' },
+            { name: 'Faellig', beschreibung: 'Fälligkeitsdatum', typ: 'datum' }, { name: 'Kunde', beschreibung: 'Name des Kunden', typ: 'text' },
+            { name: 'Netto', beschreibung: 'Nettobetrag in EUR', typ: 'betrag' }, { name: 'Umsatzsteuer', beschreibung: 'Umsatzsteuer in EUR', typ: 'betrag' },
+            { name: 'Brutto', beschreibung: 'Bruttobetrag in EUR', typ: 'betrag' }, { name: 'Bezahlt_am', beschreibung: 'Zahlungseingang (Zufluss § 11 EStG)', typ: 'datum' },
+            { name: 'SHA256_PDF', beschreibung: 'Prüfsumme der PDF-Datei', typ: 'text' }, { name: 'SHA256_XML', beschreibung: 'Prüfsumme der XML-Datei', typ: 'text' },
+          ],
+          zeilen: [...fd.index.rechnungen].reverse().map((e) => [e.nummer, e.art, e.status, e.datum, e.faelligAm, e.kundeName,
+            euro(e.nettoCent, false), euro(e.bruttoCent - e.nettoCent, false), euro(e.bruttoCent, false), e.bezahltAm, e.sha256.pdf, e.sha256.xml]),
+        },
+        {
+          datei: 'betriebsbuchungen.csv', name: 'Betriebsbuchungen', beschreibung: 'Betriebsausgaben und sonstige Betriebseinnahmen (Datum = Zahlungstag, § 11 EStG)',
+          spalten: [
+            { name: 'ID', beschreibung: 'Eindeutige Buchungs-ID', typ: 'text' }, { name: 'Datum', beschreibung: 'Zahlungsdatum', typ: 'datum' },
+            { name: 'Beschreibung', beschreibung: 'Buchungstext', typ: 'text' }, { name: 'Kategorie', beschreibung: 'Kategorie in der App', typ: 'text' },
+            { name: 'Anlage_EUER', beschreibung: 'Feld der Anlage EÜR', typ: 'text' }, { name: 'Brutto', beschreibung: 'Bruttobetrag in EUR', typ: 'betrag' },
+            { name: 'USt_Satz', beschreibung: 'Umsatzsteuersatz in Prozent', typ: 'zahl' }, { name: 'Netto', beschreibung: 'Nettobetrag in EUR', typ: 'betrag' },
+            { name: 'Vorsteuer', beschreibung: 'Enthaltene Umsatz-/Vorsteuer in EUR', typ: 'betrag' }, { name: 'Beleg', beschreibung: 'Pfad der Belegdatei im Export', typ: 'text' },
+            { name: 'Belegname', beschreibung: 'Ursprünglicher Dateiname des Belegs', typ: 'text' }, { name: 'Quelle', beschreibung: 'Herkunft der Buchung', typ: 'text' },
+            { name: 'Korrektur_zu', beschreibung: 'ID der korrigierten Buchung', typ: 'text' }, { name: 'Korrigiert_durch', beschreibung: 'ID der Korrekturbuchung', typ: 'text' },
+          ],
+          zeilen: [...fd.betrieb].sort((p, q) => p.datum.localeCompare(q.datum)).map((x) => {
+            const n = netto(x.bruttoCent, x.ustSatz);
+            return [x.id, x.datum, x.beschreibung, kat(x.kategorie)?.text ?? x.kategorie, kat(x.kategorie)?.anlage, euro(x.bruttoCent, false), x.ustSatz,
+              euro(n, false), euro(x.bruttoCent - n, false), x.beleg ? x.beleg.slice(basis.length) : '', x.belegName, x.quelle, x.korrekturZu, x.korrigiertDurch];
+          }),
+        },
+        {
+          datei: 'eingangsrechnungen.csv', name: 'Eingangsrechnungen', beschreibung: 'Empfangene E-Rechnungen (Original im Ordner eingang/)',
+          spalten: [
+            { name: 'ID', beschreibung: 'Eindeutige ID', typ: 'text' }, { name: 'Datum', beschreibung: 'Rechnungsdatum', typ: 'datum' },
+            { name: 'Absender', beschreibung: 'Lieferant', typ: 'text' }, { name: 'Nummer', beschreibung: 'Rechnungsnummer des Lieferanten', typ: 'text' },
+            { name: 'Betrag', beschreibung: 'Zahlbetrag laut E-Rechnung', typ: 'betrag' }, { name: 'Waehrung', beschreibung: 'Währung', typ: 'text' },
+            { name: 'Bezahlt_am', beschreibung: 'Zahlungsdatum', typ: 'datum' }, { name: 'Datei', beschreibung: 'Pfad der Originaldatei im Export', typ: 'text' },
+            { name: 'SHA256', beschreibung: 'Prüfsumme der Originaldatei', typ: 'text' }, { name: 'Abgelegt_am', beschreibung: 'Zeitpunkt der Ablage', typ: 'text' },
+            { name: 'Abgelegt_von', beschreibung: 'Person', typ: 'text' },
+          ],
+          zeilen: [...fd.eingang].reverse().map((e) => {
+            let b = ''; try { b = euro(euroZuCent(e.betrag.includes(',') ? e.betrag : e.betrag.replace('.', ',')), false); } catch { b = ''; }
+            return [e.id, e.datum, e.absender, e.nummer, b, e.waehrung, e.bezahltAm, e.pfad.slice(basis.length), e.sha256, e.abgelegtAm, e.abgelegtVon];
+          }),
+        },
+      ];
+      Object.assign(dateien, gdpduDateien(tabellen, { name: fd.firma.name, ort: [fd.firma.plz, fd.firma.ort].filter(Boolean).join(' '), kommentar: `Datenexport aus C&D Finanzen vom ${new Date().toLocaleDateString('de-DE')}` }));
       dateien['LIESMICH.txt'] = new TextEncoder().encode([
         `Datenexport ${fd.firma.name} – erstellt am ${new Date().toLocaleString('de-DE')} mit C&D Finanzen`, '',
-        'rechnungsausgangsbuch.csv  alle ausgestellten Rechnungen und Stornos (Nummer, Datum, Kunde, Netto, Brutto, Zahlungsdatum, SHA-256 der Originale)',
-        'betriebsbuchungen.csv      alle Betriebseinnahmen/-ausgaben ohne Rechnung (Datum = Zahlungstag, Zufluss-/Abflussprinzip § 11 EStG)',
+        'index.xml + gdpdu-01-09-2004.dtd   Beschreibung der Tabellen im Beschreibungsstandard der Finanzverwaltung (direkt in IDEA einlesbar)',
+        'rechnungsausgangsbuch.csv  alle ausgestellten Rechnungen und Stornos (Nummer, Datum, Kunde, Netto, USt, Brutto, Zahlungsdatum, SHA-256 der Originale)',
+        'betriebsbuchungen.csv      alle Betriebsausgaben/-einnahmen ohne Rechnung (Datum = Zahlungstag, § 11 EStG) mit Feld der Anlage EÜR',
+        'eingangsrechnungen.csv     alle empfangenen E-Rechnungen mit Verweis auf die Originaldatei',
         'rechnungen/<Jahr>/         Originale: ZUGFeRD-PDF (mit eingebetteter XML), XRechnung-XML und Rechnungsdaten (JSON)',
         'eingang/<Jahr>/            empfangene E-Rechnungen im Original',
         'belege/<Jahr>/             Belege zu den Betriebsbuchungen (Foto/PDF)',
         '*.json                     Stammdaten (Firma, Kunden, Index) im Originalformat', '',
-        'CSV: Trennzeichen Semikolon, Dezimalkomma, Zeichensatz UTF-8. Alle Originale liegen zusätzlich unveränderbar (WORM) im Archiv.',
+        'CSV: Trennzeichen Semikolon, Dezimalkomma, Datum JJJJ-MM-TT, Zeichensatz UTF-8, erste Zeile = Spaltennamen.',
+        'Alle Originale liegen zusätzlich unveränderbar (WORM, Backblaze B2 Object Lock) im Archiv.',
       ].join('\r\n'));
       const zip = zipSync(dateien, { level: 6 });
       herunterladen(zip, `Rechnungen ${fd.firma.name.replace(/[^\p{L}\p{N} _.-]/gu, '')} ${heute()}.zip`, 'application/zip');
@@ -145,9 +190,10 @@ export function Archiv() {
       <details class="karte mehr-details">
         <summary><h2 style="margin:0">Komplett-Export &amp; Änderungsprotokoll</h2><span class="grau klein">für Betriebsprüfung oder Steuerberater</span></summary>
         <h2>Komplett-Export</h2>
-        <p>Lädt <b>alle</b> Daten dieser Firma als ZIP herunter: jede ausgestellte Rechnung als ZUGFeRD-PDF, XRechnung und JSON, dazu Kunden, Firmendaten und ein
-          Rechnungsausgangsbuch (CSV für Excel oder eine Prüfung) – z. B. für eine Betriebsprüfung.</p>
-        <p class="hilfe">Alles liegt zusätzlich versioniert im privaten GitHub-Repository. Rechnungen müssen 8 Jahre aufbewahrt werden.</p>
+        <p>Lädt <b>alle</b> Daten dieser Firma als ZIP herunter: jede Rechnung als ZUGFeRD-PDF und XRechnung, alle Belege und empfangenen E-Rechnungen im Original,
+          dazu Rechnungsausgangsbuch, Betriebsbuchungen und Eingangsrechnungen als Tabellen.</p>
+        <p class="hilfe">Für eine Betriebsprüfung (Datenträgerüberlassung, § 147 Abs. 6 AO): Die Tabellen sind im Beschreibungsstandard der Finanzverwaltung beschrieben
+          (index.xml mit DTD) und lassen sich direkt in die Prüfsoftware einlesen. Alle Originale liegen zusätzlich unveränderbar im Archiv.</p>
         <button class="knopf zweit" onClick={exportieren}>Komplett-Export herunterladen</button>
         <h2>Änderungsprotokoll</h2>
         <p class="hilfe">Jede Änderung ist ein Eintrag in der Git-Historie des Daten-Repositorys – mit Zeitpunkt und Person. Ausgestellte Rechnungen werden nie

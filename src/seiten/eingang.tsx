@@ -24,10 +24,11 @@ export function Eingang() {
       let xml: string;
       if (/\.pdf$/i.test(datei.name) || (bytes[0] === 0x25 && bytes[1] === 0x50)) {
         const x = await xmlAusPdf(bytes);
-        if (!x) throw new Error('Dieses PDF enthält keine E-Rechnung (kein eingebettetes XML). Es ist eine „sonstige Rechnung“.');
+        if (!x) { setFehler('Dieses PDF enthält keine E-Rechnung (kein eingebettetes XML), es ist eine „sonstige Rechnung“. Erfasse sie einfach unter Ausgaben mit dem PDF als Beleg – die Vorsteuer bleibt abziehbar, wenn alle Pflichtangaben drinstehen.'); return; }
         xml = x.xml;
       } else xml = new TextDecoder().decode(bytes);
       let gelesen: GeleseneRechnung;
+      if (/CrossIndustryDocument/.test(xml.slice(0, 2000))) { setFehler('Das ist eine ZUGFeRD-Rechnung im alten Format 1.0. Sie gilt nicht als E-Rechnung, sondern als „sonstige Rechnung“. Erfasse sie unter Ausgaben mit der Datei als Beleg und bitte den Lieferanten künftig um ZUGFeRD ab 2.0 oder XRechnung.'); return; }
       try { gelesen = liesXml(xml); } catch (e) { setFehler((e as Error).message); return; }
       setR({ datei: datei.name, bytes, daten: gelesen });
     });
@@ -112,6 +113,7 @@ function EingangListe({ liste }: { liste: EingangEintrag[] }) {
     return () => { weg = true; };
   }, [version, liste.length]);
   if (!liste.length) return null;
+  const gebucht = new Set((daten.aktiv?.betrieb ?? []).filter((b) => !b.korrigiertDurch).map((b) => b.beleg));
   const zeichen: Record<string, any> = {
     ok: <span class="status ok"><Icon n="haken" groesse={15} /> gültig</span>, fehler: <span class="status fehler"><Icon n="kreuz" groesse={15} /> fehlerhaft</span>,
     laeuft: <span class="grau">läuft …</span>, unbekannt: <span class="grau">–</span>,
@@ -128,7 +130,8 @@ function EingangListe({ liste }: { liste: EingangEintrag[] }) {
             <td class="klein">{e.bezahltAm ? <a title="zurücksetzen" onClick={() => aktion('Speichere …', () => daten.eingangBezahlt(e.id, null))}>{datum(e.bezahltAm)}</a>
               : <a onClick={() => aktion('Speichere …', () => daten.eingangBezahlt(e.id, heute()))}>heute bezahlt</a>}</td>
             <td class="r klein" style="white-space:nowrap"><a onClick={() => aktion('Lade …', async () => herunterladen(await daten.dateiBytes(e.pfad), e.originalName, e.pfad.endsWith('.pdf') ? 'application/pdf' : 'application/xml'))}>Original</a> ·{' '}
-              <a href={`#/ausgaben?neu=1&text=${encodeURIComponent(`${e.absender} ${e.nummer}`)}&betrag=${encodeURIComponent(e.betrag.replace('.', ','))}&datum=${e.bezahltAm ?? heute()}&quelle=${encodeURIComponent(`E-Rechnung ${e.nummer} von ${e.absender}`)}`}>als Ausgabe</a></td>
+              {gebucht.has(e.pfad) ? <span class="grau" title="Diese Rechnung ist bereits als Ausgabe gebucht">als Ausgabe gebucht</span>
+                : <a href={`#/ausgaben?neu=1&eingang=${e.id}&text=${encodeURIComponent(`${e.absender} ${e.nummer}`)}&betrag=${encodeURIComponent(e.betrag.replace('.', ','))}&datum=${e.bezahltAm ?? heute()}&quelle=${encodeURIComponent(`E-Rechnung ${e.nummer} von ${e.absender}`)}${status[e.id] === 'fehler' ? '&pruefung=fehler' : ''}`}>als Ausgabe</a>}</td>
           </tr>
         ))}
       </table>

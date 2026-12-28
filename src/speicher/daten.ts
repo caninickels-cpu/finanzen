@@ -529,6 +529,9 @@ export class Daten {
     const sha = await this.transaktion(`Eingangsrechnung abgelegt: ${info.nummer} von ${info.absender}`, async (lesen) => {
       const liste: EingangEintrag[] = (await lesen(`${b}/eingang.json`)) ?? [];
       if (liste.some((x) => x.sha256 === hash)) throw new Error('Diese Datei ist bereits im Archiv abgelegt.');
+      const norm = (x: string) => x.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+      const doppelt = liste.find((x) => norm(x.nummer) === norm(info.nummer) && norm(x.absender) === norm(info.absender) && info.nummer !== 'ohne-Nummer');
+      if (doppelt) throw new Error(`Rechnung ${info.nummer} von ${info.absender} ist bereits abgelegt (am ${doppelt.abgelegtAm.slice(0, 10).split('-').reverse().join('.')}, Datei „${doppelt.originalName}“). Doppelt erfasste Rechnungen würden die Vorsteuer doppelt zählen.`);
       eintrag = { id: neueId(), pfad, originalName: datei.name, ...info, sha256: hash, abgelegtAm: new Date().toISOString(), abgelegtVon: this.benutzer };
       liste.unshift(eintrag);
       return { dateien: [{ pfad, inhalt: datei.bytes }, { pfad: `${b}/eingang.json`, inhalt: json(liste) }] };
