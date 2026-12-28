@@ -31,21 +31,29 @@ export function ServerAnmeldung({ eingerichtet, fehler, onFertig, onDemo }: { ei
     try { const r = await fn(); onFertig(r.ich); } catch (x) { setMeldung((x as Error).message); }
     setWarte(false);
   };
-  const feld = (label: string, wert: string, setze: (v: string) => void, typ: 'text' | 'email' | 'password' = 'text', auto = 'off') => (
-    <div class="feld" style="margin-top:12px"><label>{label}</label>
+  // name/id + autocomplete: damit der Passwort-Manager (Google, Apple, Samsung) die Anmeldung erkennt und speichert
+  const feld = (label: string, wert: string, setze: (v: string) => void, typ: 'text' | 'email' | 'password' = 'text', auto = 'off', name = auto) => (
+    <div class="feld" style="margin-top:12px"><label for={`f-${name}`}>{label}</label>
       {typ === 'password'
-        ? <Passwort value={wert} onInput={(e: Event) => setze((e.target as HTMLInputElement).value)} autoComplete={auto} required />
+        ? <Passwort id={`f-${name}`} name={name} value={wert} onInput={(e: Event) => setze((e.target as HTMLInputElement).value)} autoComplete={auto} required />
         : typ === 'email'
-          ? <input type="email" value={wert} onInput={(e) => setze((e.target as HTMLInputElement).value)} autoComplete={auto} autoCapitalize="none" spellcheck={false} required />
-          : <input type="text" value={wert} onInput={(e) => setze((e.target as HTMLInputElement).value)} autoComplete={auto} autoCapitalize="none" spellcheck={false} required />}
+          ? <input id={`f-${name}`} name={name} type="email" value={wert} onInput={(e) => setze((e.target as HTMLInputElement).value)} autoComplete={auto} autoCapitalize="none" spellcheck={false} required />
+          : <input id={`f-${name}`} name={name} type="text" value={wert} onInput={(e) => setze((e.target as HTMLInputElement).value)} autoComplete={auto} autoCapitalize="none" spellcheck={false} required />}
     </div>
   );
+  /** Nach erfolgreicher Anmeldung dem Browser ausdrücklich anbieten, die Zugangsdaten zu speichern */
+  const merken = async (id: string, passwort: string, anzeige?: string) => {
+    try {
+      const PC = (window as unknown as { PasswordCredential?: new (d: { id: string; password: string; name?: string }) => Credential }).PasswordCredential;
+      if (PC && navigator.credentials?.store) await navigator.credentials.store(new PC({ id, password: passwort, name: anzeige }));
+    } catch { /* Browser ohne diese Möglichkeit: dann hilft autocomplete */ }
+  };
   const fehlerText = meldung || fehler;
 
   if (modus === 'anmelden') return (
     <div class="einzeln" style="max-width:440px;padding-top:10vh">
       <Kopf />
-      <form class="karte" onSubmit={(e) => { e.preventDefault(); localStorage.setItem(KENNUNG, kennung.trim()); los(() => konto('anmelden', { kennung, passwort: pw })); }}>
+      <form class="karte" onSubmit={(e) => { e.preventDefault(); localStorage.setItem(KENNUNG, kennung.trim()); los(async () => { const r = await konto<{ ich: ServerIch }>('anmelden', { kennung, passwort: pw }); await merken(kennung.trim(), pw, r.ich.name); return r; }); }}>
         <h2 style="margin-top:0">Anmelden</h2>
         {fehlerText && <div class="meldung fehler">{fehlerText}</div>}
         {feld('E-Mail oder Benutzername', kennung, setKennung, 'text', 'username')}
@@ -79,18 +87,18 @@ export function ServerAnmeldung({ eingerichtet, fehler, onFertig, onDemo }: { ei
         if (pw.length < MIN) return setMeldung(`Das Passwort braucht mindestens ${MIN} Zeichen.`);
         if (pw !== pw2) return setMeldung('Die beiden Passwörter stimmen nicht überein.');
         localStorage.setItem(KENNUNG, email.trim());
-        los(() => ersteEinrichtung ? konto('einrichten', { email, name, passwort: pw, token }) : konto('registrieren', { email, name, passwort: pw, code }));
+        los(async () => { const r = await (ersteEinrichtung ? konto<{ ich: ServerIch }>('einrichten', { email, name, passwort: pw, token }) : konto<{ ich: ServerIch }>('registrieren', { email, name, passwort: pw, code })); await merken(email.trim(), pw, r.ich.name); return r; });
       }}>
         <h2 style="margin-top:0">{ersteEinrichtung ? 'Willkommen – einmal einrichten' : 'Registrieren'}</h2>
         <p class="grau" style="margin:0 0 6px">{ersteEinrichtung ? 'Leg dein Login an. Danach meldet ihr euch nur noch mit E-Mail (oder Benutzername) und Passwort an.' : 'Leg dein eigenes Login an – mit dem Einladungscode, den du bekommen hast.'}</p>
         {fehlerText && <div class="meldung fehler">{fehlerText}</div>}
         {feld('E-Mail-Adresse', email, setEmail, 'email', 'email')}
-        {feld('Benutzername', name, setName, 'text', 'username')}
+        {feld('Benutzername', name, setName, 'text', 'nickname', 'benutzername')}
         {feld(`Passwort (mind. ${MIN} Zeichen)`, pw, setPw, 'password', 'new-password')}
-        {feld('Passwort wiederholen', pw2, setPw2, 'password', 'new-password')}
+        {feld('Passwort wiederholen', pw2, setPw2, 'password', 'new-password', 'passwort2')}
         {ersteEinrichtung
-          ? <div class="schluessel-box"><b>Einmalig: Verbindung zu euren Daten</b><p>Füge hier ein letztes Mal den GitHub-Schlüssel ein. Er wird nur auf dem Server gespeichert – niemand muss ihn je wieder eingeben.</p>{feld('GitHub-Schlüssel', token, setToken, 'password')}</div>
-          : feld('Einladungscode', code, setCode)}
+          ? <div class="schluessel-box"><b>Einmalig: Verbindung zu euren Daten</b><p>Füge hier ein letztes Mal den GitHub-Schlüssel ein. Er wird nur auf dem Server gespeichert – niemand muss ihn je wieder eingeben.</p>{feld('GitHub-Schlüssel', token, setToken, 'password', 'off', 'github')}</div>
+          : feld('Einladungscode', code, setCode, 'text', 'one-time-code')}
         <button class="knopf gross" style="width:100%;justify-content:center;margin-top:18px" disabled={warte}>{warte ? 'Einen Moment …' : ersteEinrichtung ? 'Einrichten & anmelden' : 'Registrieren & anmelden'}</button>
       </form>
       <p class="hilfe" style="text-align:center;margin-top:16px">

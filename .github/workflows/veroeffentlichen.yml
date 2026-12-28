@@ -1,6 +1,6 @@
 name: Alte Adresse weiterleiten (GitHub Pages)
 
-# Die App läuft unter https://cd-finanzen.vercel.app. GitHub Pages zeigt nur noch eine Weiterleitung dorthin
+# Die App läuft unter https://cd-finanzen.netlify.app. GitHub Pages zeigt nur noch eine Weiterleitung dorthin
 # (GitHub Pages ist nicht für Geschäftsanwendungen gedacht).
 
 on:
