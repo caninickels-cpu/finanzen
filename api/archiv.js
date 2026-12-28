@@ -115,6 +115,11 @@ export default async function handler(req, res) {
       try { return res.status(200).json(await abgleichen()); }
       catch (e) { const k = await konfigLaden(); k.letzterFehler = { am: new Date().toISOString(), text: e.message }; await konfigSpeichern(k); throw e; }
     }
+    // Öffentliche Kurz-Auskunft für die monatliche Kontrolle: nur ob das Archiv läuft, keine Inhalte
+    if (aktion === 'gesundheit' && req.method === 'GET') {
+      const k = await konfigLaden();
+      return res.status(200).json({ eingerichtet: !!k.b2, zuletzt: k.zuletzt ?? null, fehler: !!k.letzterFehler, fehlerAm: k.letzterFehler?.am ?? null, dateien: Object.keys(k.manifest || {}).length });
+    }
     const a = await angemeldet(req);
     if (!a) throw new Fehler(401, 'Bitte neu anmelden.');
     if (req.method === 'POST' && !eigeneHerkunft(req)) throw new Fehler(403, 'Ungültige Herkunft.');

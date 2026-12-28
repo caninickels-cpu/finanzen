@@ -1,3 +1,1 @@
-{
-  "crons": [{ "path": "/api/archiv?aktion=cron", "schedule": "23 3 * * *" }]
-}
+{}

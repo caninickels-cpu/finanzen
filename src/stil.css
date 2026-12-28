@@ -850,3 +850,7 @@ ol.schritte{margin:0 0 14px;padding-left:20px;display:flex;flex-direction:column
 .archiv-karte>b{font-size:15.5px}.archiv-karte>span{color:var(--text2);font-size:14px;line-height:1.45}
 .archiv-karte .fehlerzeile{color:#b4442f}.archiv-karte .knopf.zweit{align-self:flex-start}
 .euer td.zahlen,table.liste td.zahlen{white-space:nowrap}
+
+/* Platz für den Netlify-Hinweis unten rechts (kostenloser Tarif), damit nichts verdeckt wird */
+.auf-netlify body::after{content:'';display:block;height:84px}
+@media (max-width:860px){.auf-netlify .tableiste{bottom:68px;border-radius:18px;left:8px;right:8px}.auf-netlify .plusblatt{bottom:calc(154px + env(safe-area-inset-bottom))}}
