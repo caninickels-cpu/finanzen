@@ -1,7 +1,7 @@
 // Anmeldung, Registrierung und Benutzerverwaltung für C&D Finanzen.
 import crypto from 'node:crypto';
 import { ablageLesen, ablageSchreiben, aufNetlify } from './_ablage.js';
-import { konfigLaden, konfigSpeichern } from './archiv.js';
+import { b2Anmelden, konfigLaden, konfigSpeichern } from './archiv.js';
 import {
   ALTE_APP, VERCEL_APP, DATEN, Fehler, angemeldet, entsiegeln, jsonKoerperGross, antwortFehler, eigeneHerkunft, finde, githubPruefen, hashen, jsonKoerper, laden,
   normal, oeffentlich, passt, pruefeEingaben, sitzungLoeschen, sitzungSetzen, speichern, versiegeln,
@@ -67,7 +67,14 @@ export default async function handler(req, res) {
       const t = new Date().toISOString();
       await ablageSchreiben('zugang/selbsttest.json', JSON.stringify({ t }));
       const ok = JSON.parse((await ablageLesen('zugang/selbsttest.json')) || '{}').t === t;
-      return res.status(ok ? 200 : 500).json({ speichern: ok, geheimnis: true, ort: aufNetlify() ? 'netlify' : 'vercel' });
+      // Prüft zusätzlich echt, was angemeldete Benutzer brauchen – ohne Daten zu zeigen:
+      // GitHub-Zugang entschlüsselbar und mit Schreibrecht auf „rechnungen-daten“, Backblaze-Archiv erreichbar
+      const d = await laden();
+      let github = false, archiv = false, konten = d.konten.length;
+      try { if (d.token) { await githubPruefen(entsiegeln(d.token)); github = true; } } catch { github = false; }
+      try { const k = await konfigLaden(); if (k.b2) { await b2Anmelden(k.b2.keyId, entsiegeln(k.b2.appKey)); archiv = true; } } catch { archiv = false; }
+      const alles = ok && github && archiv && konten > 0;
+      return res.status(alles ? 200 : 500).json({ speichern: ok, geheimnis: true, ort: aufNetlify() ? 'netlify' : 'vercel', github, archiv, benutzer: konten });
     }
     if (req.method !== 'POST' && !(req.method === 'GET' && aktion === 'konten')) throw new Fehler(405, 'Ungültige Anfrage.');
     if (req.method === 'POST' && !eigeneHerkunft(req, aktion === 'einrichten')) throw new Fehler(403, 'Ungültige Herkunft.');

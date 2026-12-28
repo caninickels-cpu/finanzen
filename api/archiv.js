@@ -23,7 +23,7 @@ export async function konfigSpeichern(k) {
 }
 
 // ---------- Backblaze B2 ----------
-async function b2Anmelden(keyId, appKey) {
+export async function b2Anmelden(keyId, appKey) {
   const r = await fetch(`${B2}/b2_authorize_account`, { headers: { Authorization: 'Basic ' + Buffer.from(`${keyId}:${appKey}`).toString('base64') }, signal: AbortSignal.timeout(15000) });
   if (r.status === 401) throw new Fehler(400, 'Backblaze lehnt den Schlüssel ab. Bitte „keyID“ und „applicationKey“ genau so kopieren, wie Backblaze sie anzeigt.');
   if (!r.ok) throw new Fehler(502, `Backblaze antwortet nicht richtig (${r.status}).`);
