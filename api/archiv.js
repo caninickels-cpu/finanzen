@@ -2,6 +2,7 @@
 // Eingangsrechnungen, Belege und JEDE Version der Buchungsdaten – in einen Backblaze-B2-Bucket mit Object Lock
 // im Compliance-Modus. Dort kann sie bis zum Ablauf der Frist niemand ändern oder löschen – auch wir selbst nicht.
 import crypto from 'node:crypto';
+import zlib from 'node:zlib';
 import { ablageLesen, ablageSchreiben } from './_ablage.js';
 import { DATEN, Fehler, angemeldet, antwortFehler, eigeneHerkunft, entsiegeln, jsonKoerper, laden, versiegeln } from './_kern.js';
 
@@ -90,10 +91,14 @@ export async function abgleichen(zeitLimitMs = 240000) {
     for (const e of offen) {
       if (Date.now() - start > zeitLimitMs) break;
       const blob = await gh(token, `${basis}/git/blobs/${e.sha}`);
-      const inhalt = Buffer.from(blob.content, 'base64');
+      const roh = Buffer.from(blob.content, 'base64');
       const jahr = new Date().getUTCFullYear();
-      // Name enthält die Git-Version: jede Fassung bleibt einzeln und unveränderbar erhalten
-      const name = /\.json$/.test(e.path) ? `${e.path.replace(/\.json$/, '')}/${new Date().toISOString().slice(0, 19).replace(/:/g, '-')}_${e.sha.slice(0, 10)}.json` : e.path;
+      // Name enthält die Git-Version: jede Fassung bleibt einzeln und unveränderbar erhalten.
+      // Buchungslisten (JSON) wachsen mit jeder Buchung und werden bei jeder Änderung neu gesichert –
+      // deshalb verlustfrei gepackt (.json.gz, ca. 1/10 der Größe; mit jedem Entpacker zu öffnen).
+      const istJson = /\.json$/.test(e.path);
+      const inhalt = istJson ? zlib.gzipSync(roh, { level: 9 }) : roh;
+      const name = istJson ? `${e.path.replace(/\.json$/, '')}/${new Date().toISOString().slice(0, 19).replace(/:/g, '-')}_${e.sha.slice(0, 10)}.json.gz` : e.path;
       const fileId = await hochladen(ziel, name, inhalt, bisZeitpunkt(jahr));
       k.manifest[`${e.path}@${e.sha}`] = { am: new Date().toISOString(), bis: new Date(bisZeitpunkt(jahr)).toISOString().slice(0, 10), name, fileId };
       neu++;
