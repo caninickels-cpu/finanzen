@@ -1,4 +1,4 @@
-// Gemeinsamer Server-Kern für C&D Finanzen (Netlify Functions; bis zum Abschalten auch Vercel).
+// Gemeinsamer Server-Kern für C&D Finanzen (Vercel-Funktionen).
 // Hält den GitHub-Zugang ausschließlich auf dem Server: Benutzer melden sich mit E-Mail/Benutzername + Passwort an.
 import crypto from 'node:crypto';
 import { ablageLesen, ablageSchreiben } from './_ablage.js';
@@ -11,7 +11,7 @@ const COOKIE = 'cdf_sitzung';
 const JAHR = 365 * 24 * 3600;
 
 // Server-Geheimnis: als Umgebungsvariable (Vercel) oder beim ersten Start zufällig erzeugt und in der privaten
-// Ablage gespeichert (Netlify) – so muss niemand von Hand einen Wert eintragen.
+// Ablage gespeichert – so muss niemand von Hand einen Wert eintragen.
 let geheimCache = null;
 export async function bereit() {
   if (geheimCache) return;
@@ -41,6 +41,34 @@ export async function laden() {
 export async function speichern(daten) {
   await ablageSchreiben(DATEI, JSON.stringify(daten));
   kontenCache = { zeit: Date.now(), d: JSON.stringify(daten) };
+  // Logins zusätzlich verschlüsselt bei GitHub sichern (ohne den GitHub-Schlüssel selbst)
+  try { await kontenSichern(daten); } catch (e) { console.error('sicherung konten', e?.message); }
+}
+
+const KONTEN_SICHERUNG = 'sicherung/konten.enc';
+async function ghInhalt(token, pfad, init = {}) {
+  const r = await fetch(`https://api.github.com/repos/${DATEN.owner}/${DATEN.repo}/contents/${pfad}`, {
+    ...init,
+    headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'Content-Type': 'application/json' },
+    signal: AbortSignal.timeout(15000),
+  });
+  if (r.status === 404) return null;
+  if (!r.ok) throw new Error(`GitHub ${r.status}`);
+  return r.json();
+}
+async function kontenSichern(daten) {
+  if (!daten.token) return;
+  const token = entsiegeln(daten.token);
+  const alt = await ghInhalt(token, KONTEN_SICHERUNG).catch(() => null);
+  const text = versiegeln(JSON.stringify({ konten: daten.konten, gesichert: new Date().toISOString() }));
+  await ghInhalt(token, KONTEN_SICHERUNG, { method: 'PUT', body: JSON.stringify({ message: 'Sicherung Logins (verschlüsselt)', content: Buffer.from(text).toString('base64'), branch: DATEN.branch, ...(alt?.sha ? { sha: alt.sha } : {}) }) });
+}
+/** Gesicherte Logins mit einem (neuen) GitHub-Schlüssel zurückholen – null, wenn es keine gibt */
+export async function kontenAusSicherung(token) {
+  try {
+    const f = await ghInhalt(token, KONTEN_SICHERUNG);
+    return f ? JSON.parse(entsiegeln(Buffer.from(f.content, 'base64').toString('utf8'))).konten : null;
+  } catch { return null; }
 }
 // Beim Laden der App kommen viele Leseanfragen gleichzeitig. Damit nicht jede einzeln die Benutzerliste aus dem
 // Speicher holt, gilt eine eben gelesene Liste 15 Sekunden (nur zum Prüfen der Anmeldung bei Lesezugriffen).

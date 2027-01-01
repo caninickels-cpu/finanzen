@@ -851,31 +851,6 @@ ol.schritte{margin:0 0 14px;padding-left:20px;display:flex;flex-direction:column
 .archiv-karte .fehlerzeile{color:#b4442f}.archiv-karte .knopf.zweit{align-self:flex-start}
 .euer td.zahlen,table.liste td.zahlen{white-space:nowrap}
 
-/* Netlify-Hinweis „Powered by Netlify“ (kostenloser Tarif, nicht abschaltbar): Er bekommt eine eigene
-   Fußleiste ganz unten. Inhalt scrollt darunter weg, und nichts Bedienbares liegt je hinter dem Hinweis. */
-.auf-netlify{--nf:66px}
-.auf-netlify body::after{content:'';position:fixed;left:0;right:0;bottom:0;height:calc(var(--nf) + env(safe-area-inset-bottom));z-index:44;
-  background:rgba(250,244,236,.97);backdrop-filter:saturate(180%) blur(20px);-webkit-backdrop-filter:saturate(180%) blur(20px);border-top:1px solid var(--linie);pointer-events:none}
-.auf-netlify main{padding-bottom:calc(80px + var(--nf))}
-.auf-netlify .speicherleiste,.auf-netlify .beleg-leiste{bottom:calc(20px + var(--nf))}
-.auf-netlify main:has(.beleg-leiste){padding-bottom:calc(130px + var(--nf))}
-.auf-netlify .pdf-fenster{padding-bottom:calc(24px + var(--nf))}
-.auf-netlify .fenster{max-height:calc(100vh - var(--nf) - 24px);overflow:auto}
-@media (max-width:900px){
-  .auf-netlify .speicherleiste,.auf-netlify .beleg-leiste{bottom:calc(84px + var(--nf) + env(safe-area-inset-bottom))}
-  .auf-netlify main:has(.beleg-leiste){padding-bottom:calc(200px + var(--nf))}
-}
-@media (max-width:860px){
-  .auf-netlify main{padding-bottom:calc(110px + var(--nf))}
-  .auf-netlify body::after{border-top:0}
-  .auf-netlify .tableiste{bottom:var(--nf);padding-bottom:6px;border-bottom:1px solid var(--linie2)}
-  .auf-netlify .tableiste{padding-bottom:6px}
-  .auf-netlify body::after{height:calc(var(--nf) + env(safe-area-inset-bottom))}
-  .auf-netlify .plusblatt{bottom:calc(86px + var(--nf) + env(safe-area-inset-bottom))}
-  .auf-netlify .meldungen{bottom:calc(90px + var(--nf) + env(safe-area-inset-bottom))}
-  .auf-netlify .fenster{bottom:var(--nf);max-height:calc(100vh - var(--nf) - 40px)}
-}
-@media (max-width:640px){.auf-netlify .produkt-menue{bottom:calc(160px + var(--nf) + env(safe-area-inset-bottom))}}
 
 /* ===================================================================================
    Zuhause-Bedienung (ab 01.01.2027): eine Kopfzeile, vier breite Felder, schwebende Leiste
@@ -897,7 +872,6 @@ ol.schritte{margin:0 0 14px;padding-left:20px;display:flex;flex-direction:column
 .rund-knopf:focus-visible,.feld-karte:focus-visible,.tableiste .tab:focus-visible,.menue-zeile:focus-visible{outline:2.5px solid var(--blau);outline-offset:2px}
 
 main.app-inhalt{max-width:760px;margin:0 auto;padding:8px 20px calc(120px + env(safe-area-inset-bottom));animation:seite .28s ease-out}
-.auf-netlify main.app-inhalt{padding-bottom:calc(130px + var(--nf) + env(safe-area-inset-bottom))}
 @keyframes seite{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 main.app-inhalt .kopfzeile{margin-bottom:18px}
 
@@ -968,7 +942,6 @@ main.app-inhalt .kopfzeile{margin-bottom:18px}
   bottom:calc(12px + env(safe-area-inset-bottom));width:min(520px,calc(100% - 24px));padding:7px 6px;border-radius:26px;border:0!important;
   background:rgba(255,251,246,.86);backdrop-filter:saturate(180%) blur(22px);-webkit-backdrop-filter:saturate(180%) blur(22px);
   box-shadow:0 1px 0 rgba(255,255,255,.7) inset,0 12px 36px rgba(90,60,40,.18)}
-.auf-netlify .tableiste{bottom:calc(8px + var(--nf) + env(safe-area-inset-bottom))!important;padding-bottom:7px!important}
 .tableiste .tab{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:5px 0;color:var(--text2)!important;font-size:11px;font-weight:600;
   text-decoration:none;background:none;border:0;border-radius:18px;font-family:inherit;cursor:pointer;transition:color .15s,background .15s}
 .tableiste .tab:hover{text-decoration:none;color:var(--text)!important}
@@ -979,13 +952,11 @@ main.app-inhalt .kopfzeile{margin-bottom:18px}
 .tableiste .tab.plus:active span{transform:scale(.92)}
 .tableiste .tab.plus.an span{transform:rotate(45deg)}
 .meldungen{top:auto!important;bottom:calc(96px + env(safe-area-inset-bottom))!important;left:50%!important;right:auto!important;transform:translateX(-50%);width:min(480px,calc(100% - 24px));max-width:none!important}
-.auf-netlify .meldungen{bottom:calc(96px + var(--nf) + env(safe-area-inset-bottom))!important}
 .schleier.an{z-index:46!important}
 
 /* Schnell-Eintragen */
 .schnellblatt{position:fixed;z-index:47;left:50%;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom));width:min(520px,calc(100% - 24px));
   background:var(--karte);border-radius:28px;padding:10px 18px 18px;box-shadow:0 20px 60px rgba(60,35,20,.3);animation:blatt .3s cubic-bezier(.2,.8,.2,1)}
-.auf-netlify .schnellblatt{bottom:calc(8px + var(--nf) + env(safe-area-inset-bottom))}
 @keyframes blatt{from{opacity:0;transform:translate(-50%,24px)}to{opacity:1;transform:translate(-50%,0)}}
 .schnellblatt .griff{display:block;width:40px;height:5px;border-radius:3px;background:var(--linie);margin:0 auto 12px}
 .reiter3{display:grid;grid-template-columns:repeat(3,1fr);gap:3px;padding:3px;border-radius:14px;background:var(--grund);margin-bottom:14px}

@@ -16,7 +16,7 @@ async function gh(token, pfad) {
 }
 
 export default async function handler(req, res) {
-  await bereit().catch(() => undefined); // Server-Geheimnis laden (auf Vercel nötig, auf Netlify schon erledigt)
+  await bereit().catch(() => undefined); // Server-Geheimnis laden
   res.setHeader('Cache-Control', 'no-store');
   try {
     const a = await angemeldet(req);

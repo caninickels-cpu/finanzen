@@ -1,9 +1,9 @@
 // Anmeldung, Registrierung und Benutzerverwaltung für C&D Finanzen.
 import crypto from 'node:crypto';
-import { ablageLesen, ablageSchreiben, aufNetlify } from './_ablage.js';
+import { ablageLesen, ablageSchreiben } from './_ablage.js';
 import {
   ALTE_APP, DATEN, Fehler, angemeldet, entsiegeln, antwortFehler, eigeneHerkunft, finde, githubPruefen, hashen, jsonKoerper, laden,
-  normal, oeffentlich, passt, pruefeEingaben, sitzungLoeschen, sitzungSetzen, speichern, versiegeln,
+  normal, oeffentlich, passt, pruefeEingaben, sitzungLoeschen, sitzungSetzen, speichern, versiegeln, kontenAusSicherung,
 } from './_kern.js';
 import { bereit } from './_kern.js';
 
@@ -13,7 +13,7 @@ const codeNormal = (c) => String(c ?? '').toUpperCase().replace(/[^A-Z0-9]/g, ''
 const warte = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export default async function handler(req, res) {
-  await bereit().catch(() => undefined); // Server-Geheimnis laden (auf Vercel nötig, auf Netlify schon erledigt)
+  await bereit().catch(() => undefined); // Server-Geheimnis laden
   res.setHeader('Cache-Control', 'no-store');
   const aktion = new URL(req.url, 'https://x').searchParams.get('aktion') || 'status';
   // Umzug aus der bisherigen App (GitHub Pages): nur „einrichten“ darf von dort kommen
@@ -51,7 +51,7 @@ export default async function handler(req, res) {
       const konten = d.konten.length;
       try { if (d.token) { await githubPruefen(entsiegeln(d.token)); github = true; } } catch { github = false; }
       const alles = ok && github && konten > 0;
-      return res.status(alles ? 200 : 500).json({ speichern: ok, geheimnis: true, ort: aufNetlify() ? 'netlify' : process.env.VERCEL ? 'vercel' : 'lokal', github, benutzer: konten });
+      return res.status(alles ? 200 : 500).json({ speichern: ok, geheimnis: true, ort: process.env.VERCEL ? 'vercel' : 'lokal', github, benutzer: konten });
     }
     if (req.method !== 'POST' && !(req.method === 'GET' && aktion === 'konten')) throw new Fehler(405, 'Ungültige Anfrage.');
     if (req.method === 'POST' && !eigeneHerkunft(req, aktion === 'einrichten')) throw new Fehler(403, 'Ungültige Herkunft.');
@@ -63,6 +63,16 @@ export default async function handler(req, res) {
       pruefeEingaben(b);
       const token = String(b.token ?? '').trim();
       await githubPruefen(token);
+      // Gibt es gesicherte Logins (z. B. nach einem Umzug)? Dann alle zurückholen – niemand muss sich neu registrieren
+      const gesichert = await kontenAusSicherung(token);
+      if (gesichert?.length) {
+        const vorhanden = finde({ konten: gesichert }, b.email) ?? finde({ konten: gesichert }, b.name);
+        if (vorhanden && !passt(String(b.passwort ?? ''), vorhanden)) throw new Fehler(401, 'Für diese E-Mail gibt es schon ein gesichertes Login – bitte dessen bisheriges Passwort eingeben.');
+        const konto = vorhanden ?? { id: crypto.randomUUID(), email: normal(b.email), name: String(b.name).trim(), rolle: 'admin', erstellt: new Date().toISOString(), ...hashen(String(b.passwort)) };
+        await speichern({ ...d, token: versiegeln(token), konten: vorhanden ? gesichert : [...gesichert, konto] });
+        sitzungSetzen(res, konto);
+        return res.status(200).json({ ok: true, ich: oeffentlich(konto), wiederhergestellt: gesichert.length });
+      }
       const konto = { id: crypto.randomUUID(), email: normal(b.email), name: String(b.name).trim(), rolle: 'admin', erstellt: new Date().toISOString(), ...hashen(String(b.passwort)) };
       await speichern({ ...d, token: versiegeln(token), konten: [konto] });
       sitzungSetzen(res, konto);

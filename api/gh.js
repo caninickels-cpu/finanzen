@@ -6,7 +6,7 @@ import { bereit } from './_kern.js';
 const ERLAUBT = [`/repos/${DATEN.owner}/${DATEN.repo}`, '/user'];
 
 export default async function handler(req, res) {
-  await bereit().catch(() => undefined); // Server-Geheimnis laden (auf Vercel nötig, auf Netlify schon erledigt)
+  await bereit().catch(() => undefined); // Server-Geheimnis laden
   res.setHeader('Cache-Control', 'no-store');
   try {
     const pfad = new URL(req.url, 'https://x').searchParams.get('pfad') || '';
