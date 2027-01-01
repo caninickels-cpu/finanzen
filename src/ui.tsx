@@ -145,8 +145,11 @@ export function Zeile({ titel, unter, rechts, rechtsKlasse = '', onTipp, onLoesc
 }
 
 /** Abhak-Liste wie in „Erinnerungen“: Kreis füllt sich, Text wird durchgestrichen, dann gleitet der Eintrag weg */
-export function AbhakListe<T extends { id: string; text: string }>({ eintraege, neben, onAbhaken, aktionen }: {
+export function AbhakListe<T extends { id: string; text: string }>({ eintraege, neben, onAbhaken, aktionen, neu, leer }: {
   eintraege: T[]; neben?: (e: T) => preact.ComponentChildren; onAbhaken: (e: T) => void; aktionen?: (e: T) => Aktion[];
+  /** Eingabezeile „Neuer Eintrag“ oben in der Liste */
+  neu?: { platzhalter: string; label: string; wert: string; setWert: (t: string) => void; absenden: () => void; feld?: preact.RefObject<HTMLInputElement | null> };
+  leer?: string;
 }) {
   const [fertig, setFertig] = useState<Record<string, true>>({});
   const [menue, setMenue] = useState<T | null>(null);
@@ -157,10 +160,17 @@ export function AbhakListe<T extends { id: string; text: string }>({ eintraege, 
     setTimeout(() => { onAbhaken(e); setFertig((f) => { const g = { ...f }; delete g[e.id]; return g; }); }, 550);
   };
   return (
-    <div class="karte abhak-liste" style="padding:6px 0" hidden={!eintraege.length}>
+    <>
+    <div class="karte abhak-liste" style="padding:6px 0" hidden={!eintraege.length && !neu}>
+      {neu && <form class="abhak-neu" onSubmit={(e) => { e.preventDefault(); neu.absenden(); }}>
+        <span class="abhak-kreis" aria-hidden="true" />
+        <input ref={neu.feld} type="text" enterKeyHint="done" value={neu.wert} onInput={(e) => neu.setWert((e.target as HTMLInputElement).value)} placeholder={neu.platzhalter} aria-label={neu.label} />
+      </form>}
       {eintraege.map((e) => <AbhakZeile key={e.id} e={e} fertig={!!fertig[e.id]} neben={neben?.(e)} haken={() => haken(e)} lang={() => aktionen && setMenue(e)} />)}
       {menue && aktionen && <KontextMenue titel={menue.text} aktionen={aktionen(menue)} zu={() => setMenue(null)} />}
     </div>
+    {!eintraege.length && leer && <p class="leer-text">{leer}</p>}
+    </>
   );
 }
 function AbhakZeile({ e, fertig, neben, haken, lang }: { e: { text: string }; fertig: boolean; neben?: preact.ComponentChildren; haken: () => void; lang: () => void }) {

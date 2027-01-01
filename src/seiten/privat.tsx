@@ -8,7 +8,7 @@ import { Icon } from '../icons';
 import { Zeile, datumKurz } from '../ui';
 import { BelegFeld } from './belegfeld';
 import { FixkostenListe, MonatsWahl } from './haushalt';
-import { AugeKnopf, G } from './zuhause';
+import { AugeKnopf, G, minus } from './zuhause';
 
 const neuGewuenscht = () => new URLSearchParams(location.hash.split('?')[1] ?? '').has('neu');
 
@@ -47,9 +47,9 @@ function PrivatUebersicht() {
         <b><G>{euro(uebrig)}</G></b>
         <div class="zeilen">
           <a href="#/privat/einnahmen"><span>Einnahmen</span><b class="plus"><G>+ {euro(einnahmen)}</G></b></a>
-          <a href="#/privat/ausgaben"><span>Ausgaben</span><b><G>− {euro(summe(aus))}</G></b></a>
-          <a href="#/privat/fix"><span>Fixkosten</span><b><G>− {euro(fix)}</G></b></a>
-          {anteil > 0 && <a href="#/gemeinsam/konto"><span>Beitrag gemeinsames Konto</span><b><G>− {euro(anteil)}</G></b></a>}
+          <a href="#/privat/ausgaben"><span>Ausgaben</span><b><G>{minus(summe(aus))}</G></b></a>
+          <a href="#/privat/fix"><span>Fixkosten</span><b><G>{minus(fix)}</G></b></a>
+          {anteil > 0 && <a href="#/gemeinsam/konto"><span>Beitrag gemeinsames Konto</span><b><G>{minus(anteil)}</G></b></a>}
         </div>
       </div>
       {ausgaben > 0 && <div class="karte">
@@ -80,7 +80,7 @@ function Buchungen({ art }: { art: PrivatArt }) {
       <MonatsWahl monat={monat} setMonat={setMonat} summe={liste.reduce((s, x) => s + x.betragCent, 0)} />
       {liste.length > 0 && <div class="ios-liste">
         {liste.map((x) => (
-          <Zeile titel={x.text} unter={`${datumKurz(x.datum)} · ${katText(art, x.kategorie)}`}
+          <Zeile titel={x.text} unter={x.text === katText(art, x.kategorie) ? datumKurz(x.datum) : `${datumKurz(x.datum)} · ${katText(art, x.kategorie)}`}
             rechts={`${art === 'einnahme' ? '+ ' : ''}${euro(x.betragCent)}`} rechtsKlasse={art === 'einnahme' ? 'plus' : ''}
             onTipp={() => { setBearb({ ...x }); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
             onLoeschen={async () => { await aktion('', async () => { await daten.privatBuchungLoeschen(art, x.id); return true; }); rueckgaengig(`„${x.text}“ gelöscht`, () => aktion('', () => daten.privatBuchungSpeichern(art, x))); }} />
@@ -153,7 +153,7 @@ export function BeitragZeile({ id, name, titel, karte = true }: { id?: string; n
       <button type="button" class={`beitrag-zeile ${karte ? 'als-karte' : ''} ${jetzt ? '' : 'leer'}`} onClick={() => setOffen(true)}>
         {karte && <span class="symbol"><Icon n="haus" groesse={18} /></span>}
         <span class="mitte"><b>{titel ?? 'Fürs Zuhause'}</b>{karte && <span class="grau">aufs gemeinsame Konto</span>}</span>
-        <span class="betrag">{jetzt ? <>{euro(jetzt)}<span class="grau">pro Monat</span></> : 'Festlegen'}</span>
+        <span class="betrag">{jetzt ? <>{euro(jetzt)}<span class="grau">pro Monat</span></> : karte ? 'Festlegen' : 'Keine'}</span>
         <Icon n="pfeil" groesse={16} />
       </button>
       {offen && <BeitragFenster id={fid} name={fname} jetzt={jetzt} schliessen={() => setOffen(false)} />}

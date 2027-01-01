@@ -83,11 +83,8 @@ function Einkaufsliste() {
   return (
     <ZiehenZumAktualisieren onAktualisieren={auffrischen}>
     <div style="max-width:640px">
-      <form class="karte" style="display:flex;gap:10px;padding:14px" onSubmit={async (e) => { e.preventDefault(); const t = text; setText(''); await hinzufuegen([t]); }}>
-        <input type="text" enterKeyHint="done" value={text} onInput={(e) => setText((e.target as HTMLInputElement).value)} placeholder="Was fehlt? z. B. Hafermilch" style="flex:1" aria-label="Neuer Artikel" ref={feld} />
-      </form>
-      {offen.length === 0 && <p class="leer-text">Alles da.</p>}
-      <AbhakListe eintraege={offen} onAbhaken={(e) => abhaken(e.id)}
+      <AbhakListe eintraege={offen} onAbhaken={(e) => abhaken(e.id)} leer="Alles da."
+        neu={{ platzhalter: 'Neuer Artikel', label: 'Neuer Artikel', wert: text, setWert: setText, feld, absenden: () => { const t = text; setText(''); hinzufuegen([t]); } }}
         aktionen={(e) => [{ text: 'Nach oben', fn: () => nachOben(e) }, { text: 'Abhaken', fn: () => abhaken(e.id) }]} />
     </div>
     </ZiehenZumAktualisieren>
@@ -151,7 +148,7 @@ function Monat() {
       {imMonat.length > 0 && <div class="ios-liste">
         {imMonat.map((a) => (
           <Zeile titel={a.wofuer} rechts={euro(a.betragCent)}
-            unter={[datumKurz(a.datum), GELD_KATEGORIEN.find((x) => x.wert === katVon(a))?.text, teilungText(a, daten.firmen)].filter(Boolean).join(' · ')}
+            unter={[datumKurz(a.datum), GELD_KATEGORIEN.find((x) => x.wert === katVon(a))?.text, teilungText(a, daten.firmen)].filter((t, i) => t && !(i === 1 && t === a.wofuer)).join(' · ')}
             onLoeschen={async () => { await aktion('', () => daten.haushaltAusgabeLoeschen(a.id)); rueckgaengig(`„${a.wofuer}“ gelöscht`, () => aktion('', () => daten.haushaltAusgabeSpeichern(a))); }} />
         ))}
       </div>}

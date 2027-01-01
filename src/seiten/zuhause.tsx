@@ -99,15 +99,18 @@ export function Spruch() {
 }
 
 // ---------------------------------------------------------- Gemeinsam ----
+/** Betrag als Abzug – bei null ohne Minuszeichen */
+export const minus = (c: number) => (c ? `− ${euro(c)}` : euro(0));
+
 export function Gemeinsam() {
   const { daten } = useApp();
   const h = daten.haushalt;
   const monat = heute().slice(0, 7);
   const g = gemeinsamUebrig(h, monat);
-  const zeile = (href: string, icon: IconName, farbe: string, titel: string, unter: string, rechts?: string) => (
+  const zeile = (href: string, icon: IconName, farbe: string, titel: string, rechts?: string) => (
     <a class="menue-zeile" href={href}>
-      <span class={`feld-symbol klein ${farbe}`}><Icon n={icon} groesse={19} /></span>
-      <span class="feld-text"><b>{titel}</b><span>{unter}</span></span>
+      <span class={`ios-symbol ${farbe}`}><Icon n={icon} groesse={17} /></span>
+      <span class="feld-text"><b>{titel}</b></span>
       {rechts && <span class="menue-wert"><G>{rechts}</G></span>}
       <Icon n="pfeil" groesse={16} />
     </a>
@@ -115,24 +118,16 @@ export function Gemeinsam() {
   return (
     <>
       <div class="kopfzeile"><AugeKnopf /><div><h1>Gemeinsam</h1></div></div>
-      {g.einzahlung > 0 ? (
-        <a class={`konto-karte rein ${g.uebrig < 0 ? 'minus' : ''}`} href="#/gemeinsam/konto">
-          <span class="lbl">Gemeinsames Konto · übrig im {monatsName(monat).split(' ')[0]}</span>
-          <b><G>{euro(g.uebrig)}</G></b>
-          <span class="konto-zeile"><span>Eingezahlt <G>{euro(g.einzahlung + g.einnahmen)}</G></span><span>Ausgegeben <G>{euro(g.fix + g.variabel)}</G></span></span>
-        </a>
-      ) : (
-        <a class="konto-karte rein" href="#/gemeinsam/ausgaben">
-          <span class="lbl">Im {monatsName(monat).split(' ')[0]} gemeinsam ausgegeben</span>
-          <b><G>{euro(g.fix + g.variabel)}</G></b>
-          <span class="konto-zeile"><span>Ausgaben <G>{euro(g.variabel)}</G></span><span>Fixkosten <G>{euro(g.fix)}</G></span>{g.einnahmen > 0 && <span>Einnahmen <G>+ {euro(g.einnahmen)}</G></span>}</span>
-        </a>
-      )}
+      <div class={`karte uebrig rein ${g.einzahlung > 0 && g.uebrig < 0 ? 'minus' : ''}`}>
+        <span class="lbl">{g.einzahlung > 0 ? 'Übrig auf dem gemeinsamen Konto' : `Im ${monatsName(monat).split(' ')[0]} gemeinsam ausgegeben`}</span>
+        <b><G>{g.einzahlung > 0 ? euro(g.uebrig) : euro(g.fix + g.variabel)}</G></b>
+        {g.einnahmen > 0 && <span class="lbl">Einnahmen aufs Konto: <G>+ {euro(g.einnahmen)}</G></span>}
+      </div>
       {daten.firmen.length > 1 && <Aufteilung monat={monat} />}
       <div class="karte menue-karte rein" style="animation-delay:80ms">
-        {zeile('#/gemeinsam/ausgaben', 'euro', 'terra', 'Ausgaben', 'Einkauf, Haus, Sonstiges', euro(g.variabel))}
-        {zeile('#/gemeinsam/fix', 'wiederholen', 'sand', 'Fixkosten', 'Miete, Strom, Versicherungen, Abos', `${euro(g.fix)} / M`)}
-        {zeile('#/gemeinsam/konto', 'bank', 'gruen', 'Konto & Einzahlungen', 'Wer wie viel monatlich einzahlt', euro(g.einzahlung))}
+        {zeile('#/gemeinsam/ausgaben', 'euro', 'terra', 'Ausgaben', euro(g.variabel))}
+        {zeile('#/gemeinsam/fix', 'wiederholen', 'sand', 'Fixkosten', `${euro(g.fix)} im Monat`)}
+        {zeile('#/gemeinsam/konto', 'bank', 'gruen', 'Konto & Einzahlungen', g.einzahlung ? `${euro(g.einzahlung)} im Monat` : undefined)}
       </div>
     </>
   );
@@ -143,14 +138,15 @@ export const istEinkauf = (a: { kategorie?: string; art: string }) => (a.kategor
 function Aufteilung({ monat }: { monat: string }) {
   const { daten } = useApp();
   const summe = daten.haushalt.ausgaben.filter((x) => x.datum.startsWith(monat) && istEinkauf(x)).reduce((s, x) => s + x.betragCent, 0);
+  if (!summe) return null;
   const je = Math.round(summe / Math.max(daten.firmen.length, 1));
   return (
-    <div class="karte aufteilung-karte rein" style="animation-delay:40ms">
-      <span class="lbl">Einkäufe im {monatsName(monat).split(' ')[0]} · <G>{euro(summe)}</G> · halb/halb</span>
-      <div class="aufteilung-zeilen">
-        {daten.firmen.map((f) => <div><span>{f.name.split(' ')[0]}</span><b><G>{euro(je)}</G></b></div>)}
+    <>
+      <h3 class="ios-gruppe">Einkäufe im {monatsName(monat).split(' ')[0]} · halb/halb</h3>
+      <div class="ios-liste">
+        {daten.firmen.map((f) => <Zeile titel={f.name.split(' ')[0]} rechts={<G>{euro(je)}</G>} />)}
       </div>
-    </div>
+    </>
   );
 }
 
@@ -165,7 +161,7 @@ export function GemeinsamKonto({ Beitrag }: { Beitrag: (p: { id: string; name: s
         {daten.firmen.map((f) => <Beitrag id={f.id} name={f.name} titel={f.name.split(' ')[0]} karte={false} />)}
         {!daten.firmen.length && <p class="grau" style="padding:14px 20px;margin:0">Noch keine Personen angelegt.</p>}
       </div>
-      <p class="hilfe">Zusammen {euro(g.einzahlung)} im Monat. Der eigene Beitrag zählt im privaten Finanzbuch automatisch als Fixkosten.</p>
+      {g.einzahlung > 0 && <p class="hilfe ios-fuss">Zusammen {euro(g.einzahlung)} im Monat.</p>}
       <h3 class="ios-gruppe">Einnahmen aufs gemeinsame Konto</h3>
       {(daten.haushalt.einnahmen ?? []).length ? (
         <div class="ios-liste">
@@ -218,9 +214,9 @@ export function Notizen() {
   const offen = offeneNotizen(daten.haushalt.notizen).filter((n) => !weg[n.id] && listeVon(n) === liste);
   const zahl = (l: Liste) => daten.haushalt.notizen.filter((n) => !n.erledigt && listeVon(n) === l).length;
   const LISTEN: { l: Liste; text: string; platz: string; leer: string }[] = [
-    { l: 'notiz', text: 'Notizen', platz: 'z. B. Müll rausbringen', leer: 'Nichts offen.' },
-    { l: 'aktivitaet', text: 'Aktivitäten', platz: 'z. B. Therme, Radtour, Kino', leer: 'Noch keine Aktivitäten – was wollt ihr mal zusammen machen?' },
-    { l: 'essen', text: 'Essensideen', platz: 'z. B. Lasagne, Curry', leer: 'Noch keine Essensideen – was wollt ihr mal kochen?' },
+    { l: 'notiz', text: 'Notizen', platz: 'Neue Notiz', leer: '' },
+    { l: 'aktivitaet', text: 'Aktivitäten', platz: 'Neue Aktivität', leer: 'Noch keine Aktivitäten – was wollt ihr mal zusammen machen?' },
+    { l: 'essen', text: 'Essensideen', platz: 'Neue Essensidee', leer: 'Noch keine Essensideen – was wollt ihr mal kochen?' },
   ];
   const aktiv = LISTEN.find((x) => x.l === liste)!;
   const hinzu = async () => {
@@ -243,13 +239,8 @@ export function Notizen() {
       <div class="reiter3 drei notiz-reiter" role="tablist">
         {LISTEN.map((x) => <button type="button" role="tab" aria-selected={liste === x.l} class={liste === x.l ? 'an' : ''} onClick={() => { setListe(x.l); setText(''); }}>{x.text}{zahl(x.l) ? ` · ${zahl(x.l)}` : ''}</button>)}
       </div>
-      <form class="karte eingabe-karte" onSubmit={(e) => { e.preventDefault(); hinzu(); }}>
-        <div style="display:flex;gap:10px">
-          <input ref={feld} type="text" enterKeyHint="done" value={text} onInput={(e) => setText((e.target as HTMLInputElement).value)} placeholder={aktiv.platz} style="flex:1" aria-label={`Neu: ${aktiv.text}`} />
-        </div>
-      </form>
-      {!offen.length && <p class="leer-text">{aktiv.leer}</p>}
-      <AbhakListe eintraege={offen} onAbhaken={abhaken}
+      <AbhakListe eintraege={offen} onAbhaken={abhaken} leer={aktiv.leer}
+        neu={{ platzhalter: aktiv.platz, label: `Neu: ${aktiv.text}`, wert: text, setWert: setText, feld, absenden: hinzu }}
         neben={(n) => <>{n.von && <span class="grau klein">{n.von.split(' ')[0]}</span>}{n.faellig && <span class={`faellig ${n.faellig <= heute() ? 'warn' : ''}`}>{faelligText(n.faellig)}</span>}</>}
         aktionen={(n) => [{ text: 'Nach oben', fn: () => aktion('', () => daten.notizenAendern('nach oben', (l) => [...l.filter((x) => x.id === n.id).map((x) => ({ ...x, zeit: new Date().toISOString() })), ...l.filter((x) => x.id !== n.id)])) }, { text: 'Erledigt', fn: () => abhaken(n) }]} />
     </div>
@@ -313,7 +304,7 @@ export function SchnellBlatt({ schliessen }: { schliessen: () => void }) {
           <button type="button" role="tab" aria-selected={art === 'einnahme'} class={art === 'einnahme' ? 'an' : ''} onClick={() => { setArt('einnahme'); setKat('gehalt'); }}>Einnahme</button>
         </div>
         <div class="gross-betrag">
-          <input ref={betragFeld} type="text" inputMode="decimal" value={betrag} placeholder="0,00" aria-label="Betrag in Euro" onInput={(e) => setBetrag((e.target as HTMLInputElement).value)} />
+          <input ref={betragFeld} type="text" inputMode="decimal" value={betrag} placeholder="0,00" aria-label="Betrag in Euro" style={{ width: `${Math.max(4, betrag.length) + 0.3}ch` }} onInput={(e) => setBetrag((e.target as HTMLInputElement).value)} />
           <span>€</span>
         </div>
         <div class="segment2 wo-wahl">
@@ -324,7 +315,6 @@ export function SchnellBlatt({ schliessen }: { schliessen: () => void }) {
           {kats.map((k) => <button type="button" role="radio" aria-checked={kat === k.wert} class={kat === k.wert ? 'an' : ''} onClick={() => setKat(k.wert)}>{k.text}</button>)}
         </div>
         <input class="schnell-text" type="text" value={notiz} onInput={(e) => setNotiz((e.target as HTMLInputElement).value)} placeholder="Notiz (freiwillig), z. B. Rewe" aria-label="Notiz" />
-        {art === 'ausgabe' && gemeinsam && kat === 'einkauf' && <p class="schnell-info">Einkäufe werden automatisch halb/halb geteilt.</p>}
         <div class="schnell-aktionen">
           <button class="knopf gross" style="flex:1;justify-content:center">Speichern</button>
           {art === 'ausgabe' && <BelegSchnell ziel={wo === 'gemeinsam' ? '/gemeinsam/ausgaben?neu=1&foto=1' : '/privat/ausgaben?neu=1&foto=1'} nurSymbol />}

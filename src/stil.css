@@ -1181,3 +1181,33 @@ label.check.einkauf .grau.klein{font-size:12.5px}
 @media (prefers-reduced-motion:reduce){
   main.app-inhalt.vor,main.app-inhalt.zurueck,label.check.einkauf.fertig,.kontext-menue{animation:none!important}
 }
+
+/* ===== Apple-Feinschliff 3 ===== */
+/* Neue-Eintrag-Zeile direkt in der Liste (wie „Erinnerungen“) */
+.abhak-neu{display:flex;align-items:center;gap:10px;padding:10px 18px;box-shadow:inset 0 -.5px 0 var(--linie)}
+.abhak-liste:not(:has(label)) .abhak-neu{box-shadow:none}
+.abhak-kreis{width:23px;height:23px;border-radius:50%;border:2px dashed var(--text3);flex:none;opacity:.7}
+.abhak-neu input{border:0!important;background:none!important;box-shadow:none!important;padding:6px 0!important;font-size:16px!important;flex:1}
+.abhak-neu input:focus{outline:none}
+
+/* Symbole wie in den iPhone-Einstellungen: gefüllt, weißes Zeichen */
+.ios-symbol{width:32px;height:32px;border-radius:8px;display:grid;place-items:center;color:#fff;flex:none}
+.ios-symbol.terra{background:#e0705a}.ios-symbol.sand{background:#e09a3e}.ios-symbol.gruen{background:#4fa45c}.ios-symbol.blau{background:#4c86d8}
+.menue-zeile{min-height:54px;padding:10px 16px}
+.menue-zeile .feld-text b{font-size:16px;font-weight:500}
+.menue-wert{font-weight:500;color:var(--text2)!important}
+
+/* Obere Karte auf Gemeinsam wie auf Privat */
+.karte.uebrig{border-radius:20px}
+
+/* Einzahlungen: „Keine“ grau */
+.ios-liste.beitraege .beitrag-zeile.leer .betrag{color:var(--text3);font-weight:500}
+.ios-fuss{margin:-8px 6px 16px;font-size:13px}
+
+/* Leiste unten: aktiver Tab nur eingefärbt, ohne Hintergrund */
+.tableiste .tab.aktiv{background:none!important}
+
+/* + Fenster: Betrag mittig */
+.gross-betrag{justify-content:center}
+.gross-betrag input{text-align:center;width:5.2ch}
+.gross-betrag input{text-align:right;width:auto}
