@@ -25,14 +25,12 @@ export interface PrivatBuch {
 export const LEERES_BUCH: PrivatBuch = { einnahmen: [], ausgaben: [], fixkosten: [] };
 
 export const EINNAHME_KATEGORIEN: { wert: string; text: string }[] = [
-  { wert: 'entnahme', text: 'Übertrag vom Geschäftskonto' },
-  { wert: 'gehalt', text: 'Gehalt / Lohn' },
-  { wert: 'kindergeld', text: 'Kindergeld / Elterngeld' },
-  { wert: 'miete', text: 'Mieteinnahmen' },
-  { wert: 'erstattung', text: 'Erstattungen' },
-  { wert: 'zinsen', text: 'Zinsen / Dividenden' },
+  { wert: 'gehalt', text: 'Gehalt' },
+  { wert: 'geschenke', text: 'Geschenke' },
   { wert: 'sonstiges', text: 'Sonstiges' },
 ];
+/** Frühere Einnahme-Arten (nur noch zur Anzeige alter Einträge) */
+const ALTE_EINNAHMEN: Record<string, string> = { entnahme: 'Übertrag vom Geschäftskonto', kindergeld: 'Kindergeld / Elterngeld', miete: 'Mieteinnahmen', erstattung: 'Erstattungen', zinsen: 'Zinsen / Dividenden' };
 
 export const AUSGABE_KATEGORIEN: { wert: string; text: string }[] = [
   { wert: 'lebensmittel', text: 'Lebensmittel' },
@@ -47,7 +45,7 @@ export const AUSGABE_KATEGORIEN: { wert: string; text: string }[] = [
 ];
 
 export const katText = (art: PrivatArt, k: string) =>
-  (art === 'einnahme' ? EINNAHME_KATEGORIEN : AUSGABE_KATEGORIEN).find((x) => x.wert === k)?.text ?? k;
+  (art === 'einnahme' ? EINNAHME_KATEGORIEN : AUSGABE_KATEGORIEN).find((x) => x.wert === k)?.text ?? (art === 'einnahme' ? ALTE_EINNAHMEN[k] : undefined) ?? k;
 
 /** Händler/Text aus einem Beleg einer privaten Kategorie zuordnen */
 export function privatKategorie(text: string): string | undefined {

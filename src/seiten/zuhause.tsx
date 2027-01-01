@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { useApp } from '../app';
 import { euro, euroZuCent } from '../kern/betraege';
+import { EINNAHME_KATEGORIEN } from '../kern/privat';
 import { GELD_KATEGORIEN, monatsName, proMonat, type AusgabeArt } from '../kern/haushalt';
 import { heute, neueId, plusTage, type Notiz } from '../speicher/daten';
 import { Icon, type IconName } from '../icons';
@@ -259,7 +260,7 @@ export function Notizen() {
 /** Kategorie im Schnell-Eintragen → Art bzw. Kategorie in den bestehenden Büchern */
 const ZU_HAUS_ART: Record<string, AusgabeArt> = { einkauf: 'einkauf', haushalt: 'haus' };
 const ZU_PRIVAT: Record<string, string> = { einkauf: 'lebensmittel', tanken: 'auto', haushalt: 'haushalt', freizeit: 'freizeit', sonstiges: 'sonstiges' };
-const EINNAHME_CHIPS = [{ wert: 'gehalt', text: 'Gehalt' }, { wert: 'erstattung', text: 'Erstattung' }, { wert: 'kindergeld', text: 'Kindergeld' }, { wert: 'sonstiges', text: 'Sonstiges' }];
+const EINNAHME_CHIPS = EINNAHME_KATEGORIEN;
 
 export function SchnellBlatt({ schliessen }: { schliessen: () => void }) {
   const { daten, aktion, melde } = useApp();
