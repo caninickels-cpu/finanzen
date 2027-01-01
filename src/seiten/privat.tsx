@@ -8,7 +8,7 @@ import { Icon } from '../icons';
 import { datum } from '../ui';
 import { BelegFeld } from './belegfeld';
 import { FixkostenListe } from './haushalt';
-import { AugeKnopf } from './zuhause';
+import { AugeKnopf, G } from './zuhause';
 
 const neuGewuenscht = () => new URLSearchParams(location.hash.split('?')[1] ?? '').has('neu');
 
@@ -48,19 +48,19 @@ function PrivatUebersicht() {
       </div>
       <div class={`karte uebrig ${uebrig < 0 ? 'minus' : ''}`}>
         <span class="lbl">Übrig im {monatsName(monat).split(' ')[0]}</span>
-        <b class="geheim">{euro(uebrig)}</b>
+        <b><G>{euro(uebrig)}</G></b>
         <div class="zeilen">
-          <a href="#/privat/einnahmen"><span>Einnahmen</span><b class="plus geheim">+ {euro(einnahmen)}</b></a>
-          <a href="#/privat/ausgaben"><span>Ausgaben</span><b class="geheim">− {euro(summe(aus))}</b></a>
-          <a href="#/privat/fix"><span>Fixkosten</span><b class="geheim">− {euro(fix)}</b></a>
-          {anteil > 0 && <a href="#/gemeinsam/konto"><span>Beitrag gemeinsames Konto</span><b class="geheim">− {euro(anteil)}</b></a>}
+          <a href="#/privat/einnahmen"><span>Einnahmen</span><b class="plus"><G>+ {euro(einnahmen)}</G></b></a>
+          <a href="#/privat/ausgaben"><span>Ausgaben</span><b><G>− {euro(summe(aus))}</G></b></a>
+          <a href="#/privat/fix"><span>Fixkosten</span><b><G>− {euro(fix)}</G></b></a>
+          {anteil > 0 && <a href="#/gemeinsam/konto"><span>Beitrag gemeinsames Konto</span><b><G>− {euro(anteil)}</G></b></a>}
         </div>
       </div>
       <div class="karte">
         <h2>Wohin das Geld geht</h2>
         {ausgaben > 0 ? <>
           <div class="anteil-balken">{teile.map((t) => <span class={`teil ${t.klasse}`} style={{ flex: t.wert }} title={`${t.text}: ${euro(t.wert)}`} />)}</div>
-          <div class="anteil-legende">{teile.map((t) => <div><span class={`punkt ${t.klasse}`} /><span class="grau">{t.text}</span><b>{euro(t.wert)}</b></div>)}</div>
+          <div class="anteil-legende">{teile.map((t) => <div><span class={`punkt ${t.klasse}`} /><span class="grau">{t.text}</span><b><G>{euro(t.wert)}</G></b></div>)}</div>
         </> : <p class="grau" style="margin:0">Noch keine Ausgaben in diesem Monat.</p>}
       </div>
     </>

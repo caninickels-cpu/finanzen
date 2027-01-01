@@ -48,17 +48,21 @@ export function spruchJetzt(d = new Date()): [string, string] {
 const AUGE = 'finanzen.betraege-zeigen';
 
 // Beträge auf Gemeinsam/Privat verbergen, bis das Auge angetippt wird (gilt bis die App geschlossen wird)
-let augeAuf = (() => { try { return sessionStorage.getItem(AUGE) === '1'; } catch { return false; } })();
-const setzeKlasse = () => document.documentElement.classList.toggle('betraege-zu', !augeAuf);
-setzeKlasse();
+let augeAuf = (() => { try { return sessionStorage.getItem(AUGE) !== '0'; } catch { return true; } })();
 const augeHoerer = new Set<(z: boolean) => void>();
+/** Betrag zeigen – oder „•••• €“, wenn über das Auge verborgen */
+export function G({ children }: { children: preact.ComponentChildren }) {
+  const [auf, setAuf] = useState(augeAuf);
+  useEffect(() => { augeHoerer.add(setAuf); return () => { augeHoerer.delete(setAuf); }; }, []);
+  return <>{auf ? children : '•••• €'}</>;
+}
 export function AugeKnopf() {
   const [auf, setAuf] = useState(augeAuf);
   useEffect(() => { augeHoerer.add(setAuf); return () => { augeHoerer.delete(setAuf); }; }, []);
   const um = () => {
     augeAuf = !augeAuf;
     try { sessionStorage.setItem(AUGE, augeAuf ? '1' : '0'); } catch { /* egal */ }
-    setzeKlasse(); augeHoerer.forEach((f) => f(augeAuf));
+    augeHoerer.forEach((f) => f(augeAuf));
   };
   return (
     <button type="button" class={`rund-knopf auge-knopf ${auf ? 'an' : ''}`} onClick={um} aria-pressed={auf} aria-label={auf ? 'Beträge verbergen' : 'Beträge zeigen'} title={auf ? 'Beträge verbergen' : 'Beträge zeigen'}>
@@ -102,7 +106,7 @@ export function Gemeinsam() {
     <a class="menue-zeile" href={href}>
       <span class={`feld-symbol klein ${farbe}`}><Icon n={icon} groesse={19} /></span>
       <span class="feld-text"><b>{titel}</b><span>{unter}</span></span>
-      {rechts && <span class="menue-wert geheim">{rechts}</span>}
+      {rechts && <span class="menue-wert"><G>{rechts}</G></span>}
       <Icon n="pfeil" groesse={16} />
     </a>
   );
@@ -111,8 +115,8 @@ export function Gemeinsam() {
       <div class="kopfzeile"><AugeKnopf /><div><h1>Gemeinsam</h1><p class="unter">Alles, was euch beiden gehört</p></div></div>
       <a class={`konto-karte rein ${g.uebrig < 0 && g.einzahlung ? 'minus' : ''}`} href="#/gemeinsam/ausgaben">
         <span class="lbl">Gemeinsames Konto · übrig im {monatsName(monat).split(' ')[0]}</span>
-        <b class="geheim">{g.einzahlung ? euro(g.uebrig) : euro(-(g.fix + g.variabel))}</b>
-        <span class="konto-zeile geheim"><span>Einzahlungen {euro(g.einzahlung)}</span><span>Fixkosten − {euro(g.fix)}</span><span>Ausgaben − {euro(g.variabel)}</span></span>
+        <b><G>{g.einzahlung ? euro(g.uebrig) : euro(-(g.fix + g.variabel))}</G></b>
+        <span class="konto-zeile"><span>Einzahlungen <G>{euro(g.einzahlung)}</G></span><span>Fixkosten <G>− {euro(g.fix)}</G></span><span>Ausgaben <G>− {euro(g.variabel)}</G></span></span>
       </a>
       <div class="karte menue-karte rein" style="animation-delay:80ms">
         {zeile('#/gemeinsam/ausgaben', 'euro', 'terra', 'Ausgaben', 'Einkauf, Haus, Sonstiges', euro(g.variabel))}
