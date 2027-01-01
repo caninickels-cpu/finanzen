@@ -204,7 +204,6 @@ function faelligText(d: string): string {
 export function Notizen() {
   const { daten, aktion, melde } = useApp();
   const [text, setText] = useState('');
-  const [wann, setWann] = useState<string | undefined>();
   const [weg, setWeg] = useState<Record<string, true>>({});
   const [zuletzt, setZuletzt] = useState<Notiz | null>(null);
   const feld = useRef<HTMLInputElement>(null);
@@ -215,8 +214,8 @@ export function Notizen() {
   const hinzu = async () => {
     const t = text.trim();
     if (!t) return;
-    const n: Notiz = { id: neueId(), text: t, erledigt: false, faellig: wann, von: daten.person || undefined, zeit: new Date().toISOString() };
-    setText(''); setWann(undefined);
+    const n: Notiz = { id: neueId(), text: t, erledigt: false, von: daten.person || undefined, zeit: new Date().toISOString() };
+    setText('');
     await aktion('', () => daten.notizenAendern('neu', (l) => [n, ...l]));
   };
   const abhaken = async (n: Notiz) => {
@@ -224,16 +223,14 @@ export function Notizen() {
     await aktion('', () => daten.notizenAendern('erledigt', (l) => l.filter((x) => x.id !== n.id)));
     setWeg((x) => { const y = { ...x }; delete y[n.id]; return y; });
   };
-  const chips: [string, string | undefined][] = [['Irgendwann', undefined], ['Heute', heute()], ['Morgen', plusTage(heute(), 1)], ['In 1 Woche', plusTage(heute(), 7)]];
   return (
     <div style="max-width:640px">
-      <div class="kopfzeile"><div><h1>Notizen & To-dos</h1><p class="unter">Für euch beide – abhaken und weg</p></div></div>
+      <div class="kopfzeile"><div><h1>Notizen & To-dos</h1><p class="unter">Für euch beide – eintragen, abhaken, fertig</p></div></div>
       <form class="karte eingabe-karte" onSubmit={(e) => { e.preventDefault(); hinzu(); }}>
         <div style="display:flex;gap:10px">
           <input ref={feld} type="text" value={text} onInput={(e) => setText((e.target as HTMLInputElement).value)} placeholder="z. B. Müll rausbringen" style="flex:1" aria-label="Neue Notiz" />
           <button class="knopf" disabled={!text.trim()} aria-label="Hinzufügen"><Icon n="plus" groesse={18} /></button>
         </div>
-        <div class="chips-zeile">{chips.map(([t, d]) => <button type="button" class={`chip ${wann === d ? 'an' : ''}`} onClick={() => setWann(d)}>{t}</button>)}</div>
       </form>
       <div class="karte" style="padding:6px 0">
         {!offen.length && <div class="leer" style="padding:28px">Nichts offen. Schön!</div>}
