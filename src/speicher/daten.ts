@@ -27,7 +27,7 @@ export interface HaushaltDaten {
 export interface GemeinsameEinnahme { id: string; datum: string; betragCent: number; text: string; kategorie?: string; wer?: string }
 
 /** Gemeinsame Notiz oder Aufgabe (für beide sichtbar) */
-export interface Notiz { id: string; text: string; erledigt: boolean; faellig?: string; von?: string; zeit: string; /** 'aktivitaet' = Liste „Aktivitäten“, sonst Notiz */ liste?: 'aktivitaet' }
+export interface Notiz { id: string; text: string; erledigt: boolean; faellig?: string; von?: string; zeit: string; /** Liste: Aktivitäten, Essensideen – sonst Notiz */ liste?: 'aktivitaet' | 'essen' }
 
 
 export function neueId(): string {

@@ -205,16 +205,23 @@ export function Notizen() {
   const feld = useRef<HTMLInputElement>(null);
   const q = new URLSearchParams(location.hash.split('?')[1] ?? '');
   const neu = q.has('neu');
-  const [liste, setListe] = useState<'notiz' | 'aktivitaet'>(q.get('liste') === 'aktivitaeten' ? 'aktivitaet' : 'notiz');
-  const istAkt = liste === 'aktivitaet';
+  type Liste = 'notiz' | 'aktivitaet' | 'essen';
+  const [liste, setListe] = useState<Liste>(q.get('liste') === 'aktivitaeten' ? 'aktivitaet' : q.get('liste') === 'essen' ? 'essen' : 'notiz');
+  const listeVon = (n: Notiz): Liste => n.liste ?? 'notiz';
   useEffect(() => { if (neu) setTimeout(() => feld.current?.focus(), 60); }, []);
   useEffect(() => { if (!zuletzt) return; const t = setTimeout(() => setZuletzt(null), 5000); return () => clearTimeout(t); }, [zuletzt]);
-  const offen = offeneNotizen(daten.haushalt.notizen).filter((n) => !weg[n.id] && (n.liste === 'aktivitaet') === istAkt);
-  const zahl = (akt: boolean) => daten.haushalt.notizen.filter((n) => !n.erledigt && (n.liste === 'aktivitaet') === akt).length;
+  const offen = offeneNotizen(daten.haushalt.notizen).filter((n) => !weg[n.id] && listeVon(n) === liste);
+  const zahl = (l: Liste) => daten.haushalt.notizen.filter((n) => !n.erledigt && listeVon(n) === l).length;
+  const LISTEN: { l: Liste; text: string; platz: string; leer: string }[] = [
+    { l: 'notiz', text: 'Notizen', platz: 'z. B. Müll rausbringen', leer: 'Nichts offen.' },
+    { l: 'aktivitaet', text: 'Aktivitäten', platz: 'z. B. Therme, Radtour, Kino', leer: 'Noch keine Aktivitäten – was wollt ihr mal zusammen machen?' },
+    { l: 'essen', text: 'Essensideen', platz: 'z. B. Lasagne, Curry', leer: 'Noch keine Essensideen – was wollt ihr mal kochen?' },
+  ];
+  const aktiv = LISTEN.find((x) => x.l === liste)!;
   const hinzu = async () => {
     const t = text.trim();
     if (!t) return;
-    const n: Notiz = { id: neueId(), text: t, erledigt: false, von: daten.person || undefined, zeit: new Date().toISOString(), ...(istAkt ? { liste: 'aktivitaet' as const } : {}) };
+    const n: Notiz = { id: neueId(), text: t, erledigt: false, von: daten.person || undefined, zeit: new Date().toISOString(), ...(liste !== 'notiz' ? { liste } : {}) };
     setText('');
     await aktion('', () => daten.notizenAendern('neu', (l) => [n, ...l]));
   };
@@ -226,17 +233,16 @@ export function Notizen() {
   return (
     <div style="max-width:640px">
       <div class="kopfzeile"><div><h1>Notizen</h1><p class="unter">Für euch beide – eintragen, abhaken, fertig</p></div></div>
-      <div class="reiter3 zwei notiz-reiter" role="tablist">
-        <button type="button" role="tab" aria-selected={!istAkt} class={!istAkt ? 'an' : ''} onClick={() => { setListe('notiz'); setText(''); }}>Notizen{zahl(false) ? ` · ${zahl(false)}` : ''}</button>
-        <button type="button" role="tab" aria-selected={istAkt} class={istAkt ? 'an' : ''} onClick={() => { setListe('aktivitaet'); setText(''); }}>Aktivitäten{zahl(true) ? ` · ${zahl(true)}` : ''}</button>
+      <div class="reiter3 drei notiz-reiter" role="tablist">
+        {LISTEN.map((x) => <button type="button" role="tab" aria-selected={liste === x.l} class={liste === x.l ? 'an' : ''} onClick={() => { setListe(x.l); setText(''); }}>{x.text}{zahl(x.l) ? ` · ${zahl(x.l)}` : ''}</button>)}
       </div>
       <form class="karte eingabe-karte" onSubmit={(e) => { e.preventDefault(); hinzu(); }}>
         <div style="display:flex;gap:10px">
-          <input ref={feld} type="text" value={text} onInput={(e) => setText((e.target as HTMLInputElement).value)} placeholder={istAkt ? 'z. B. Therme, Radtour, Kino' : 'z. B. Müll rausbringen'} style="flex:1" aria-label={istAkt ? 'Neue Aktivität' : 'Neue Notiz'} />
+          <input ref={feld} type="text" value={text} onInput={(e) => setText((e.target as HTMLInputElement).value)} placeholder={aktiv.platz} style="flex:1" aria-label={`Neu: ${aktiv.text}`} />
           <button class="knopf" disabled={!text.trim()} aria-label="Hinzufügen"><Icon n="plus" groesse={18} /></button>
         </div>
       </form>
-      {!offen.length && <p class="leer-text">{istAkt ? 'Noch keine Aktivitäten – was wollt ihr mal zusammen machen?' : 'Nichts offen.'}</p>}
+      {!offen.length && <p class="leer-text">{aktiv.leer}</p>}
       <div class="karte" style="padding:6px 0" hidden={!offen.length}>
         {offen.map((n) => (
           <label class="check einkauf">
