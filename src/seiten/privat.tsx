@@ -35,7 +35,7 @@ function PrivatUebersicht() {
   const proKat = AUSGABE_KATEGORIEN.map((k) => ({ ...k, wert: summe(aus.filter((x) => x.kategorie === k.wert)) })).filter((k) => k.wert > 0);
   const teile = [
     ...(fix ? [{ text: 'Fixkosten', wert: fix, klasse: 'fix' }] : []),
-    ...(anteil ? [{ text: 'Beitrag gemeinsames Konto', wert: anteil, klasse: 'haus' }] : []),
+    ...(anteil ? [{ text: 'Beitrag Konto', wert: anteil, klasse: 'haus' }] : []),
     ...proKat.map((k, i) => ({ text: k.text, wert: k.wert, klasse: ['einkauf', 'sonstiges', 'p3', 'p4', 'p5', 'p6', 'p7', 'p8'][i] })),
   ];
   return (
@@ -50,8 +50,8 @@ function PrivatUebersicht() {
       <div class="ios-liste menue-liste">
         <MenueZeile href="#/privat/einnahmen" icon="eingang" farbe="gruen" titel="Einnahmen" rechts={`+ ${euro(einnahmen)}`} plus />
         <MenueZeile href="#/privat/ausgaben" icon="euro" farbe="terra" titel="Ausgaben" rechts={euro(summe(aus))} />
-        <MenueZeile href="#/privat/fix" icon="wiederholen" farbe="sand" titel="Fixkosten" rechts={`${euro(fix)} im Monat`} />
-        {anteil > 0 && <MenueZeile href="#/gemeinsam/konto" icon="bank" farbe="blau" titel="Beitrag gemeinsames Konto" rechts={`${euro(anteil)} im Monat`} />}
+        <MenueZeile href="#/privat/fix" icon="wiederholen" farbe="sand" titel="Fixkosten" rechts={euro(fix)} />
+        {anteil > 0 && <MenueZeile href="#/gemeinsam/konto" icon="bank" farbe="blau" titel="Beitrag Konto" rechts={euro(anteil)} />}
       </div>
       {ausgaben > 0 && <>
         <h3 class="ios-gruppe">Wohin das Geld geht</h3>
@@ -153,7 +153,7 @@ export function BeitragZeile({ id, name, titel, karte = true }: { id?: string; n
       <button type="button" class={`beitrag-zeile ${karte ? 'als-karte' : ''} ${jetzt ? '' : 'leer'}`} onClick={() => setOffen(true)}>
         {karte && <span class="symbol"><Icon n="haus" groesse={18} /></span>}
         <span class="mitte"><b>{titel ?? 'Fürs Zuhause'}</b>{karte && <span class="grau">aufs gemeinsame Konto</span>}</span>
-        <span class="betrag">{jetzt ? <>{euro(jetzt)}<span class="grau">pro Monat</span></> : karte ? 'Festlegen' : 'Keine'}</span>
+        <span class="betrag">{jetzt ? (karte ? <>{euro(jetzt)}<span class="grau">pro Monat</span></> : euro(jetzt)) : karte ? 'Festlegen' : 'Keine'}</span>
         <Icon n="pfeil" groesse={16} />
       </button>
       {offen && <BeitragFenster id={fid} name={fname} jetzt={jetzt} schliessen={() => setOffen(false)} />}

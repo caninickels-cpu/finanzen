@@ -32,11 +32,11 @@ export const EINNAHME_KATEGORIEN: { wert: string; text: string }[] = [
 const ALTE_EINNAHMEN: Record<string, string> = { geschenke: 'Geschenke', entnahme: 'Übertrag vom Geschäftskonto', kindergeld: 'Kindergeld / Elterngeld', miete: 'Mieteinnahmen', erstattung: 'Erstattungen', zinsen: 'Zinsen / Dividenden' };
 
 export const AUSGABE_KATEGORIEN: { wert: string; text: string }[] = [
-  { wert: 'lebensmittel', text: 'Lebensmittel' },
+  { wert: 'lebensmittel', text: 'Einkauf' },
   { wert: 'haushalt', text: 'Haushalt' },
   { wert: 'kleidung', text: 'Kleidung' },
   { wert: 'freizeit', text: 'Freizeit & Urlaub' },
-  { wert: 'auto', text: 'Auto & Mobilität' },
+  { wert: 'auto', text: 'Tanken & Auto' },
   { wert: 'gesundheit', text: 'Gesundheit & Pflege' },
   { wert: 'geschenke', text: 'Geschenke' },
   { wert: 'technik', text: 'Technik & Handy' },

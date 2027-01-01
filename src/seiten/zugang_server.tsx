@@ -22,6 +22,7 @@ export function ServerEinstellungen() {
   const zu = () => setFenster('');
   return (
     <div class="einzeln einstellungen-app">
+      <div class="kopfzeile"><div><h1>Einstellungen</h1></div></div>
       <div class="profil">
         <span class="avatar">{(ich.name || '?').slice(0, 1).toUpperCase()}</span>
         <span class="mitte"><b>{ich.name}</b><span class="grau klein">{ich.email}</span></span>

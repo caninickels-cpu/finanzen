@@ -136,8 +136,8 @@ export function Gemeinsam() {
       </div>
       <div class="ios-liste menue-liste">
         <MenueZeile href="#/gemeinsam/ausgaben" icon="euro" farbe="terra" titel="Ausgaben" rechts={euro(g.variabel)} />
-        <MenueZeile href="#/gemeinsam/fix" icon="wiederholen" farbe="sand" titel="Fixkosten" rechts={`${euro(g.fix)} im Monat`} />
-        <MenueZeile href="#/gemeinsam/konto" icon="bank" farbe="gruen" titel="Konto & Einzahlungen" rechts={g.einzahlung ? `${euro(g.einzahlung)} im Monat` : undefined} />
+        <MenueZeile href="#/gemeinsam/fix" icon="wiederholen" farbe="sand" titel="Fixkosten" rechts={euro(g.fix)} />
+        <MenueZeile href="#/gemeinsam/konto" icon="bank" farbe="gruen" titel="Konto" rechts={g.einzahlung ? euro(g.einzahlung) : undefined} />
       </div>
       {daten.firmen.length > 1 && <Aufteilung monat={monat} />}
     </>
@@ -166,7 +166,7 @@ export function GemeinsamKonto({ Beitrag }: { Beitrag: (p: { id: string; name: s
   return (
     <>
       <div class="kopfzeile"><div><a class="zurueck-link" href="#/gemeinsam"><Icon n="zurueck" groesse={16} /> Gemeinsam</a><h1>Konto & Einzahlungen</h1></div></div>
-      <h3 class="ios-gruppe">Monatliche Einzahlung</h3>
+      <h3 class="ios-gruppe">Einzahlung pro Monat</h3>
       <div class="ios-liste beitraege">
         {daten.firmen.map((f) => <Beitrag id={f.id} name={f.name} titel={f.name.split(' ')[0]} karte={false} />)}
         {!daten.firmen.length && <p class="grau" style="padding:14px 20px;margin:0">Noch keine Personen angelegt.</p>}
@@ -180,7 +180,7 @@ export function GemeinsamKonto({ Beitrag }: { Beitrag: (p: { id: string; name: s
               onLoeschen={async () => { await aktion('', () => daten.gemeinsameEinnahmeLoeschen(e.id)); rueckgaengig(`„${e.text}“ gelöscht`, () => aktion('', () => daten.gemeinsameEinnahmeSpeichern(e))); }} />
           ))}
         </div>
-      ) : <p class="leer-text">Noch keine. Über + → Einnahme → Gemeinsam.</p>}
+      ) : <p class="leer-text">Noch keine Einnahmen.</p>}
     </>
   );
 }

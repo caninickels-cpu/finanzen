@@ -1216,3 +1216,19 @@ label.check.einkauf .grau.klein{font-size:12.5px}
 .menue-liste .menue-zeile+.menue-zeile{border-top:0;box-shadow:inset 52px .5px 0 var(--karte),inset 0 .5px 0 var(--linie)}
 .menue-wert.plus{color:var(--gruen)!important}
 .ios-titel .punkt{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:1px}
+/* Aufgeräumt: nichts bricht um oder überlappt */
+.menue-zeile .feld-text{min-width:0}
+.menue-zeile .feld-text b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.menue-wert{flex:none;white-space:nowrap}
+.ios-text{min-width:0}
+.ios-rechts{flex:none}
+.zurueck-link+.kopfzeile,.zurueck-link+*>.kopfzeile:first-child{margin-top:0!important}
+main.app-inhalt .kopfzeile{margin-bottom:16px;align-items:flex-start}
+main.app-inhalt .kopfzeile h1{line-height:1.15}
+.zurueck-link{margin:0 0 4px}
+.einstellungen-app{max-width:none}
+.ios-liste.beitraege .beitrag-zeile .betrag{flex-direction:row;font-weight:500;color:var(--text2)}
+.ios-liste.beitraege .beitrag-zeile .mitte b{font-weight:500;font-size:16px}
+main.app-inhalt .kopfzeile{min-height:0}
+main.app-inhalt .einzeln.einstellungen-app{padding:0}
+.einstellungen-app .kopfzeile h1{margin:0}
