@@ -176,11 +176,13 @@ export function AbhakListe<T extends { id: string; text: string }>({ eintraege, 
 function AbhakZeile({ e, fertig, neben, haken, lang }: { e: { text: string }; fertig: boolean; neben?: preact.ComponentChildren; haken: () => void; lang: () => void }) {
   const druck = useLangDruck(lang);
   return (
-    <label class={`check einkauf ${fertig ? 'fertig' : ''}`} {...druck}>
-      <input type="checkbox" checked={fertig} onChange={haken} />
+    <div class={`check einkauf ${fertig ? 'fertig' : ''}`} {...druck}>
+      <button type="button" class="abhak-knopf" role="checkbox" aria-checked={fertig} aria-label={`${e.text} abhaken`} onClick={(ev) => { ev.stopPropagation(); haken(); }}>
+        <span class="abhak-punkt" />
+      </button>
       <span class="abhak-text">{e.text}</span>
       {neben}
-    </label>
+    </div>
   );
 }
 
