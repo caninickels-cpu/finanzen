@@ -2,7 +2,7 @@
 export interface ServerIch { name: string; email: string; rolle: 'admin' | 'betrachter' }
 export interface ServerStatus { server: true; eingerichtet: boolean; ich: ServerIch | null; daten: { owner: string; repo: string; branch: string } | null }
 
-export const NEUE_ADRESSE = 'https://cd-finanzen.netlify.app';
+export const NEUE_ADRESSE = 'https://cd-finanzen.vercel.app';
 /** Ziel des Umzugs (kostenloser Netlify-Tarif erlaubt die geschäftliche Nutzung) */
 
 export async function serverStatus(basis = '.'): Promise<ServerStatus | null> {

@@ -51,7 +51,7 @@ export default async function handler(req, res) {
       const konten = d.konten.length;
       try { if (d.token) { await githubPruefen(entsiegeln(d.token)); github = true; } } catch { github = false; }
       const alles = ok && github && konten > 0;
-      return res.status(alles ? 200 : 500).json({ speichern: ok, geheimnis: true, ort: aufNetlify() ? 'netlify' : 'lokal', github, benutzer: konten });
+      return res.status(alles ? 200 : 500).json({ speichern: ok, geheimnis: true, ort: aufNetlify() ? 'netlify' : process.env.VERCEL ? 'vercel' : 'lokal', github, benutzer: konten });
     }
     if (req.method !== 'POST' && !(req.method === 'GET' && aktion === 'konten')) throw new Fehler(405, 'Ungültige Anfrage.');
     if (req.method === 'POST' && !eigeneHerkunft(req, aktion === 'einrichten')) throw new Fehler(403, 'Ungültige Herkunft.');
