@@ -6,16 +6,16 @@ import type { Erkannt } from '../kern/belegerkennung';
 let ausstehend: File | null = null;
 
 /** Eintrag fürs „+“-Menü: öffnet direkt die Kamera, danach das Formular mit dem Foto */
-export function BelegSchnell({ ziel }: { ziel: string }) {
+export function BelegSchnell({ ziel, nurSymbol = false }: { ziel: string; nurSymbol?: boolean }) {
   return (
-    <label class="plus-foto">
+    <label class={`plus-foto ${nurSymbol ? 'nur-symbol' : ''}`} title="Beleg fotografieren" aria-label="Beleg fotografieren">
       <input type="file" accept="image/*" capture="environment" onChange={(e) => {
         const d = (e.target as HTMLInputElement).files?.[0];
         if (!d) return;
         ausstehend = d;
         location.hash = ziel;
       }} />
-      <Icon n="kamera" /> Beleg fotografieren
+      <Icon n="kamera" /> {!nurSymbol && 'Beleg fotografieren'}
     </label>
   );
 }

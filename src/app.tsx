@@ -11,11 +11,8 @@ import { ZugangSeite } from './seiten/zugang';
 import { Icon, type IconName } from './icons';
 import { Haushalt } from './seiten/haushalt';
 import { Privat } from './seiten/privat';
-import { SperrBildschirm } from './seiten/sperre';
-import { entsperren, istEntsperrt } from './kern/sperre';
-import { BelegSchnell } from './seiten/belegfeld';
-import { Start } from './seiten/start';
-import { PersonEinstellungen } from './seiten/person';
+import { BeitragZeile } from './seiten/privat';
+import { Bald, Gemeinsam, GemeinsamKonto, Notizen, SchnellBlatt, ZuhauseStart, useAugeGlobal } from './seiten/zuhause';
 
 const VERBINDUNG = 'rechnungen.verbindung';
 
@@ -56,10 +53,10 @@ export function App() {
   const [lade, setLade] = useState<string>();
   const [meldungen, setMeldungen] = useState<{ id: number; art: string; text: string }[]>([]);
   const [startFehler, setStartFehler] = useState<string>();
-  const [menuOffen, setMenuOffen] = useState(false);
   const [plusOffen, setPlusOffen] = useState(false);
-  const [, setEntsperrtTick] = useState(0);
-  useEffect(() => { setPlusOffen(false); }, [route]);
+  const [zeigen, augeUm] = useAugeGlobal();
+  // Schnell-Eintragen schließt beim Seitenwechsel; „?plus“ (App-Verknüpfung „Ausgabe“) öffnet es direkt
+  useEffect(() => { setPlusOffen(new URLSearchParams(route.split('?')[1] ?? '').has('plus')); }, [route]);
 
   const melde: AppKontext['melde'] = (art, text) => {
     const id = Date.now() + Math.random();
@@ -77,6 +74,8 @@ export function App() {
       const d = new Daten(gh, info.login);
       d.person = v === 'demo' ? 'Demo' : person;
       await d.laden();
+      // Eigenes privates Finanzbuch (nur das des angemeldeten Benutzers)
+      try { await d.privatHolen(v === 'demo'); } catch (e) { console.error(e); melde('warn', `Dein privates Finanzbuch konnte gerade nicht geladen werden: ${(e as Error).message}`); }
       // E-Mail des angemeldeten Benutzers = Absender beim Versand
       if (v !== 'demo' && !localStorage.getItem('finanzen.email')) {
         try {
@@ -198,131 +197,63 @@ export function App() {
     },
   };
 
-  const fd = daten.aktiv;
-  const [teil0, teil1] = route.split('?')[0].split('/').filter(Boolean);
-  const firmenSeite = ['privat', 'person'].includes(teil0 ?? '');
+  // Alte Adressen (Lesezeichen, App-Verknüpfungen) auf die neuen umlenken
+  const ALT: Record<string, string> = { '/haushalt': '/gemeinsam', '/haushalt/einkauf': '/einkauf', '/haushalt/monat': '/gemeinsam/ausgaben', '/haushalt/fix': '/gemeinsam/fix', '/person': '/privat' };
+  const [pfadRoh, abfrage] = route.split('?');
+  if (ALT[pfadRoh]) { location.replace(`#${ALT[pfadRoh]}${abfrage ? '?' + abfrage : ''}`); return null; }
+  const [teil0, teil1] = pfadRoh.split('/').filter(Boolean);
   let seite;
-  if (!teil0) seite = <Start />;
-  else if (teil0 === 'haushalt') seite = <Haushalt key={teil1 ?? 'start'} reiter={teil1} />;
-  else if (teil0 === 'zugang') seite = <ZugangSeite />;
-  else if (firmenSeite && !fd) seite = <Start />;
-  else if (teil0 === 'privat') seite = <Privat key={route} teil={teil1} />;
-  else if (teil0 === 'person') seite = <PersonEinstellungen />;
+  if (!teil0) seite = <ZuhauseStart />;
+  else if (teil0 === 'einkauf') { seite = <Haushalt key="einkauf" reiter="einkauf" />; }
+  else if (teil0 === 'notizen') { seite = <Notizen />; }
+  else if (teil0 === 'gemeinsam') {
+    if (!teil1) seite = <Gemeinsam />;
+    else if (teil1 === 'ausgaben') seite = <Haushalt key="monat" reiter="monat" />;
+    else if (teil1 === 'fix') seite = <Haushalt key="fix" reiter="fix" />;
+    else if (teil1 === 'konto') seite = <GemeinsamKonto Beitrag={BeitragZeile} />;
+    else if (teil1 === 'vertraege') seite = <Bald titel="Versicherungen & Briefe" icon="beleg" text="Verträge und wichtige Briefe an einem Ort – mit Erinnerung, bevor eine Kündigungsfrist abläuft." />;
+    else if (teil1 === 'auto') seite = <Bald titel="Auto & Tanken" icon="auto" text="Tankbelege, TÜV- und Service-Termine und was das Auto im Monat kostet." />;
+    else if (teil1 === 'haus') seite = <Bald titel="Haus" icon="haus" text="Handwerker, Wartungen und Zählerstände – damit nichts vergessen wird." />;
+    else seite = <div class="karte leer">Seite nicht gefunden.</div>;
+  }
+  else if (teil0 === 'privat') { seite = <Privat key={route} teil={teil1} />; }
+  else if (teil0 === 'zugang') { seite = <ZugangSeite />; }
   else seite = <div class="karte leer">Seite nicht gefunden.</div>;
 
-  const pfadJetzt = '/' + (teil0 ?? '') + ((teil0 === 'haushalt' || teil0 === 'privat') && teil1 ? '/' + teil1 : '');
-  const gesperrt = !!(firmenSeite && fd?.firma.sperre && !istEntsperrt(fd.firma.id));
-  if (firmenSeite && fd?.firma.sperre && !gesperrt) entsperren(fd.firma.id); // Aktivität verlängert die Entsperrung
-  if (gesperrt) seite = <SperrBildschirm weiter={() => setEntsperrtTick((t) => t + 1)} />;
-  const istAktiv = (pfad: string, auch: string[] = []) => [pfad, ...auch].includes(pfadJetzt);
-  const link = (pfad: string, icon: IconName, text: string, zahl?: number, auch?: string[]) => (
-    <a href={`#${pfad}`} class={istAktiv(pfad, auch) ? 'aktiv' : ''} onClick={() => setMenuOffen(false)}>
-      <Icon n={icon} /> {text} {zahl ? <span class="zahl">{zahl}</span> : null}
+  const bereich = !teil0 ? 'start' : teil0;
+  const tab = (pfad: string, icon: IconName, text: string, aktiv: boolean) => (
+    <a href={`#${pfad}`} class={`tab ${aktiv ? 'aktiv' : ''}`} aria-current={aktiv ? 'page' : undefined}>
+      <Icon n={icon} groesse={23} /><span>{text}</span>
     </a>
   );
-  const tab = (pfad: string, icon: IconName, text: string, auch?: string[]) => (
-    <a href={`#${pfad}`} class={`tab ${istAktiv(pfad, auch) && !menuOffen ? 'aktiv' : ''}`} onClick={() => { setMenuOffen(false); setPlusOffen(false); }}>
-      <Icon n={icon} groesse={24} /><span>{text}</span>
-    </a>
-  );
-  const bereichAktiv = !teil0 ? 'start' : teil0 === 'haushalt' ? 'haushalt' : firmenSeite ? fd?.firma.id : teil0;
+  const heuteText = new Date().toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
 
   return (
     <Ktx.Provider value={ktx}>
-      {daten.nurLesen && <style>{'.tableiste .plus,.neu-knopf,.plusblatt,.beleg-leiste,.kopfzeile .rechts .knopf,.bezahlt-knopf,.aktionsleiste{display:none!important}'}</style>}
-      <header class="oben">
-        <a class="marke" href="#/"><img class="app-symbol" src="./icon-192-cd.png" alt="" /><span>C&amp;D Finanzen</span></a>
-        {bereichAktiv !== 'start' && <a class="nachhause" href="#/"><Icon n="start" groesse={17} /> <span>Startseite</span></a>}
-        <a class={`zahnrad ${route.startsWith('/zugang') ? 'aktiv' : ''}`} href="#/zugang" title="App-Einstellungen" aria-label="App-Einstellungen"><Icon n="einstellungen" groesse={19} /><span>Einstellungen</span></a>
+      {daten.nurLesen && <style>{'.tableiste .plus,.schnellblatt,.beleg-leiste,.kopfzeile .rechts .knopf,.aktionsleiste{display:none!important}'}</style>}
+      <header class="kopf-app">
+        <a class="marke" href="#/" aria-label="Zur Startseite">
+          <img class="app-symbol" src="./icon-192-cd.png" alt="" />
+          <span class="marke-text"><b>{bereich === 'start' ? 'Zuhause' : 'C&D Finanzen'}</b><span>{heuteText}</span></span>
+        </a>
+        <div class="kopf-knoepfe">
+          {(bereich === 'start') && <button class={`rund-knopf ${zeigen ? 'an' : ''}`} onClick={augeUm} aria-pressed={zeigen} title={zeigen ? 'Beträge verbergen' : 'Beträge zeigen'} aria-label={zeigen ? 'Beträge verbergen' : 'Beträge zeigen'}>
+            <Icon n={zeigen ? 'auge' : 'augezu'} groesse={19} />
+          </button>}
+          <a class={`rund-knopf ${bereich === 'zugang' ? 'an' : ''}`} href="#/zugang" title="Einstellungen" aria-label="Einstellungen"><Icon n="einstellungen" groesse={19} /></a>
+        </div>
       </header>
       {daten.nurLesen && <div class="demo-zeile"><Icon n="auge" groesse={15} /> Nur ansehen – du bist als Betrachter angemeldet.</div>}
-      {daten.benutzer === 'demo' && <div class="demo-zeile">Demo-Modus – Daten nur in diesem Browser. <a onClick={() => { if (confirm('Demo beenden und Demo-Daten löschen?')) { DemoSpeicher.zuruecksetzen(); localStorage.removeItem(VERBINDUNG); location.reload(); } }}>Demo beenden</a></div>}
-      {teil0 === 'haushalt' ? (
-        <>
-          <div class={`schleier ${menuOffen ? 'an' : ''}`} onClick={() => setMenuOffen(false)} />
-          <div class="rahmen">
-            <aside class={`leiste-links ${menuOffen ? 'offen' : ''}`}>
-              <div class="firmenkopf">
-                <div class="logo"><Icon n="haus" groesse={18} /></div>
-                <b style="font-size:14.5px;flex:1;min-width:0">Zuhause</b>
-              </div>
-              <a class="knopf neu-knopf" href="#/haushalt/monat?neu=1" onClick={() => setMenuOffen(false)}><Icon n="plus" groesse={18} /> Ausgabe eintragen</a>
-              <nav>
-                <div class="navgruppe">{link('/haushalt', 'start', 'Übersicht')}</div>
-                <div class="navgruppe"><div class="titel">Gemeinsam</div>
-                  {link('/haushalt/einkauf', 'korb', 'Einkaufsliste', daten.haushalt.einkauf.filter((e) => !e.erledigt).length)}
-                  {link('/haushalt/monat', 'euro', 'Ausgaben')}
-                  {link('/haushalt/fix', 'wiederholen', 'Fixkosten')}
-                </div>
-              </nav>
-            </aside>
-            <main>{seite}</main>
-          </div>
-          <nav class="tableiste">
-            {tab('/haushalt', 'start', 'Übersicht')}
-            {tab('/haushalt/einkauf', 'korb', 'Einkauf')}
-            <button class={`tab plus ${plusOffen ? 'an' : ''}`} onClick={() => setPlusOffen(!plusOffen)} aria-label="Neu"><span><Icon n="plus" groesse={24} /></span></button>
-            {tab('/haushalt/monat', 'euro', 'Ausgaben')}
-            {tab('/haushalt/fix', 'wiederholen', 'Fixkosten')}
-          </nav>
-          {plusOffen && (
-            <>
-              <div class="schleier an" onClick={() => setPlusOffen(false)} />
-              <div class="plusblatt" onClick={(e) => { if (!(e.target as HTMLElement).closest('.plus-foto')) setPlusOffen(false); }}>
-                <a href="#/haushalt/einkauf?neu=1"><Icon n="korb" /> Auf die Einkaufsliste</a>
-                <a href="#/haushalt/monat?neu=1"><Icon n="euro" /> Ausgabe eintragen</a>
-                <BelegSchnell ziel="/haushalt/monat?neu=1&foto=1" />
-                <a href="#/haushalt/fix?neu=1"><Icon n="wiederholen" /> Fixkosten anlegen</a>
-              </div>
-            </>
-          )}
-        </>
-      ) : firmenSeite && fd ? (
-        <>
-          <div class={`schleier ${menuOffen ? 'an' : ''}`} onClick={() => setMenuOffen(false)} />
-          <div class={`rahmen ${gesperrt ? 'gesperrt' : ''}`}>
-            <aside class={`leiste-links ${menuOffen ? 'offen' : ''}`}>
-              <div class="firmenkopf">
-                <div class="logo">{fd.firma.name.trim().charAt(0).toUpperCase()}</div>
-                <b style="font-size:14.5px;flex:1;min-width:0">{fd.firma.name}</b>
-              </div>
-              <a class="knopf neu-knopf" href="#/privat/ausgaben?neu=1" onClick={() => setMenuOffen(false)}><Icon n="plus" groesse={18} /> Ausgabe eintragen</a>
-              <nav>
-                <div class="navgruppe">{link('/privat', 'start', 'Übersicht')}</div>
-                <div class="navgruppe"><div class="titel">Privat</div>
-                  {link('/privat/einnahmen', 'eingang', 'Einnahmen')}
-                  {link('/privat/ausgaben', 'euro', 'Ausgaben')}
-                  {link('/privat/fix', 'wiederholen', 'Fixkosten')}
-                </div>
-                <div class="navgruppe">{link('/person', 'einstellungen', 'Name & PIN')}</div>
-              </nav>
-            </aside>
-            <main>{seite}</main>
-          </div>
-          {gesperrt ? null : (
-          <nav class="tableiste">
-            {tab('/privat', 'start', 'Übersicht')}
-            {tab('/privat/einnahmen', 'eingang', 'Einnahmen')}
-            <button class={`tab plus ${plusOffen ? 'an' : ''}`} onClick={() => setPlusOffen(!plusOffen)} aria-label="Neu"><span><Icon n="plus" groesse={24} /></span></button>
-            {tab('/privat/ausgaben', 'euro', 'Ausgaben')}
-            <button class={`tab ${menuOffen ? 'aktiv' : ''}`} onClick={() => { setPlusOffen(false); setMenuOffen(!menuOffen); }}><Icon n="mehr" groesse={24} stil="stroke-width:2" /><span>Mehr</span></button>
-          </nav>
-          )}
-          {plusOffen && (
-            <>
-              <div class="schleier an" onClick={() => setPlusOffen(false)} />
-              <div class="plusblatt" onClick={(e) => { if (!(e.target as HTMLElement).closest('.plus-foto')) setPlusOffen(false); }}>
-                <BelegSchnell ziel="/privat/ausgaben?neu=1&foto=1" />
-                <a href="#/privat/ausgaben?neu=1"><Icon n="euro" /> Ausgabe eintragen</a>
-                <a href="#/privat/einnahmen?neu=1"><Icon n="eingang" /> Einnahme eintragen</a>
-                <a href="#/privat/fix?neu=1"><Icon n="wiederholen" /> Fixkosten anlegen</a>
-              </div>
-            </>
-          )}
-        </>
-      ) : (
-        <main class="breit">{seite}</main>
-      )}
+      {daten.benutzer === 'demo' && <div class="demo-zeile">Demo-Modus – Daten nur in diesem Browser. <a onClick={() => { if (confirm('Demo beenden und Demo-Daten löschen?')) { DemoSpeicher.zuruecksetzen(); localStorage.removeItem('finanzen.demo.privat'); localStorage.removeItem(VERBINDUNG); location.reload(); } }}>Demo beenden</a></div>}
+      <main class="app-inhalt" key={bereich}>{seite}</main>
+      <nav class="tableiste" aria-label="Hauptmenü">
+        {tab('/', 'start', 'Zuhause', bereich === 'start' || bereich === 'notizen')}
+        {tab('/einkauf', 'korb', 'Einkauf', bereich === 'einkauf')}
+        <button class={`tab plus ${plusOffen ? 'an' : ''}`} onClick={() => setPlusOffen(!plusOffen)} aria-label="Schnell eintragen" aria-expanded={plusOffen}><span><Icon n="plus" groesse={24} /></span></button>
+        {tab('/gemeinsam', 'gemeinsam', 'Gemeinsam', bereich === 'gemeinsam')}
+        {tab('/privat', 'person', 'Privat', bereich === 'privat')}
+      </nav>
+      {plusOffen && <SchnellBlatt schliessen={() => setPlusOffen(false)} />}
       <div class="meldungen">
         {meldungen.map((m) => (
           <div class={`meldung ${m.art}`} key={m.id} onClick={() => setMeldungen((x) => x.filter((y) => y.id !== m.id))}>{m.text}</div>

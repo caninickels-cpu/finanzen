@@ -38,7 +38,6 @@ export interface Firma {
   /** Gespeicherte Produkte/Leistungen zum schnellen Einfügen in Rechnungen und Angebote */
   produkte?: Produkt[];
   /** Optionale PIN für diesen Personen-Bereich */
-  sperre?: import('./sperre').Sperre;
   mail?: MailEinstellung;
   /** Briefkopf: Zeile unter dem Logo/Namen oben rechts, z. B. "Fotografie · Bildbearbeitung" */
   kopfzeile?: string;

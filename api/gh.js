@@ -10,6 +10,8 @@ export default async function handler(req, res) {
     const pfad = new URL(req.url, 'https://x').searchParams.get('pfad') || '';
     if (!pfad.startsWith('/') || pfad.includes('..') || !ERLAUBT.some((p) => pfad === p || pfad.startsWith(p + '/') || pfad.startsWith(p + '?')))
       throw new Fehler(403, 'Nicht erlaubt.');
+    // Private Finanzbücher gehören nicht ins gemeinsame Repository – der Weg dorthin ist gesperrt
+    if (/privat\.json/i.test(decodeURIComponent(pfad))) throw new Fehler(403, 'Nicht erlaubt.');
     if (req.method !== 'GET' && !eigeneHerkunft(req)) throw new Fehler(403, 'Ungültige Herkunft.');
     const a = await angemeldet(req, req.method === 'GET');
     if (!a) throw new Fehler(401, 'Bitte neu anmelden.');

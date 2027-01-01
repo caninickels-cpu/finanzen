@@ -11,20 +11,19 @@ import { KonfliktFehler, type Speicher } from './github';
 import type { Firma } from '../kern/typen';
 import type { Beitrag, EinkaufEintrag, Fixkosten, HaushaltAusgabe } from '../kern/haushalt';
 import { LEERES_BUCH, type PrivatArt, type PrivatBuch, type PrivatBuchung } from '../kern/privat';
+import { privatLaden, privatSpeichern, type PrivatStand } from './privatbuch';
 
 export interface HaushaltDaten {
   fixkosten: Fixkosten[];
   ausgaben: HaushaltAusgabe[];
   einkauf: EinkaufEintrag[];
   beitraege: Beitrag[];
+  notizen: Notiz[];
 }
 
-export interface FirmenDaten {
-  /** Personen-Bereich (Name, PIN) – technisch weiter unter firmen/<id>/ gespeichert */
-  firma: Firma;
-  /** Privates Finanzbuch der Person */
-  privat: PrivatBuch;
-}
+/** Gemeinsame Notiz oder Aufgabe (für beide sichtbar) */
+export interface Notiz { id: string; text: string; erledigt: boolean; faellig?: string; von?: string; zeit: string }
+
 
 export function neueId(): string {
   return crypto.randomUUID().replace(/-/g, '').slice(0, 10);
@@ -42,10 +41,6 @@ export function plusTage(iso: string, tage: number): string {
 }
 
 
-const merkzettel = {
-  get: (k: string) => { try { return globalThis.localStorage?.getItem(k) ?? undefined; } catch { return undefined; } },
-  set: (k: string, v: string) => { try { globalThis.localStorage?.setItem(k, v); } catch { /* egal */ } },
-};
 
 // Unsichtbare Steuerzeichen (z. B. aus PDFs kopiert) werden beim Speichern entfernt – sie machen sonst Texte kaputt
 const STEUERZEICHEN = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g;
@@ -56,8 +51,10 @@ type Aenderung = { dateien: { pfad: string; inhalt: string | Uint8Array }[]; loe
 
 export class Daten {
   firmen: Firma[] = [];
-  aktiv?: FirmenDaten;
-  haushalt: HaushaltDaten = { fixkosten: [], ausgaben: [], einkauf: [], beitraege: [] };
+  haushalt: HaushaltDaten = { fixkosten: [], ausgaben: [], einkauf: [], beitraege: [], notizen: [] };
+  /** Eigenes privates Finanzbuch (nur das des angemeldeten Benutzers) */
+  privat: PrivatBuch = { ...LEERES_BUCH };
+  privatStand?: PrivatStand;
   private dateien = new Map<string, string>();
   kopf = '';
   person = '';
@@ -71,24 +68,21 @@ export class Daten {
   }
 
   /** Lädt Firmenliste (und die aktive Firma). */
-  async laden(firmaId?: string): Promise<void> {
+  async laden(): Promise<void> {
     const { sha, dateien } = await this.gh.alleDateien();
     this.kopf = sha;
     this.dateien = dateien;
+    // Personen (Name) – für die Einzahlungen aufs gemeinsame Konto
     const pfade = [...dateien.keys()].filter((p) => /^firmen\/[^/]+\/firma\.json$/.test(p));
     this.firmen = (await Promise.all(pfade.map((p) => this.jsonLesen(p)))).sort((a, b) => a.name.localeCompare(b.name, 'de'));
-    const id = firmaId ?? this.aktiv?.firma.id ?? merkzettel.get('rechnungen.firma') ?? this.firmen[0]?.id;
-    const firma = this.firmen.find((f) => f.id === id) ?? this.firmen[0];
-    const [aktiv, fixkosten, ausgaben, einkauf, beitraege] = await Promise.all([
-      firma ? this.firmaLaden(firma) : Promise.resolve(undefined),
+    const [fixkosten, ausgaben, einkauf, beitraege, notizen] = await Promise.all([
       this.jsonLesen('haushalt/fixkosten.json'),
       this.jsonLesen('haushalt/ausgaben.json'),
       this.jsonLesen('haushalt/einkauf.json'),
       this.jsonLesen('haushalt/beitraege.json'),
+      this.jsonLesen('haushalt/notizen.json'),
     ]);
-    this.aktiv = aktiv;
-    this.haushalt = { fixkosten: fixkosten ?? [], ausgaben: ausgaben ?? [], einkauf: einkauf ?? [], beitraege: beitraege ?? [] };
-    if (firma) merkzettel.set('rechnungen.firma', firma.id);
+    this.haushalt = { fixkosten: fixkosten ?? [], ausgaben: ausgaben ?? [], einkauf: einkauf ?? [], beitraege: beitraege ?? [], notizen: notizen ?? [] };
   }
 
   /** Kleine Einstellungsdateien im (privaten) Daten-Repository, z. B. einstellungen/benutzer.json */
@@ -102,11 +96,6 @@ export class Daten {
   }
 
 
-  /** Personen-Bereich laden: genutzt wird nur noch das private Finanzbuch (die Firmenteile gibt es nicht mehr) */
-  private async firmaLaden(firma: Firma): Promise<FirmenDaten> {
-    const privat: PrivatBuch = { ...LEERES_BUCH, ...((await this.jsonLesen(`firmen/${firma.id}/privat.json`)) ?? {}) };
-    return { firma, privat };
-  }
 
   /** Führt eine Änderung als einen Commit aus; bei Konflikt mit frischem Stand bis zu 3x wiederholen. */
   /** Änderungen nacheinander ausführen (z. B. mehrere schnell eingetippte Einkäufe) */
@@ -138,30 +127,6 @@ export class Daten {
       }
     }
     throw letzter;
-  }
-
-  private fid(): string {
-    if (!this.aktiv) throw new Error('Keine Firma ausgewählt.');
-    return this.aktiv.firma.id;
-  }
-
-  // ------------------------------------------------------------- Firmen ----
-  async firmaSpeichern(f: Firma, logo?: { bytes: Uint8Array; typ: 'png' | 'jpg' } | null): Promise<void> {
-    const neu = !this.firmen.some((x) => x.id === f.id);
-    const b = `firmen/${f.id}`;
-    await this.transaktion(`${neu ? 'Firma angelegt' : 'Firmendaten geändert'}: ${f.name}`, async () => {
-      const dateien: Aenderung['dateien'] = [{ pfad: `${b}/firma.json`, inhalt: json(f) }];
-      const loeschen: string[] = [];
-      if (logo) {
-        dateien.push({ pfad: `${b}/logo.${logo.typ}`, inhalt: logo.bytes });
-        const anderer = `${b}/logo.${logo.typ === 'png' ? 'jpg' : 'png'}`;
-        if (this.dateien.has(anderer)) loeschen.push(anderer);
-      } else if (logo === null) {
-        for (const t of ['png', 'jpg']) if (this.dateien.has(`${b}/logo.${t}`)) loeschen.push(`${b}/logo.${t}`);
-      }
-      return { dateien, loeschen };
-    });
-    await this.laden(f.id);
   }
 
   // ---------------------------------------------------------- Haushalt ----
@@ -202,18 +167,40 @@ export class Daten {
       [...l.filter((b) => b.id !== id), ...(betragCent > 0 ? [{ id, name, betragCent }] : [])].sort((a, b) => a.name.localeCompare(b.name, 'de')));
   }
 
+  async notizenAendern(nachricht: string, fn: (liste: Notiz[]) => Notiz[]): Promise<void> {
+    await this.haushaltAendern(`Notizen: ${nachricht}`, 'notizen', fn);
+  }
+
   async einkaufAendern(nachricht: string, fn: (liste: EinkaufEintrag[]) => EinkaufEintrag[]): Promise<void> {
     await this.haushaltAendern(`Einkaufsliste: ${nachricht}`, 'einkauf', fn);
   }
 
   // ---------------------------------------------------- Privatbuch ----
-  async privatAendern(nachricht: string, fn: (b: PrivatBuch) => PrivatBuch): Promise<void> {
-    const fd = this.aktiv!;
-    const pfad = `firmen/${fd.firma.id}/privat.json`;
-    await this.transaktion(`Privat ${fd.firma.name}: ${nachricht}`, async (lesen) => {
-      const buch: PrivatBuch = { ...LEERES_BUCH, ...((await lesen(pfad)) ?? {}) };
-      return { dateien: [{ pfad, inhalt: json(fn(buch)) }] };
-    });
+  /** Eigenes Finanzbuch vom Server holen (einmal beim Start) */
+  async privatHolen(demo: boolean): Promise<void> {
+    this.privatStand = await privatLaden(demo, this.person);
+    this.privat = this.privatStand.buch;
+  }
+  get personId(): string { return this.privatStand?.personId ?? 'ich'; }
+  get personName(): string { return this.privatStand?.personName || this.person; }
+
+  async privatAendern(_nachricht: string, fn: (b: PrivatBuch) => PrivatBuch): Promise<void> {
+    if (this.nurLesen) throw new Error('Du bist als Betrachter angemeldet und kannst nur ansehen, nichts ändern.');
+    const demo = this.benutzer === 'demo';
+    for (let versuch = 0; versuch < 2; versuch++) {
+      if (!this.privatStand) await this.privatHolen(demo);
+      const neu = fn({ ...LEERES_BUCH, ...this.privat });
+      try {
+        const version = await privatSpeichern(demo, this.privatStand!, neu);
+        this.privatStand = { ...this.privatStand!, buch: neu, version };
+        this.privat = neu;
+        return;
+      } catch (e) {
+        // Auf einem anderen Gerät geändert: frisch holen und die Änderung darauf noch einmal anwenden
+        if (!(e as { konflikt?: boolean }).konflikt || versuch) throw e;
+        await this.privatHolen(demo);
+      }
+    }
   }
 
   async privatBuchungSpeichern(art: PrivatArt, x: PrivatBuchung): Promise<void> {
@@ -240,19 +227,4 @@ export class Daten {
   async privatFixLoeschen(id: string): Promise<void> {
     await this.privatAendern('Fixkosten gelöscht', (b) => ({ ...b, fixkosten: b.fixkosten.filter((y) => y.id !== id) }));
   }
-
-  /** Abgelegte Fassungen der Verfahrensdokumentation (neueste zuerst) */
-  get verfahrensdokus(): string[] {
-    return [...this.dateien.keys()].filter((p) => p.startsWith('verfahrensdoku/')).sort().reverse();
-  }
-
-  // ---------- Google Drive ----------
-  drive?: { url: string; schluessel: string };
-
-  /** Gesamtes Archiv der aktiven Firma als Dateiliste (für den Export). */
-  archivPfade(): string[] {
-    const b = `firmen/${this.fid()}/`;
-    return [...this.dateien.keys()].filter((p) => p.startsWith(b)).sort();
-  }
-
 }

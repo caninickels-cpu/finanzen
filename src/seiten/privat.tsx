@@ -21,14 +21,13 @@ export function Privat({ teil }: { teil?: string }) {
 // ---------------------------------------------------------------- Übersicht
 function PrivatUebersicht() {
   const { daten } = useApp();
-  const fd = daten.aktiv!;
-  const b = fd.privat;
+  const b = daten.privat;
   const [monat, setMonat] = useState(heute().slice(0, 7));
   const ein = b.einnahmen.filter((x) => x.datum.startsWith(monat));
   const aus = b.ausgaben.filter((x) => x.datum.startsWith(monat));
   const summe = (l: PrivatBuchung[]) => l.reduce((s, x) => s + x.betragCent, 0);
   const fix = b.fixkosten.reduce((s, f) => s + proMonat(f), 0);
-  const anteil = daten.haushalt.beitraege.find((x) => x.id === fd.firma.id)?.betragCent ?? 0;
+  const anteil = daten.haushalt.beitraege.find((x) => x.id === daten.personId)?.betragCent ?? 0;
   const einnahmen = summe(ein);
   const ausgaben = summe(aus) + fix + anteil;
   const uebrig = einnahmen - ausgaben;
@@ -38,10 +37,10 @@ function PrivatUebersicht() {
     ...(anteil ? [{ text: 'Beitrag Zuhause', wert: anteil, klasse: 'haus' }] : []),
     ...proKat.map((k, i) => ({ text: k.text, wert: k.wert, klasse: ['einkauf', 'sonstiges', 'p3', 'p4', 'p5', 'p6', 'p7', 'p8'][i] })),
   ];
-  const vorname = fd.firma.inhaber?.split(' ')[0] || fd.firma.name.split(' ')[0];
+  const vorname = daten.personName.split(' ')[0];
   return (
     <>
-      <div class="kopfzeile"><div><h1>Privat</h1><p class="unter">{vorname}s privates Finanzbuch</p></div></div>
+      <div class="kopfzeile"><div><h1>Privat</h1><p class="unter"><Icon n="schloss" groesse={13} /> {vorname ? `${vorname}s Finanzbuch · ` : ''}nur für dich sichtbar</p></div></div>
       <div class="monatswahl">
         <button class="knopf text" onClick={() => setMonat(monatVerschieben(monat, -1))} aria-label="Vormonat"><Icon n="pfeil" groesse={18} stil="transform:rotate(180deg)" /></button>
         <b>{monatsName(monat)}</b>
@@ -71,8 +70,7 @@ function PrivatUebersicht() {
 // ------------------------------------------------------ Einnahmen/Ausgaben
 function Buchungen({ art }: { art: PrivatArt }) {
   const { daten, aktion } = useApp();
-  const fd = daten.aktiv!;
-  const alle = art === 'einnahme' ? fd.privat.einnahmen : fd.privat.ausgaben;
+  const alle = art === 'einnahme' ? daten.privat.einnahmen : daten.privat.ausgaben;
   const [monat, setMonat] = useState(heute().slice(0, 7));
   const [bearb, setBearb] = useState<PrivatBuchung | null>(neuGewuenscht() ? leer(art) : null);
   const liste = alle.filter((x) => x.datum.startsWith(monat));
@@ -112,10 +110,9 @@ const leer = (art: PrivatArt): PrivatBuchung => {
 
 function BuchungForm({ art, x: start, schliessen }: { art: PrivatArt; x: PrivatBuchung; schliessen: (datum?: string) => void }) {
   const { daten, aktion, melde } = useApp();
-  const fd = daten.aktiv!;
   const [x, setX] = useState(start);
   const [betrag, setBetrag] = useState(start.betragCent ? euro(start.betragCent, false) : '');
-  const vorhanden = (art === 'einnahme' ? fd.privat.einnahmen : fd.privat.ausgaben).some((y) => y.id === start.id);
+  const vorhanden = (art === 'einnahme' ? daten.privat.einnahmen : daten.privat.ausgaben).some((y) => y.id === start.id);
   const kats = art === 'einnahme' ? EINNAHME_KATEGORIEN : AUSGABE_KATEGORIEN;
   return (
     <form class="karte" onSubmit={async (e) => {
@@ -151,9 +148,8 @@ function BuchungForm({ art, x: start, schliessen }: { art: PrivatArt; x: PrivatB
 // ---------------------------------------------------------------- Fixkosten
 function PrivatFix() {
   const { daten } = useApp();
-  const fd = daten.aktiv!;
   return (
-    <FixkostenListe liste={fd.privat.fixkosten} speichern={(f: Fixkosten) => daten.privatFixSpeichern(f)} loeschen={(id) => daten.privatFixLoeschen(id)}
+    <FixkostenListe liste={daten.privat.fixkosten} speichern={(f: Fixkosten) => daten.privatFixSpeichern(f)} loeschen={(id) => daten.privatFixLoeschen(id)}
       unter="Handy, Versicherungen, Abos, Kredit, Sparplan …" extra={<BeitragZeile />} />
   );
 }
@@ -161,8 +157,8 @@ function PrivatFix() {
 /** „Fürs Zuhause“: schlichte Zeile mit Betrag – Tippen öffnet ein kleines Fenster zum Ändern */
 export function BeitragZeile({ id, name, titel, karte = true }: { id?: string; name?: string; titel?: string; karte?: boolean }) {
   const { daten } = useApp();
-  const fid = id ?? daten.aktiv!.firma.id;
-  const fname = name ?? daten.aktiv!.firma.name;
+  const fid = id ?? daten.personId;
+  const fname = name ?? daten.personName;
   const jetzt = daten.haushalt.beitraege.find((x) => x.id === fid)?.betragCent ?? 0;
   const [offen, setOffen] = useState(false);
   return (

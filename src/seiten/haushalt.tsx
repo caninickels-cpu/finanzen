@@ -22,70 +22,13 @@ function useFokus<T extends HTMLElement>(an: boolean) {
 
 export function Haushalt({ reiter }: { reiter?: string }) {
   if (reiter === 'einkauf') return <><Kopf titel="Einkaufsliste" unter="Was ihr beide noch besorgen wollt" /><Einkaufsliste /></>;
-  if (reiter === 'monat') return <Monat />;
-  if (reiter === 'fix') return <ZuhauseFix />;
-  return <ZuhauseUebersicht />;
+  if (reiter === 'monat') return <><ZurueckGemeinsam /><Monat /></>;
+  return <><ZurueckGemeinsam /><ZuhauseFix /></>;
 }
+const ZurueckGemeinsam = () => <a class="zurueck-link" href="#/gemeinsam"><Icon n="zurueck" groesse={16} /> Gemeinsam</a>;
 
 function Kopf({ titel, unter, rechts }: { titel: string; unter?: string; rechts?: preact.ComponentChildren }) {
   return <div class="kopfzeile"><div><h1>{titel}</h1>{unter && <p class="unter">{unter}</p>}</div>{rechts && <div class="rechts">{rechts}</div>}</div>;
-}
-
-// ------------------------------------------------------------- Übersicht ----
-function ZuhauseUebersicht() {
-  const { daten } = useApp();
-  const h = daten.haushalt;
-  const monat = heute().slice(0, 7);
-  const fix = h.fixkosten.reduce((s, f) => s + proMonat(f), 0);
-  const imMonat = h.ausgaben.filter((a) => a.datum.startsWith(monat));
-  const proArt = (a: AusgabeArt) => imMonat.filter((x) => x.art === a).reduce((s, x) => s + x.betragCent, 0);
-  const variabel = imMonat.reduce((s, x) => s + x.betragCent, 0);
-  const offen = h.einkauf.filter((e) => !e.erledigt);
-  const teile = [
-    { text: 'Fixkosten', wert: fix, klasse: 'fix' },
-    ...AUSGABE_ARTEN.map((a) => ({ text: a.text, wert: proArt(a.wert), klasse: a.wert })),
-  ];
-  const gesamt = fix + variabel;
-  const stunde = new Date().getHours();
-  const gruss = stunde < 11 ? 'Guten Morgen' : stunde < 18 ? 'Hallo ihr zwei' : 'Guten Abend';
-  const letzte = [...h.ausgaben].sort((a, b) => b.datum.localeCompare(a.datum)).slice(0, 5);
-  // Gemeinsames Konto: Einzahlungen beider minus Fixkosten und Ausgaben
-  const einzahlung = h.beitraege.reduce((s, b) => s + b.betragCent, 0);
-  const uebrig = einzahlung - gesamt;
-  return (
-    <>
-      <Kopf titel={gruss} unter={`Zuhause · ${monatsName(monat)}`} />
-      <div class={`karte uebrig ${uebrig < 0 ? 'minus' : ''}`}>
-        <span class="lbl">Gemeinsames Konto · übrig im {monatsName(monat).split(' ')[0]}</span>
-        <b>{einzahlung ? euro(uebrig) : euro(-gesamt)}</b>
-        {gesamt > 0 && <div class="anteil-balken" style="margin:14px 0 8px">
-          {teile.filter((t) => t.wert > 0).map((t) => <span class={`teil ${t.klasse}`} style={{ flex: t.wert }} title={`${t.text}: ${euro(t.wert)}`} />)}
-        </div>}
-        <div class="zeilen">
-          <a href="#/haushalt/fix"><span><span class="punkt fix" /> Fixkosten</span><b>− {euro(fix)}</b></a>
-          <a href="#/haushalt/monat"><span><span class="punkt einkauf" /> Ausgaben</span><b>− {euro(variabel)}</b></a>
-        </div>
-        <div class="einzahlungen">
-          <span class="lbl">Einzahlungen</span>
-          {daten.firmen.map((f) => <BeitragZeile karte={false} id={f.id} name={f.name} titel={f.name.split(' ')[0]} />)}
-        </div>
-      </div>
-
-      <div class="zwei">
-        <a class="karte mini-karte" href="#/haushalt/einkauf">
-          <div class="leiste" style="margin:0 0 8px"><h2 style="margin:0">Einkaufsliste</h2><span class="rechts grau klein">{offen.length} offen ›</span></div>
-          {offen.length ? offen.slice(0, 5).map((e) => <div class="mini-zeile"><span class="punkt-leer" />{e.text}</div>)
-            : <p class="grau" style="margin:0">Alles da.</p>}
-          {offen.length > 5 && <div class="hilfe" style="margin-top:6px">+ {offen.length - 5} weitere</div>}
-        </a>
-        <a class="karte mini-karte" href="#/haushalt/monat">
-          <div class="leiste" style="margin:0 0 8px"><h2 style="margin:0">Letzte Ausgaben</h2><span class="rechts grau klein">Alle ›</span></div>
-          {letzte.length ? letzte.map((a) => <div class="mini-zeile"><span style="flex:1">{a.wofuer}<span class="grau klein"> · {datum(a.datum)}</span></span><b>{euro(a.betragCent)}</b></div>)
-            : <p class="grau" style="margin:0">Noch keine Ausgaben.</p>}
-        </a>
-      </div>
-    </>
-  );
 }
 
 function Einkaufsliste() {
@@ -192,7 +135,7 @@ function Monat() {
       </div>
       <div class="summen-chips">
         {AUSGABE_ARTEN.map((a) => <span><span class={`punkt ${a.wert}`} />{a.text} <b>{euro(proArt(a.wert))}</b></span>)}
-        <a href="#/haushalt/fix"><span class="punkt fix" />Fixkosten <b>{euro(fix)}</b></a>
+        <a href="#/gemeinsam/fix"><span class="punkt fix" />Fixkosten <b>{euro(fix)}</b></a>
       </div>
 
       {formOffen && <form class="karte" onSubmit={async (e) => {
