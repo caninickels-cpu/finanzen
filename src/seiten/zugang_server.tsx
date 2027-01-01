@@ -6,6 +6,7 @@ import { Icon, type IconName } from '../icons';
 import { konto, type ServerIch } from '../speicher/server';
 import { SCHLUESSEL_LINK } from '../speicher/zugang';
 import { Passwort } from './passwort';
+import { Zeile } from '../ui';
 
 type Fenster = '' | 'einladen' | 'pw' | 'weg' | 'schluessel';
 
@@ -26,22 +27,21 @@ export function ServerEinstellungen() {
         <span class="mitte"><b>{ich.name}</b><span class="grau klein">{ich.email}</span></span>
         <span class={`rolle-chip ${admin ? 'admin' : ''}`}>{admin ? 'Admin' : 'Betrachter'}</span>
       </div>
-      <h2 class="abschnitt">Benutzer</h2>
-      <div class={`admin-kacheln ${admin ? 'drei' : 'zwei'}`}>
-        {admin && <Kachel icon="plus" titel="Person einladen" text="Code zum Registrieren" onClick={() => setFenster('einladen')} />}
-        <Kachel icon="schloss" titel="Passwort ändern" text="Für dich selbst" onClick={() => setFenster('pw')} />
-        {admin && <Kachel icon="kreuz" titel="Benutzer entfernen" text={`${liste.length} registriert`} onClick={() => setFenster('weg')} />}
+      <h3 class="ios-gruppe">Benutzer</h3>
+      <div class="ios-liste">
+        {admin && <Zeile titel="Person einladen" unter="Code zum Registrieren erstellen" onTipp={() => setFenster('einladen')} />}
+        <Zeile titel="Passwort ändern" onTipp={() => setFenster('pw')} />
+        {admin && <Zeile titel="Benutzer verwalten" unter={liste.map((b) => b.name).join(', ')} rechts={String(liste.length)} onTipp={() => setFenster('weg')} />}
       </div>
-      {liste.length > 0 && <div class="benutzer-liste">{liste.map((b) => <span class="benutzer-chip"><b>{b.name}</b> · {b.email}{b.rolle === 'betrachter' ? ' · nur lesen' : ''}</span>)}</div>}
-      <div class="admin-fuss">
-        <button type="button" class="knopf zweit" onClick={async () => { schnappschussLoeschen(); await konto('abmelden', {}).catch(() => undefined); location.hash = '#/'; location.reload(); }}><Icon n="schloss" groesse={16} /> Abmelden</button>
+      <div class="ios-liste">
+        <button type="button" class="ios-aktion rot" onClick={async () => { schnappschussLoeschen(); await konto('abmelden', {}).catch(() => undefined); location.hash = '#/'; location.reload(); }}>Abmelden</button>
       </div>
       {admin && <details class="erweitert"><summary>Erweitert</summary>
         <p class="hilfe"><a onClick={() => setFenster('schluessel')}>GitHub-Zugang des Servers</a> – nur nötig, falls er einmal erneuert werden muss.</p>
       </details>}
       {fenster === 'einladen' && <Blatt titel="Person einladen" zu={zu}><Einladen /></Blatt>}
       {fenster === 'pw' && <Blatt titel="Passwort ändern" zu={zu}><PasswortAendern fertig={zu} /></Blatt>}
-      {fenster === 'weg' && <Blatt titel="Benutzer entfernen" zu={zu}><Entfernen liste={liste.filter((b) => b.email !== ich.email)} fertig={() => { zu(); laden(); }} /></Blatt>}
+      {fenster === 'weg' && <Blatt titel="Benutzer verwalten" zu={zu}><Entfernen liste={liste.filter((b) => b.email !== ich.email)} fertig={() => { zu(); laden(); }} /></Blatt>}
       {fenster === 'schluessel' && <Blatt titel="GitHub-Zugang des Servers" zu={zu}><Schluessel fertig={zu} /></Blatt>}
     </div>
   );

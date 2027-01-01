@@ -8,11 +8,24 @@ import {
 import { heute, neueId } from '../speicher/daten';
 import type { EinkaufEintrag } from '../kern/haushalt';
 import { Icon } from '../icons';
-import { datum } from '../ui';
+import { Zeile, datumKurz } from '../ui';
 import { BelegFeld } from './belegfeld';
 import { BeitragZeile } from './privat';
 import { Spruch } from './zuhause';
 import { GELD_KATEGORIEN } from '../kern/haushalt';
+
+const katVon = (x: { kategorie?: string; art: string }) => x.kategorie ?? (x.art === 'haus' ? 'haushalt' : x.art);
+
+/** Schlanke Monatsauswahl: ‹ Januar 2027 › */
+export function MonatsWahl({ monat, setMonat, summe }: { monat: string; setMonat: (m: string) => void; summe?: number }) {
+  return (
+    <div class="monatswahl">
+      <button type="button" onClick={() => setMonat(monatVerschieben(monat, -1))} aria-label="Vormonat"><Icon n="zurueck" groesse={17} /></button>
+      <b>{monatsName(monat)}{summe !== undefined && <span> · {euro(summe)}</span>}</b>
+      <button type="button" onClick={() => setMonat(monatVerschieben(monat, 1))} aria-label="Nächster Monat"><Icon n="pfeil" groesse={17} /></button>
+    </div>
+  );
+}
 
 function teilungText(a: { kategorie?: string; art: string }, personen: unknown[]): string {
   return personen.length > 1 && (a.kategorie ?? a.art) === 'einkauf' ? 'halb/halb' : '';
@@ -82,8 +95,7 @@ function Einkaufsliste() {
   return (
     <div style="max-width:640px">
       <form class="karte" style="display:flex;gap:10px;padding:14px" onSubmit={async (e) => { e.preventDefault(); const t = text; setText(''); await hinzufuegen([t]); }}>
-        <input type="text" value={text} onInput={(e) => setText((e.target as HTMLInputElement).value)} placeholder="Was fehlt? z. B. Hafermilch" style="flex:1" aria-label="Neuer Artikel" ref={feld} />
-        <button class="knopf" disabled={!text.trim()} aria-label="Hinzufügen"><Icon n="plus" groesse={18} /></button>
+        <input type="text" enterKeyHint="done" value={text} onInput={(e) => setText((e.target as HTMLInputElement).value)} placeholder="Was fehlt? z. B. Hafermilch" style="flex:1" aria-label="Neuer Artikel" ref={feld} />
       </form>
       {offen.length === 0 && <p class="leer-text">Alles da.</p>}
       <div class="karte" style="padding:6px 0" hidden={!offen.length}>
@@ -122,16 +134,11 @@ function Monat() {
 
   return (
     <>
-      <Kopf titel="Ausgaben" unter="Was ihr im Monat gemeinsam ausgebt" />
-      <div class="monatswahl">
-        <button class="knopf text" onClick={() => setMonat(monatVerschieben(monat, -1))} aria-label="Vormonat"><Icon n="zurueck" groesse={18} /></button>
-        <b>{monatsName(monat)} · {euro(variabel)}</b>
-        <button class="knopf text" onClick={() => setMonat(monatVerschieben(monat, 1))} aria-label="Nächster Monat"><Icon n="pfeil" groesse={18} /></button>
-      </div>
-      <div class="summen-chips">
-        {GELD_KATEGORIEN.map((k) => ({ ...k, wert2: imMonat.filter((x) => (x.kategorie ?? (x.art === 'haus' ? 'haushalt' : x.art)) === k.wert).reduce((s, x) => s + x.betragCent, 0) })).filter((k) => k.wert2 > 0).map((k) => <span>{k.text} <b>{euro(k.wert2)}</b></span>)}
-        <a href="#/gemeinsam/fix"><span class="punkt fix" />Fixkosten <b>{euro(fix)}</b></a>
-      </div>
+      <Kopf titel="Ausgaben" />
+      <MonatsWahl monat={monat} setMonat={setMonat} summe={variabel} />
+      {imMonat.length > 0 && <p class="summen-zeile">
+        {GELD_KATEGORIEN.map((k) => ({ ...k, wert2: imMonat.filter((x) => katVon(x) === k.wert).reduce((s, x) => s + x.betragCent, 0) })).filter((k) => k.wert2 > 0).map((k) => `${k.text} ${euro(k.wert2)}`).join(' · ')}
+      </p>}
 
       {formOffen && <form class="karte" onSubmit={async (e) => {
         e.preventDefault();
@@ -163,19 +170,13 @@ function Monat() {
         <div class="leiste" style="margin:14px 0 0"><button class="knopf"><Icon n="plus" groesse={18} /> Eintragen</button><button type="button" class="knopf text" onClick={() => setFormOffen(false)}>Abbrechen</button></div>
       </form>}
 
-      <h2>Ausgaben im {monatsName(monat)}</h2>
-      <table class="liste handykarten">
-        <tr><th style="width:110px">Datum</th><th>Wofür</th><th style="width:160px">Art</th><th class="r" style="width:130px">Betrag</th><th style="width:44px" /></tr>
+      {imMonat.length > 0 && <div class="ios-liste">
         {imMonat.map((a) => (
-          <tr>
-            <td class="hk-datum">{datum(a.datum)}</td>
-            <td class="fett hk-titel">{a.wofuer}</td>
-            <td class="hk-status"><span class={`badge art-${a.art}`}>{GELD_KATEGORIEN.find((x) => x.wert === a.kategorie)?.text ?? AUSGABE_ARTEN.find((x) => x.wert === a.art)?.text}</span> <span class="grau klein">{teilungText(a, daten.firmen)}</span></td>
-            <td class="r zahlen hk-betrag">{euro(a.betragCent)}</td>
-            <td class="hk-aktion"><button class="weg" title="Löschen" onClick={() => confirm(`„${a.wofuer}“ löschen?`) && aktion('Lösche …', () => daten.haushaltAusgabeLoeschen(a.id))}><Icon n="papierkorb" groesse={16} /></button></td>
-          </tr>
+          <Zeile titel={a.wofuer} rechts={euro(a.betragCent)}
+            unter={[datumKurz(a.datum), GELD_KATEGORIEN.find((x) => x.wert === katVon(a))?.text, teilungText(a, daten.firmen)].filter(Boolean).join(' · ')}
+            onLoeschen={() => aktion('', () => daten.haushaltAusgabeLoeschen(a.id))} loeschenFrage={`„${a.wofuer}“ löschen?`} />
         ))}
-      </table>
+      </div>}
       {!imMonat.length && <p class="leer-text">Noch keine Ausgaben in diesem Monat.</p>}
     </>
   );
@@ -193,11 +194,12 @@ export interface FixQuelle { liste: Fixkosten[]; speichern: (f: Fixkosten) => Pr
 
 export function FixkostenListe(q: FixQuelle) {
   const { liste } = q;
+  const { aktion } = useApp();
   const [bearb, setBearb] = useState<Fixkosten | null>(neuGewuenscht() ? LEER_FIX() : null);
   const gesamt = liste.reduce((s, f) => s + proMonat(f), 0);
   return (
     <>
-      <Kopf titel="Fixkosten" unter={q.unter} rechts={!bearb && liste.length > 0 && <button class="knopf" onClick={() => setBearb(LEER_FIX())}><Icon n="plus" groesse={18} /> Hinzufügen</button>} />
+      <Kopf titel="Fixkosten" rechts={!bearb && liste.length > 0 && <button class="knopf" onClick={() => setBearb(LEER_FIX())}><Icon n="plus" groesse={18} /> Hinzufügen</button>} />
       {liste.length > 0 && <div class="summe-zeile">
         <span><b>{euro(gesamt)}</b> pro Monat</span><span class="grau">{euro(gesamt * 12)} im Jahr · {liste.length} Posten</span>
       </div>}
@@ -208,17 +210,14 @@ export function FixkostenListe(q: FixQuelle) {
         if (!teil.length) return null;
         return (
           <>
-            <h2>{g.text} <span class="grau klein" style="font-weight:500">· {euro(teil.reduce((s, f) => s + proMonat(f), 0))} pro Monat</span></h2>
-            <table class="liste handykarten ohne-kopf">
+            <h3 class="ios-gruppe">{g.text} · {euro(teil.reduce((s, f) => s + proMonat(f), 0))} im Monat</h3>
+            <div class="ios-liste">
               {teil.map((f) => (
-                <tr class="klick" onClick={() => setBearb({ ...f })}>
-                  <td class="fett hk-titel">{f.name}{f.notiz && <div class="klein grau" style="font-weight:400">{f.notiz}</div>}</td>
-                  <td class="grau hk-neben" style="width:220px">{euro(f.betragCent)} {INTERVALLE.find((i) => i.wert === f.intervall)?.text}</td>
-                  <td class="r zahlen fett hk-betrag" style="width:140px">{euro(proMonat(f))}<div class="klein grau" style="font-weight:400">pro Monat</div></td>
-                  <td class="pfeil hk-weg"><Icon n="stift" groesse={16} /></td>
-                </tr>
+                <Zeile titel={f.name} rechts={euro(proMonat(f))} onTipp={() => { setBearb({ ...f }); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+                  unter={[`${euro(f.betragCent)} ${INTERVALLE.find((i) => i.wert === f.intervall)?.text ?? ''}`.trim(), f.notiz].filter(Boolean).join(' · ')}
+                  onLoeschen={() => aktion('', () => q.loeschen(f.id))} loeschenFrage={`„${f.name}“ löschen?`} />
               ))}
-            </table>
+            </div>
           </>
         );
       })}
@@ -227,7 +226,6 @@ export function FixkostenListe(q: FixQuelle) {
           Tragt einmal alles ein, was regelmäßig abgeht – Miete oder Kredit, Strom, Versicherungen, Handy, Streaming …<br /><br />
           <button class="knopf" onClick={() => setBearb(LEER_FIX())}><Icon n="plus" groesse={18} /> Ersten Posten anlegen</button></div>
       )}
-      {liste.length > 0 && <p class="hilfe" style="margin-top:12px">Zum Ändern oder Löschen einfach auf einen Posten klicken.</p>}
     </>
   );
 }

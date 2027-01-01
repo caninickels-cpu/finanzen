@@ -1036,3 +1036,94 @@ table.liste:not(:has(td)){display:none}
 .schnell-info{margin:8px 2px 0;font-size:13px;color:var(--text2);text-align:center}
 .reiter3.drei{grid-template-columns:repeat(3,1fr)}
 .notiz-reiter button{font-size:13px;white-space:nowrap}
+
+/* ===================================================================================
+   Apple-Feinschliff (01.01.2027): gruppierte Listen, Wischen zum Löschen, ruhige Köpfe
+   =================================================================================== */
+main.app-inhalt .kopfzeile .unter{font-size:14px}
+.ios-gruppe{font-size:13px;font-weight:600;color:var(--text2);text-transform:none;letter-spacing:0;margin:22px 4px 8px}
+.ios-liste{background:var(--karte);border-radius:18px;overflow:hidden;margin:0 0 18px;box-shadow:0 1px 2px rgba(90,60,40,.05),0 6px 20px rgba(90,60,40,.05)}
+.ios-zeile{position:relative;overflow:hidden}
+.ios-zeile+.ios-zeile .ios-inhalt,.ios-liste>*+.ios-zeile .ios-inhalt{box-shadow:inset 0 .5px 0 var(--linie)}
+.ios-inhalt{position:relative;z-index:1;display:flex;align-items:center;gap:12px;min-height:56px;padding:10px 16px;background:var(--karte);touch-action:pan-y}
+.ios-inhalt.klickbar{cursor:pointer}
+.ios-inhalt.klickbar:active{background:var(--linie2)}
+.ios-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.ios-titel{font-size:16px;font-weight:500;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ios-unter{font-size:13px;color:var(--text2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ios-rechts{font-size:16px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--text)}
+.ios-rechts.plus{color:var(--gruen)}
+.ios-pfeil{color:var(--text3);flex:none}
+.ios-loeschen{position:absolute;right:0;top:0;bottom:0;width:88px;border:0;background:#e5483b;color:#fff;font:inherit;font-weight:600;font-size:15px;cursor:pointer}
+.ios-maus-weg{display:none;border:0;background:none;color:var(--text3);padding:6px;border-radius:8px;cursor:pointer}
+@media (hover:hover) and (pointer:fine){
+  .ios-zeile.wischbar:hover .ios-maus-weg{display:block}
+  .ios-maus-weg:hover{color:#e5483b;background:rgba(229,72,59,.08)}
+  .ios-loeschen{display:none}
+}
+.ios-aktion{display:block;width:100%;border:0;background:var(--karte);font:inherit;font-size:16px;font-weight:500;padding:16px;cursor:pointer;text-align:center}
+.ios-aktion.rot{color:#e5483b}
+.ios-liste.beitraege .beitrag-zeile{padding:14px 16px;min-height:52px}
+.ios-liste.beitraege .beitrag-zeile+.beitrag-zeile{box-shadow:inset 0 .5px 0 var(--linie)}
+.summen-zeile{color:var(--text2);font-size:14px;margin:-4px 4px 14px}
+
+/* Monatsauswahl: schlanke Zeile statt Balken */
+.monatswahl{background:none!important;padding:0!important;margin:-6px 0 14px!important;justify-content:flex-start!important;gap:4px!important}
+.monatswahl button{border:0;background:none;color:var(--blau-dunkel);width:32px;height:32px;border-radius:10px;display:grid;place-items:center;cursor:pointer}
+.monatswahl button:hover{background:var(--blau-zart)}
+.monatswahl b{font-size:15px;font-weight:600}
+.monatswahl b span{color:var(--text2);font-weight:500}
+
+/* Abhaken wie in „Erinnerungen“: runde Kreise */
+label.check.einkauf input{appearance:none;-webkit-appearance:none;width:23px;height:23px;border-radius:50%;border:2px solid var(--text3);background:transparent;cursor:pointer;flex:none;transition:border-color .15s,background .15s}
+label.check.einkauf input:hover{border-color:var(--blau)}
+label.check.einkauf input:checked{background:var(--blau);border-color:var(--blau)}
+label.check.einkauf{padding:14px 18px}
+
+/* + Fenster: fünf Kategorien in einer Reihe */
+.kat-reihe{display:grid;gap:4px;padding:3px;border-radius:13px;background:var(--grund);margin:12px 0}
+.kat-reihe.n5{grid-template-columns:repeat(5,1fr)}.kat-reihe.n2{grid-template-columns:1fr 1fr}.kat-reihe.n3{grid-template-columns:repeat(3,1fr)}
+.kat-reihe button{border:0;background:none;font:inherit;font-size:13px;font-weight:600;padding:9px 2px;border-radius:10px;color:var(--text2);cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kat-reihe button.an{background:#fff;color:var(--text);box-shadow:0 1px 4px rgba(90,60,40,.12)}
+.schnellblatt .wo-wahl{margin-top:4px}
+
+/* Zahnrad und Auge dezent */
+.zahnrad-fix,.auge-knopf{background:none!important;box-shadow:none!important;width:40px!important;height:40px!important;color:var(--text2)!important}
+.zahnrad-fix:hover,.auge-knopf:hover{background:var(--linie2)!important}
+.auge-knopf.an{color:var(--blau-dunkel)!important}
+main.app-inhalt .kopfzeile{padding-right:48px}
+main.app-inhalt .kopfzeile:has(.auge-knopf){padding-right:96px}
+.auge-knopf{right:46px!important;top:-2px!important}
+.einstellungen-app .profil{margin-bottom:8px}
+
+/* ===== Dunkelmodus: folgt automatisch der Einstellung des Handys ===== */
+@media (prefers-color-scheme: dark){
+  :root{
+    --grund:#1c1714;--karte:#2a2320;--text:#f2e9e3;--text2:#b5a59b;--text3:#7d6e65;--linie:#3d332e;--linie2:#332a26;
+    --blau:#e08b76;--blau-dunkel:#f0a592;--blau-hell:#4a2f28;--blau-zart:#3a2723;
+    --gruen:#7fbf85;--gruen-hell:#23352a;--rot:#ff8a7a;--rot-hell:#4a2622;--orange:#e6b36a;--orange-hell:#3e3020;
+    --schatten:0 1px 2px rgba(0,0,0,.3),0 6px 22px rgba(0,0,0,.25);
+    color-scheme:dark;
+  }
+  body{background:#1c1714!important;background-image:none!important;color:var(--text)}
+  h1,h2,h3,.feld-text b,.marke-text b,.liste-titel,.gross-betrag input{color:var(--text)!important}
+  input[type=text],input[type=email],input[type=date],input[type=number],input[type=password],input[type=tel],input[type=search],select,textarea{background:#221c19;border-color:var(--linie);color:var(--text)}
+  .spruch{background:linear-gradient(100deg,#f5e6dc 10%,#e9a48f 55%,#e08b76 95%);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .feld-karte{background:var(--karte)}
+  .tableiste{background:rgba(42,35,32,.88)!important;box-shadow:0 12px 36px rgba(0,0,0,.45)!important}
+  .reiter3 button.an,.segment2 button.an,.kat-reihe button.an,.segment a.aktiv{background:#3d332e!important;color:var(--text)!important;box-shadow:0 1px 4px rgba(0,0,0,.4)!important}
+  .segment{background:var(--grund)}
+  .meldung{background:var(--karte)}
+  .knopf.zweit{box-shadow:inset 0 0 0 1px var(--linie)}
+  .schnellblatt{box-shadow:0 20px 60px rgba(0,0,0,.6)}
+  .schleier.an{background:rgba(0,0,0,.55)}
+  .lade{background:rgba(28,23,20,.6)}
+  .konto-karte{box-shadow:0 14px 34px rgba(0,0,0,.35)}
+  .feld-symbol.terra{background:#4a2f28;color:#f0a592}.feld-symbol.sand{background:#40331f;color:#e6b36a}
+  .feld-symbol.gruen{background:#23352a;color:#7fbf85}.feld-symbol.blau{background:#243043;color:#9bb7e0}
+  .ios-inhalt.klickbar:active{background:#332a26}
+  .chip{background:var(--grund);color:var(--text)}
+  .ios-loeschen{background:#d9453a}
+  img.app-symbol{filter:brightness(.95)}
+}
+.kat-reihe button{font-size:12.5px;padding:9px 0;letter-spacing:-.01em;text-overflow:clip}

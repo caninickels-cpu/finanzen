@@ -5,9 +5,9 @@ import { monatsName, monatVerschieben, proMonat, type Fixkosten } from '../kern/
 import { AUSGABE_KATEGORIEN, EINNAHME_KATEGORIEN, katText, privatKategorie, type PrivatArt, type PrivatBuchung } from '../kern/privat';
 import { heute, neueId } from '../speicher/daten';
 import { Icon } from '../icons';
-import { datum } from '../ui';
+import { Zeile, datumKurz } from '../ui';
 import { BelegFeld } from './belegfeld';
-import { FixkostenListe } from './haushalt';
+import { FixkostenListe, MonatsWahl } from './haushalt';
 import { AugeKnopf, G } from './zuhause';
 
 const neuGewuenscht = () => new URLSearchParams(location.hash.split('?')[1] ?? '').has('neu');
@@ -41,11 +41,7 @@ function PrivatUebersicht() {
   return (
     <>
       <div class="kopfzeile"><AugeKnopf /><div><h1>Privat</h1><p class="unter"><Icon n="schloss" groesse={13} /> Nur für dich sichtbar</p></div></div>
-      <div class="monatswahl">
-        <button class="knopf text" onClick={() => setMonat(monatVerschieben(monat, -1))} aria-label="Vormonat"><Icon n="pfeil" groesse={18} stil="transform:rotate(180deg)" /></button>
-        <b>{monatsName(monat)}</b>
-        <button class="knopf text" onClick={() => setMonat(monatVerschieben(monat, 1))} aria-label="Nächster Monat"><Icon n="pfeil" groesse={18} /></button>
-      </div>
+      <MonatsWahl monat={monat} setMonat={setMonat} />
       <div class={`karte uebrig ${uebrig < 0 ? 'minus' : ''}`}>
         <span class="lbl">Übrig im {monatsName(monat).split(' ')[0]}</span>
         <b><G>{euro(uebrig)}</G></b>
@@ -56,13 +52,13 @@ function PrivatUebersicht() {
           {anteil > 0 && <a href="#/gemeinsam/konto"><span>Beitrag gemeinsames Konto</span><b><G>− {euro(anteil)}</G></b></a>}
         </div>
       </div>
-      <div class="karte">
+      {ausgaben > 0 && <div class="karte">
         <h2>Wohin das Geld geht</h2>
-        {ausgaben > 0 ? <>
+        {<>
           <div class="anteil-balken">{teile.map((t) => <span class={`teil ${t.klasse}`} style={{ flex: t.wert }} title={`${t.text}: ${euro(t.wert)}`} />)}</div>
           <div class="anteil-legende">{teile.map((t) => <div><span class={`punkt ${t.klasse}`} /><span class="grau">{t.text}</span><b><G>{euro(t.wert)}</G></b></div>)}</div>
-        </> : <p class="grau" style="margin:0">Noch keine Ausgaben in diesem Monat.</p>}
-      </div>
+        </>}
+      </div>}
     </>
   );
 }
@@ -78,26 +74,18 @@ function Buchungen({ art }: { art: PrivatArt }) {
   return (
     <>
       <div class="kopfzeile">
-        <div><h1>{titel}</h1><p class="unter">{art === 'einnahme' ? 'Gehalt, Kindergeld, Erstattungen …' : 'Was du privat ausgibst'}</p></div>
+        <div><a class="zurueck-link" href="#/privat"><Icon n="zurueck" groesse={16} /> Privat</a><h1>{titel}</h1></div>
       </div>
       {bearb && <BuchungForm key={bearb.id} art={art} x={bearb} schliessen={(d) => { setBearb(null); if (d) setMonat(d.slice(0, 7)); }} />}
-      <div class="monatswahl">
-        <button class="knopf text" onClick={() => setMonat(monatVerschieben(monat, -1))} aria-label="Vormonat"><Icon n="pfeil" groesse={18} stil="transform:rotate(180deg)" /></button>
-        <b>{monatsName(monat)} · {euro(liste.reduce((s, x) => s + x.betragCent, 0))}</b>
-        <button class="knopf text" onClick={() => setMonat(monatVerschieben(monat, 1))} aria-label="Nächster Monat"><Icon n="pfeil" groesse={18} /></button>
-      </div>
-      <table class="liste handykarten">
-        <tr><th style="width:110px">Datum</th><th>Wofür</th><th>Kategorie</th><th class="r">Betrag</th><th /></tr>
+      <MonatsWahl monat={monat} setMonat={setMonat} summe={liste.reduce((s, x) => s + x.betragCent, 0)} />
+      {liste.length > 0 && <div class="ios-liste">
         {liste.map((x) => (
-          <tr class="klick" onClick={() => { setBearb({ ...x }); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>
-            <td class="hk-datum">{datum(x.datum)}</td>
-            <td class="fett hk-titel">{x.text}</td>
-            <td class="hk-status"><span class="badge">{katText(art, x.kategorie)}</span></td>
-            <td class={`r zahlen hk-betrag ${art === 'einnahme' ? 'plus' : ''}`}>{art === 'einnahme' ? '+ ' : ''}{euro(x.betragCent)}</td>
-            <td class="hk-aktion"><button class="weg" title="Löschen" onClick={(e) => { e.stopPropagation(); if (confirm(`„${x.text}“ löschen?`)) aktion('Lösche …', async () => { await daten.privatBuchungLoeschen(art, x.id); return true; }); }}><Icon n="papierkorb" groesse={16} /></button></td>
-          </tr>
+          <Zeile titel={x.text} unter={`${datumKurz(x.datum)} · ${katText(art, x.kategorie)}`}
+            rechts={`${art === 'einnahme' ? '+ ' : ''}${euro(x.betragCent)}`} rechtsKlasse={art === 'einnahme' ? 'plus' : ''}
+            onTipp={() => { setBearb({ ...x }); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+            onLoeschen={() => aktion('', async () => { await daten.privatBuchungLoeschen(art, x.id); return true; })} loeschenFrage={`„${x.text}“ löschen?`} />
         ))}
-      </table>
+      </div>}
       {!liste.length && <p class="leer-text">Noch keine {titel} im {monatsName(monat)}.</p>}
     </>
   );
@@ -148,8 +136,8 @@ function BuchungForm({ art, x: start, schliessen }: { art: PrivatArt; x: PrivatB
 function PrivatFix() {
   const { daten } = useApp();
   return (
-    <FixkostenListe liste={daten.privat.fixkosten} speichern={(f: Fixkosten) => daten.privatFixSpeichern(f)} loeschen={(id) => daten.privatFixLoeschen(id)}
-      unter="Handy, Versicherungen, Abos, Kredit, Sparplan …" />
+    <><a class="zurueck-link" href="#/privat"><Icon n="zurueck" groesse={16} /> Privat</a><FixkostenListe liste={daten.privat.fixkosten} speichern={(f: Fixkosten) => daten.privatFixSpeichern(f)} loeschen={(id) => daten.privatFixLoeschen(id)}
+      unter="" /></>
   );
 }
 

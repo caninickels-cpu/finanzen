@@ -10,6 +10,7 @@ import { GELD_KATEGORIEN, monatsName, proMonat, type AusgabeArt } from '../kern/
 import { heute, neueId, plusTage, type Notiz } from '../speicher/daten';
 import { Icon, type IconName } from '../icons';
 import { BelegSchnell } from './belegfeld';
+import { Zeile, datumKurz } from '../ui';
 
 // ------------------------------------------------------------ Spruch ----
 const SPRUECHE: [string, string][] = [
@@ -113,12 +114,20 @@ export function Gemeinsam() {
   );
   return (
     <>
-      <div class="kopfzeile"><AugeKnopf /><div><h1>Gemeinsam</h1><p class="unter">Alles, was euch beiden gehört</p></div></div>
-      <a class={`konto-karte rein ${g.uebrig < 0 && g.einzahlung ? 'minus' : ''}`} href="#/gemeinsam/ausgaben">
-        <span class="lbl">Gemeinsames Konto · übrig im {monatsName(monat).split(' ')[0]}</span>
-        <b><G>{euro(g.uebrig)}</G></b>
-        <span class="konto-zeile"><span>Einzahlungen <G>{euro(g.einzahlung)}</G></span>{g.einnahmen > 0 && <span>Einnahmen <G>+ {euro(g.einnahmen)}</G></span>}<span>Fixkosten <G>− {euro(g.fix)}</G></span><span>Ausgaben <G>− {euro(g.variabel)}</G></span></span>
-      </a>
+      <div class="kopfzeile"><AugeKnopf /><div><h1>Gemeinsam</h1></div></div>
+      {g.einzahlung > 0 ? (
+        <a class={`konto-karte rein ${g.uebrig < 0 ? 'minus' : ''}`} href="#/gemeinsam/konto">
+          <span class="lbl">Gemeinsames Konto · übrig im {monatsName(monat).split(' ')[0]}</span>
+          <b><G>{euro(g.uebrig)}</G></b>
+          <span class="konto-zeile"><span>Eingezahlt <G>{euro(g.einzahlung + g.einnahmen)}</G></span><span>Ausgegeben <G>{euro(g.fix + g.variabel)}</G></span></span>
+        </a>
+      ) : (
+        <a class="konto-karte rein" href="#/gemeinsam/ausgaben">
+          <span class="lbl">Im {monatsName(monat).split(' ')[0]} gemeinsam ausgegeben</span>
+          <b><G>{euro(g.fix + g.variabel)}</G></b>
+          <span class="konto-zeile"><span>Ausgaben <G>{euro(g.variabel)}</G></span><span>Fixkosten <G>{euro(g.fix)}</G></span>{g.einnahmen > 0 && <span>Einnahmen <G>+ {euro(g.einnahmen)}</G></span>}</span>
+        </a>
+      )}
       {daten.firmen.length > 1 && <Aufteilung monat={monat} />}
       <div class="karte menue-karte rein" style="animation-delay:80ms">
         {zeile('#/gemeinsam/ausgaben', 'euro', 'terra', 'Ausgaben', 'Einkauf, Haus, Sonstiges', euro(g.variabel))}
@@ -150,24 +159,22 @@ export function GemeinsamKonto({ Beitrag }: { Beitrag: (p: { id: string; name: s
   const g = gemeinsamUebrig(daten.haushalt);
   return (
     <>
-      <div class="kopfzeile"><div><a class="zurueck-link" href="#/gemeinsam"><Icon n="zurueck" groesse={16} /> Gemeinsam</a><h1>Konto & Einzahlungen</h1><p class="unter">Was jeden Monat aufs gemeinsame Konto geht</p></div></div>
-      <div class="karte" style="padding:8px 0">
+      <div class="kopfzeile"><div><a class="zurueck-link" href="#/gemeinsam"><Icon n="zurueck" groesse={16} /> Gemeinsam</a><h1>Konto & Einzahlungen</h1></div></div>
+      <h3 class="ios-gruppe">Monatliche Einzahlung</h3>
+      <div class="ios-liste beitraege">
         {daten.firmen.map((f) => <Beitrag id={f.id} name={f.name} titel={f.name.split(' ')[0]} karte={false} />)}
         {!daten.firmen.length && <p class="grau" style="padding:14px 20px;margin:0">Noch keine Personen angelegt.</p>}
       </div>
       <p class="hilfe">Zusammen {euro(g.einzahlung)} im Monat. Der eigene Beitrag zählt im privaten Finanzbuch automatisch als Fixkosten.</p>
-      <h2>Einnahmen aufs gemeinsame Konto</h2>
+      <h3 class="ios-gruppe">Einnahmen aufs gemeinsame Konto</h3>
       {(daten.haushalt.einnahmen ?? []).length ? (
-        <div class="karte" style="padding:6px 0">
+        <div class="ios-liste">
           {(daten.haushalt.einnahmen ?? []).slice(0, 30).map((e) => (
-            <div class="menue-zeile">
-              <span class="feld-text"><b>{e.text}</b><span>{new Date(e.datum + 'T12:00').toLocaleDateString('de-DE')}</span></span>
-              <span class="menue-wert" style="color:var(--gruen)">+ {euro(e.betragCent)}</span>
-              <button class="weg" title="Löschen" onClick={() => confirm(`„${e.text}“ löschen?`) && aktion('Lösche …', () => daten.gemeinsameEinnahmeLoeschen(e.id))}><Icon n="papierkorb" groesse={16} /></button>
-            </div>
+            <Zeile titel={e.text} unter={datumKurz(e.datum)} rechts={`+ ${euro(e.betragCent)}`} rechtsKlasse="plus"
+              onLoeschen={() => aktion('', () => daten.gemeinsameEinnahmeLoeschen(e.id))} loeschenFrage={`„${e.text}“ löschen?`} />
           ))}
         </div>
-      ) : <p class="leer-text">Noch keine. Über das + → Einnahme → Gemeinsam eintragen.</p>}
+      ) : <p class="leer-text">Noch keine. Über + → Einnahme → Gemeinsam.</p>}
     </>
   );
 }
@@ -232,14 +239,13 @@ export function Notizen() {
   };
   return (
     <div style="max-width:640px">
-      <div class="kopfzeile"><div><h1>Notizen</h1><p class="unter">Für euch beide – eintragen, abhaken, fertig</p></div></div>
+      <div class="kopfzeile"><div><h1>Notizen</h1></div></div>
       <div class="reiter3 drei notiz-reiter" role="tablist">
         {LISTEN.map((x) => <button type="button" role="tab" aria-selected={liste === x.l} class={liste === x.l ? 'an' : ''} onClick={() => { setListe(x.l); setText(''); }}>{x.text}{zahl(x.l) ? ` · ${zahl(x.l)}` : ''}</button>)}
       </div>
       <form class="karte eingabe-karte" onSubmit={(e) => { e.preventDefault(); hinzu(); }}>
         <div style="display:flex;gap:10px">
-          <input ref={feld} type="text" value={text} onInput={(e) => setText((e.target as HTMLInputElement).value)} placeholder={aktiv.platz} style="flex:1" aria-label={`Neu: ${aktiv.text}`} />
-          <button class="knopf" disabled={!text.trim()} aria-label="Hinzufügen"><Icon n="plus" groesse={18} /></button>
+          <input ref={feld} type="text" enterKeyHint="done" value={text} onInput={(e) => setText((e.target as HTMLInputElement).value)} placeholder={aktiv.platz} style="flex:1" aria-label={`Neu: ${aktiv.text}`} />
         </div>
       </form>
       {!offen.length && <p class="leer-text">{aktiv.leer}</p>}
@@ -312,14 +318,14 @@ export function SchnellBlatt({ schliessen }: { schliessen: () => void }) {
           <input ref={betragFeld} type="text" inputMode="decimal" value={betrag} placeholder="0,00" aria-label="Betrag in Euro" onInput={(e) => setBetrag((e.target as HTMLInputElement).value)} />
           <span>€</span>
         </div>
-        <div class="chips-zeile kat" role="radiogroup" aria-label="Kategorie">
-          {kats.map((k) => <button type="button" role="radio" aria-checked={kat === k.wert} class={`chip ${kat === k.wert ? 'an' : ''}`} onClick={() => setKat(k.wert)}>{k.text}</button>)}
-        </div>
-        <input class="schnell-text" type="text" value={notiz} onInput={(e) => setNotiz((e.target as HTMLInputElement).value)} placeholder="Notiz (freiwillig), z. B. Rewe" aria-label="Notiz" />
         <div class="segment2 wo-wahl">
           <button type="button" class={wo === 'gemeinsam' ? 'an' : ''} onClick={() => setWo('gemeinsam')}><Icon n="gemeinsam" groesse={16} /> Gemeinsam</button>
           <button type="button" class={wo === 'privat' ? 'an' : ''} onClick={() => setWo('privat')}><Icon n="person" groesse={16} /> Privat</button>
         </div>
+        <div class={`kat-reihe n${kats.length}`} role="radiogroup" aria-label="Kategorie">
+          {kats.map((k) => <button type="button" role="radio" aria-checked={kat === k.wert} class={kat === k.wert ? 'an' : ''} onClick={() => setKat(k.wert)}>{k.text}</button>)}
+        </div>
+        <input class="schnell-text" type="text" value={notiz} onInput={(e) => setNotiz((e.target as HTMLInputElement).value)} placeholder="Notiz (freiwillig), z. B. Rewe" aria-label="Notiz" />
         {art === 'ausgabe' && gemeinsam && kat === 'einkauf' && <p class="schnell-info">Einkäufe werden automatisch halb/halb geteilt.</p>}
         <div class="schnell-aktionen">
           <button class="knopf gross" style="flex:1;justify-content:center">Speichern</button>
