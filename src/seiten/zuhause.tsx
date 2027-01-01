@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { useApp } from '../app';
 import { euro, euroZuCent } from '../kern/betraege';
-import { GELD_KATEGORIEN, anteileVon, monatsName, proMonat, type AusgabeArt } from '../kern/haushalt';
+import { GELD_KATEGORIEN, monatsName, proMonat, type AusgabeArt } from '../kern/haushalt';
 import { heute, neueId, plusTage, type Notiz } from '../speicher/daten';
 import { Icon, type IconName } from '../icons';
 import { BelegSchnell } from './belegfeld';
@@ -74,7 +74,8 @@ export function gemeinsamUebrig(h: ReturnType<typeof useApp>['daten']['haushalt'
   const fix = h.fixkosten.reduce((s, f) => s + proMonat(f), 0);
   const variabel = h.ausgaben.filter((a) => a.datum.startsWith(monat)).reduce((s, x) => s + x.betragCent, 0);
   const einzahlung = h.beitraege.reduce((s, b) => s + b.betragCent, 0);
-  return { fix, variabel, einzahlung, uebrig: einzahlung - fix - variabel };
+  const einnahmen = (h.einnahmen ?? []).filter((e) => e.datum.startsWith(monat)).reduce((s, x) => s + x.betragCent, 0);
+  return { fix, variabel, einzahlung, einnahmen, uebrig: einzahlung + einnahmen - fix - variabel };
 }
 export function privatUebrig(daten: ReturnType<typeof useApp>['daten'], monat = heute().slice(0, 7)) {
   const b = daten.privat;
@@ -114,8 +115,8 @@ export function Gemeinsam() {
       <div class="kopfzeile"><AugeKnopf /><div><h1>Gemeinsam</h1><p class="unter">Alles, was euch beiden gehört</p></div></div>
       <a class={`konto-karte rein ${g.uebrig < 0 && g.einzahlung ? 'minus' : ''}`} href="#/gemeinsam/ausgaben">
         <span class="lbl">Gemeinsames Konto · übrig im {monatsName(monat).split(' ')[0]}</span>
-        <b><G>{g.einzahlung ? euro(g.uebrig) : euro(-(g.fix + g.variabel))}</G></b>
-        <span class="konto-zeile"><span>Einzahlungen <G>{euro(g.einzahlung)}</G></span><span>Fixkosten <G>− {euro(g.fix)}</G></span><span>Ausgaben <G>− {euro(g.variabel)}</G></span></span>
+        <b><G>{euro(g.uebrig)}</G></b>
+        <span class="konto-zeile"><span>Einzahlungen <G>{euro(g.einzahlung)}</G></span>{g.einnahmen > 0 && <span>Einnahmen <G>+ {euro(g.einnahmen)}</G></span>}<span>Fixkosten <G>− {euro(g.fix)}</G></span><span>Ausgaben <G>− {euro(g.variabel)}</G></span></span>
       </a>
       {daten.firmen.length > 1 && <Aufteilung monat={monat} />}
       <div class="karte menue-karte rein" style="animation-delay:80ms">
@@ -127,25 +128,24 @@ export function Gemeinsam() {
   );
 }
 
-/** Wer von den gemeinsamen Ausgaben im Monat welchen Teil zahlt */
+/** Einkäufe werden immer halb/halb geteilt */
+export const istEinkauf = (a: { kategorie?: string; art: string }) => (a.kategorie ?? a.art) === 'einkauf';
 function Aufteilung({ monat }: { monat: string }) {
   const { daten } = useApp();
-  const ids = daten.firmen.map((f) => f.id);
-  const summe: Record<string, number> = Object.fromEntries(ids.map((i) => [i, 0]));
-  for (const a of daten.haushalt.ausgaben.filter((x) => x.datum.startsWith(monat)))
-    for (const [p, c] of Object.entries(anteileVon(a, ids))) summe[p] = (summe[p] ?? 0) + c;
+  const summe = daten.haushalt.ausgaben.filter((x) => x.datum.startsWith(monat) && istEinkauf(x)).reduce((s, x) => s + x.betragCent, 0);
+  const je = Math.round(summe / Math.max(daten.firmen.length, 1));
   return (
     <div class="karte aufteilung-karte rein" style="animation-delay:40ms">
-      <span class="lbl">Aufteilung der Ausgaben im {monatsName(monat).split(' ')[0]}</span>
+      <span class="lbl">Einkäufe im {monatsName(monat).split(' ')[0]} · <G>{euro(summe)}</G> · halb/halb</span>
       <div class="aufteilung-zeilen">
-        {daten.firmen.map((f) => <div><span>{f.name.split(' ')[0]} zahlt</span><b><G>{euro(summe[f.id] ?? 0)}</G></b></div>)}
+        {daten.firmen.map((f) => <div><span>{f.name.split(' ')[0]}</span><b><G>{euro(je)}</G></b></div>)}
       </div>
     </div>
   );
 }
 
 export function GemeinsamKonto({ Beitrag }: { Beitrag: (p: { id: string; name: string; titel: string; karte: boolean }) => preact.JSX.Element }) {
-  const { daten } = useApp();
+  const { daten, aktion } = useApp();
   const g = gemeinsamUebrig(daten.haushalt);
   return (
     <>
@@ -155,6 +155,18 @@ export function GemeinsamKonto({ Beitrag }: { Beitrag: (p: { id: string; name: s
         {!daten.firmen.length && <p class="grau" style="padding:14px 20px;margin:0">Noch keine Personen angelegt.</p>}
       </div>
       <p class="hilfe">Zusammen {euro(g.einzahlung)} im Monat. Der eigene Beitrag zählt im privaten Finanzbuch automatisch als Fixkosten.</p>
+      <h2>Einnahmen aufs gemeinsame Konto</h2>
+      {(daten.haushalt.einnahmen ?? []).length ? (
+        <div class="karte" style="padding:6px 0">
+          {(daten.haushalt.einnahmen ?? []).slice(0, 30).map((e) => (
+            <div class="menue-zeile">
+              <span class="feld-text"><b>{e.text}</b><span>{new Date(e.datum + 'T12:00').toLocaleDateString('de-DE')}</span></span>
+              <span class="menue-wert" style="color:var(--gruen)">+ {euro(e.betragCent)}</span>
+              <button class="weg" title="Löschen" onClick={() => confirm(`„${e.text}“ löschen?`) && aktion('Lösche …', () => daten.gemeinsameEinnahmeLoeschen(e.id))}><Icon n="papierkorb" groesse={16} /></button>
+            </div>
+          ))}
+        </div>
+      ) : <p class="leer-text">Noch keine. Über das + → Einnahme → Gemeinsam eintragen.</p>}
     </>
   );
 }
@@ -256,13 +268,11 @@ export function SchnellBlatt({ schliessen }: { schliessen: () => void }) {
   const [kat, setKat] = useState('einkauf');
   const [notiz, setNotiz] = useState('');
   const [wo, setWo] = useState<'gemeinsam' | 'privat'>('gemeinsam');
-  const personen = daten.firmen.map((f) => ({ id: f.id, name: f.name.split(' ')[0] }));
-  const [teilung, setTeilung] = useState<string>('halb'); // 'halb' oder Person-ID
-  const [tag, setTag] = useState(heute());
+  const tag = heute();
   const betragFeld = useRef<HTMLInputElement>(null);
   useEffect(() => { setTimeout(() => betragFeld.current?.focus(), 80); }, []);
   useEffect(() => { const k = (e: KeyboardEvent) => e.key === 'Escape' && schliessen(); addEventListener('keydown', k); return () => removeEventListener('keydown', k); }, []);
-  const gemeinsam = art === 'ausgabe' && wo === 'gemeinsam';
+  const gemeinsam = wo === 'gemeinsam';
   const kats = art === 'einnahme' ? EINNAHME_CHIPS : GELD_KATEGORIEN;
 
   const speichern = () => {
@@ -271,17 +281,15 @@ export function SchnellBlatt({ schliessen }: { schliessen: () => void }) {
     if (!cent) return melde('fehler', 'Bitte einen Betrag eingeben.');
     const katText = kats.find((k) => k.wert === kat)?.text ?? 'Sonstiges';
     const text = notiz.trim() || katText;
-    const anteile = gemeinsam
-      ? (teilung === 'halb' ? anteileVon({ betragCent: cent }, personen.map((p) => p.id)) : { [teilung]: cent })
-      : undefined;
     // Sofort schließen, im Hintergrund speichern – kein Warten
     schliessen();
     aktion('', async () => {
-      if (art === 'einnahme') await daten.privatBuchungSpeichern('einnahme', { id: neueId(), datum: tag, betragCent: cent, text, kategorie: kat });
-      else if (gemeinsam) await daten.haushaltAusgabeSpeichern({ id: neueId(), datum: tag, betragCent: cent, wofuer: text, art: ZU_HAUS_ART[kat] ?? 'sonstiges', kategorie: kat, anteile, wer: daten.person || undefined });
+      if (art === 'einnahme' && gemeinsam) await daten.gemeinsameEinnahmeSpeichern({ id: neueId(), datum: tag, betragCent: cent, text, kategorie: kat, wer: daten.person || undefined });
+      else if (art === 'einnahme') await daten.privatBuchungSpeichern('einnahme', { id: neueId(), datum: tag, betragCent: cent, text, kategorie: kat });
+      else if (gemeinsam) await daten.haushaltAusgabeSpeichern({ id: neueId(), datum: tag, betragCent: cent, wofuer: text, art: ZU_HAUS_ART[kat] ?? 'sonstiges', kategorie: kat, wer: daten.person || undefined });
       else await daten.privatBuchungSpeichern('ausgabe', { id: neueId(), datum: tag, betragCent: cent, text, kategorie: ZU_PRIVAT[kat] ?? 'sonstiges' });
       return true;
-    }).then((ok) => { if (ok !== undefined) melde('ok', `${euro(cent)} ${art === 'einnahme' ? 'Einnahme' : gemeinsam ? 'gemeinsam' : 'privat'} gespeichert.`); });
+    }).then((ok) => { if (ok !== undefined) melde('ok', `${euro(cent)} ${art === 'einnahme' ? 'Einnahme ' : ''}${gemeinsam ? 'gemeinsam' : 'privat'} gespeichert.`); });
   };
 
   return (
@@ -301,27 +309,11 @@ export function SchnellBlatt({ schliessen }: { schliessen: () => void }) {
           {kats.map((k) => <button type="button" role="radio" aria-checked={kat === k.wert} class={`chip ${kat === k.wert ? 'an' : ''}`} onClick={() => setKat(k.wert)}>{k.text}</button>)}
         </div>
         <input class="schnell-text" type="text" value={notiz} onInput={(e) => setNotiz((e.target as HTMLInputElement).value)} placeholder="Notiz (freiwillig), z. B. Rewe" aria-label="Notiz" />
-        <div class="schnell-optionen">
-          {art === 'ausgabe' ? (
-            <div class="segment2">
-              <button type="button" class={wo === 'gemeinsam' ? 'an' : ''} onClick={() => setWo('gemeinsam')}><Icon n="gemeinsam" groesse={16} /> Gemeinsam</button>
-              <button type="button" class={wo === 'privat' ? 'an' : ''} onClick={() => setWo('privat')}><Icon n="person" groesse={16} /> Privat</button>
-            </div>
-          ) : <span class="schnell-hinweis"><Icon n="person" groesse={15} /> ins private Finanzbuch</span>}
-          <label class="tag-knopf">
-            {tag === heute() ? 'Heute' : new Date(tag + 'T12:00').toLocaleDateString('de-DE', { day: 'numeric', month: 'short' })}
-            <input type="date" value={tag} onInput={(e) => setTag((e.target as HTMLInputElement).value || heute())} aria-label="Datum ändern" />
-          </label>
+        <div class="segment2 wo-wahl">
+          <button type="button" class={wo === 'gemeinsam' ? 'an' : ''} onClick={() => setWo('gemeinsam')}><Icon n="gemeinsam" groesse={16} /> Gemeinsam</button>
+          <button type="button" class={wo === 'privat' ? 'an' : ''} onClick={() => setWo('privat')}><Icon n="person" groesse={16} /> Privat</button>
         </div>
-        {gemeinsam && personen.length > 1 && (
-          <div class="aufteilung">
-            <span class="aufteilung-lbl">Aufteilen</span>
-            <div class="segment2">
-              <button type="button" class={teilung === 'halb' ? 'an' : ''} onClick={() => setTeilung('halb')}>Halb/halb</button>
-              {personen.map((p) => <button type="button" class={teilung === p.id ? 'an' : ''} onClick={() => setTeilung(p.id)}>Nur {p.name}</button>)}
-            </div>
-          </div>
-        )}
+        {art === 'ausgabe' && gemeinsam && kat === 'einkauf' && <p class="schnell-info">Einkäufe werden automatisch halb/halb geteilt.</p>}
         <div class="schnell-aktionen">
           <button class="knopf gross" style="flex:1;justify-content:center">Speichern</button>
           {art === 'ausgabe' && <BelegSchnell ziel={wo === 'gemeinsam' ? '/gemeinsam/ausgaben?neu=1&foto=1' : '/privat/ausgaben?neu=1&foto=1'} nurSymbol />}

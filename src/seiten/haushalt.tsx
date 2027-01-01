@@ -12,14 +12,10 @@ import { datum } from '../ui';
 import { BelegFeld } from './belegfeld';
 import { BeitragZeile } from './privat';
 import { Spruch } from './zuhause';
-import { GELD_KATEGORIEN, anteileVon } from '../kern/haushalt';
+import { GELD_KATEGORIEN } from '../kern/haushalt';
 
-function teilungText(a: { betragCent: number; anteile?: Record<string, number> }, personen: { id: string; name: string }[]): string {
-  if (personen.length < 2) return '';
-  const t = anteileVon(a, personen.map((p) => p.id));
-  const zahlende = personen.filter((p) => (t[p.id] ?? 0) > 0);
-  if (zahlende.length === 1) return `nur ${zahlende[0].name.split(' ')[0]}`;
-  return Math.abs((t[personen[0].id] ?? 0) - (t[personen[1].id] ?? 0)) <= 1 ? 'halb/halb' : zahlende.map((p) => `${p.name.split(' ')[0]} ${euro(t[p.id])}`).join(' · ');
+function teilungText(a: { kategorie?: string; art: string }, personen: unknown[]): string {
+  return personen.length > 1 && (a.kategorie ?? a.art) === 'einkauf' ? 'halb/halb' : '';
 }
 
 const neuGewuenscht = () => new URLSearchParams(location.hash.split('?')[1] ?? '').has('neu');

@@ -20,7 +20,11 @@ export interface HaushaltDaten {
   einkauf: EinkaufEintrag[];
   beitraege: Beitrag[];
   notizen: Notiz[];
+  /** Einnahmen aufs gemeinsame Konto (Erstattungen, Gutschriften …) */
+  einnahmen: GemeinsameEinnahme[];
 }
+
+export interface GemeinsameEinnahme { id: string; datum: string; betragCent: number; text: string; kategorie?: string; wer?: string }
 
 /** Gemeinsame Notiz oder Aufgabe (für beide sichtbar) */
 export interface Notiz { id: string; text: string; erledigt: boolean; faellig?: string; von?: string; zeit: string; /** 'aktivitaet' = Liste „Aktivitäten“, sonst Notiz */ liste?: 'aktivitaet' }
@@ -52,7 +56,7 @@ type Aenderung = { dateien: { pfad: string; inhalt: string | Uint8Array }[]; loe
 
 export class Daten {
   firmen: Firma[] = [];
-  haushalt: HaushaltDaten = { fixkosten: [], ausgaben: [], einkauf: [], beitraege: [], notizen: [] };
+  haushalt: HaushaltDaten = { fixkosten: [], ausgaben: [], einkauf: [], beitraege: [], notizen: [], einnahmen: [] };
   /** Eigenes privates Finanzbuch (nur das des angemeldeten Benutzers) */
   privat: PrivatBuch = { ...LEERES_BUCH };
   privatStand?: PrivatStand;
@@ -96,7 +100,7 @@ export class Daten {
 
   /** Letzten Stand sofort zeigen (bis der frische vom Server da ist) */
   ausSchnappschuss(s: Schnappschuss): void {
-    this.haushalt = { fixkosten: [], ausgaben: [], einkauf: [], beitraege: [], notizen: [], ...s.haushalt };
+    this.haushalt = { fixkosten: [], ausgaben: [], einkauf: [], beitraege: [], notizen: [], einnahmen: [], ...s.haushalt };
     this.firmen = s.firmen;
     this.privatStand = s.privat;
     this.privat = { ...LEERES_BUCH, ...s.privat?.buch };
@@ -118,14 +122,15 @@ export class Daten {
     // Personen (Name) – für die Einzahlungen aufs gemeinsame Konto
     const pfade = [...dateien.keys()].filter((p) => /^firmen\/[^/]+\/firma\.json$/.test(p));
     this.firmen = (await Promise.all(pfade.map((p) => this.jsonLesen(p)))).sort((a, b) => a.name.localeCompare(b.name, 'de'));
-    const [fixkosten, ausgaben, einkauf, beitraege, notizen] = await Promise.all([
+    const [fixkosten, ausgaben, einkauf, beitraege, notizen, einnahmen] = await Promise.all([
       this.jsonLesen('haushalt/fixkosten.json'),
       this.jsonLesen('haushalt/ausgaben.json'),
       this.jsonLesen('haushalt/einkauf.json'),
       this.jsonLesen('haushalt/beitraege.json'),
       this.jsonLesen('haushalt/notizen.json'),
+      this.jsonLesen('haushalt/einnahmen.json'),
     ]);
-    this.haushalt = { fixkosten: fixkosten ?? [], ausgaben: ausgaben ?? [], einkauf: einkauf ?? [], beitraege: beitraege ?? [], notizen: notizen ?? [] };
+    this.haushalt = { fixkosten: fixkosten ?? [], ausgaben: ausgaben ?? [], einkauf: einkauf ?? [], beitraege: beitraege ?? [], notizen: notizen ?? [], einnahmen: einnahmen ?? [] };
   }
 
   /** Kleine Einstellungsdateien im (privaten) Daten-Repository, z. B. einstellungen/benutzer.json */
@@ -231,6 +236,13 @@ export class Daten {
   async beitragSetzen(id: string, name: string, betragCent: number): Promise<void> {
     await this.haushaltAendern(`Beitrag gemeinsames Konto: ${name}`, 'beitraege', (l) =>
       [...l.filter((b) => b.id !== id), ...(betragCent > 0 ? [{ id, name, betragCent }] : [])].sort((a, b) => a.name.localeCompare(b.name, 'de')));
+  }
+
+  async gemeinsameEinnahmeSpeichern(e: GemeinsameEinnahme): Promise<void> {
+    await this.haushaltAendern(`Einnahme gemeinsam: ${e.text}`, 'einnahmen', (l) => [e, ...l.filter((x) => x.id !== e.id)].sort((a, b) => b.datum.localeCompare(a.datum)));
+  }
+  async gemeinsameEinnahmeLoeschen(id: string): Promise<void> {
+    await this.haushaltAendern('Einnahme gemeinsam gelöscht', 'einnahmen', (l) => l.filter((x) => x.id !== id));
   }
 
   async notizenAendern(nachricht: string, fn: (liste: Notiz[]) => Notiz[]): Promise<void> {

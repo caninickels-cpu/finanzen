@@ -1061,3 +1061,5 @@ details.erweitert p{margin-top:8px}
 .aufteilung-zeilen b{font-size:19px;font-weight:750;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
 table.liste:not(:has(td)){display:none}
 .notiz-reiter{margin-bottom:14px;background:rgba(196,112,94,.08)}
+.wo-wahl{margin-top:12px}
+.schnell-info{margin:8px 2px 0;font-size:13px;color:var(--text2);text-align:center}
