@@ -65,7 +65,7 @@ function PrivatUebersicht() {
 
 // ------------------------------------------------------ Einnahmen/Ausgaben
 function Buchungen({ art }: { art: PrivatArt }) {
-  const { daten, aktion } = useApp();
+  const { daten, aktion, rueckgaengig } = useApp();
   const alle = art === 'einnahme' ? daten.privat.einnahmen : daten.privat.ausgaben;
   const [monat, setMonat] = useState(heute().slice(0, 7));
   const [bearb, setBearb] = useState<PrivatBuchung | null>(neuGewuenscht() ? leer(art) : null);
@@ -83,7 +83,7 @@ function Buchungen({ art }: { art: PrivatArt }) {
           <Zeile titel={x.text} unter={`${datumKurz(x.datum)} · ${katText(art, x.kategorie)}`}
             rechts={`${art === 'einnahme' ? '+ ' : ''}${euro(x.betragCent)}`} rechtsKlasse={art === 'einnahme' ? 'plus' : ''}
             onTipp={() => { setBearb({ ...x }); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
-            onLoeschen={() => aktion('', async () => { await daten.privatBuchungLoeschen(art, x.id); return true; })} loeschenFrage={`„${x.text}“ löschen?`} />
+            onLoeschen={async () => { await aktion('', async () => { await daten.privatBuchungLoeschen(art, x.id); return true; }); rueckgaengig(`„${x.text}“ gelöscht`, () => aktion('', () => daten.privatBuchungSpeichern(art, x))); }} />
         ))}
       </div>}
       {!liste.length && <p class="leer-text">Noch keine {titel} im {monatsName(monat)}.</p>}

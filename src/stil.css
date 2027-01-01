@@ -1127,3 +1127,57 @@ main.app-inhalt .kopfzeile:has(.auge-knopf){padding-right:96px}
   img.app-symbol{filter:brightness(.95)}
 }
 .kat-reihe button{font-size:12.5px;padding:9px 0;letter-spacing:-.01em;text-overflow:clip}
+
+/* ===== Bewegung & Rückmeldung (Apple-Gefühl) ===== */
+/* Seitenwechsel: tiefer von rechts, zurück von links */
+main.app-inhalt.vor{animation:von-rechts .32s cubic-bezier(.2,.8,.2,1)}
+main.app-inhalt.zurueck{animation:von-links .32s cubic-bezier(.2,.8,.2,1)}
+@keyframes von-rechts{from{opacity:.4;transform:translateX(28%)}to{opacity:1;transform:none}}
+@keyframes von-links{from{opacity:.4;transform:translateX(-22%)}to{opacity:1;transform:none}}
+
+/* Schmale Titelleiste beim Scrollen */
+.kompakt-leiste{position:fixed;top:0;left:0;right:0;z-index:29;height:calc(48px + env(safe-area-inset-top));padding-top:env(safe-area-inset-top);display:flex;align-items:center;justify-content:center;
+  font-weight:650;font-size:16px;color:var(--text);background:rgba(246,239,229,.82);backdrop-filter:saturate(180%) blur(20px);-webkit-backdrop-filter:saturate(180%) blur(20px);
+  box-shadow:0 .5px 0 var(--linie);opacity:0;pointer-events:none;transform:translateY(-6px);transition:opacity .2s,transform .2s}
+.kompakt-leiste.an{opacity:1;transform:none}
+.zahnrad-fix{position:fixed!important;z-index:32}
+@media (prefers-color-scheme: dark){.kompakt-leiste{background:rgba(28,23,20,.82)}}
+
+/* Meldung mit „Rückgängig“ */
+.meldung.rueck{display:flex;align-items:center;gap:12px;background:#2c2420;color:#fff;border-radius:16px;padding:12px 14px 12px 18px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+.meldung.rueck span{flex:1}
+.meldung.rueck button{border:0;background:none;color:#f3b19f;font:inherit;font-weight:700;font-size:15px;cursor:pointer;padding:4px 6px}
+@media (prefers-color-scheme: dark){.meldung.rueck{background:#3d332e}}
+
+/* Menü nach langem Drücken */
+.kontext-schleier{z-index:70!important}
+.kontext-menue{position:fixed;z-index:71;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(420px,calc(100% - 24px));display:flex;flex-direction:column;gap:0;
+  background:var(--karte);border-radius:18px;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.3);animation:blatt .25s cubic-bezier(.2,.8,.2,1)}
+.kontext-titel{padding:14px 16px 10px;text-align:center;font-size:13px;color:var(--text2);box-shadow:inset 0 -.5px 0 var(--linie)}
+.kontext-menue button{border:0;background:none;font:inherit;font-size:17px;padding:15px;color:var(--blau-dunkel);cursor:pointer;box-shadow:inset 0 -.5px 0 var(--linie)}
+.kontext-menue button.rot{color:#e5483b}
+.kontext-menue button.abbrechen{font-weight:650;color:var(--text);box-shadow:none;border-top:6px solid var(--grund)}
+.ios-inhalt,label.check.einkauf{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+
+/* Abhaken: Kreis füllt sich, Text durchgestrichen, dann weg */
+label.check.einkauf .abhak-text{flex:1;transition:color .2s}
+label.check.einkauf input:checked{background:var(--blau) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 12.5l4 4L18 8'/%3E%3C/svg%3E") center/14px no-repeat}
+label.check.einkauf.fertig .abhak-text{text-decoration:line-through;color:var(--text3)}
+label.check.einkauf.fertig{animation:weg .55s ease-in forwards}
+@keyframes weg{0%,55%{opacity:1;max-height:70px}100%{opacity:0;max-height:0;padding-top:0;padding-bottom:0}}
+label.check.einkauf .grau.klein{font-size:12.5px}
+
+/* Nach unten ziehen zum Aktualisieren */
+.zieh-anzeige{display:flex;align-items:center;justify-content:center;overflow:hidden;transition:height .2s}
+.zieh-anzeige span{width:20px;height:20px;border-radius:50%;border:2.5px solid var(--linie);border-top-color:var(--blau)}
+.zieh-anzeige.laedt span{animation:dreh .8s linear infinite}
+
+/* Farbe sparsamer: Beträge neutral, nur Einnahmen grün */
+.karte.uebrig>b{color:var(--text)}
+.karte.uebrig.minus>b{color:var(--rot)}
+.feld-betrag,.menue-wert{color:var(--text)}
+.karte.uebrig .zeilen b.plus{color:var(--gruen)}
+
+@media (prefers-reduced-motion:reduce){
+  main.app-inhalt.vor,main.app-inhalt.zurueck,label.check.einkauf.fertig,.kontext-menue{animation:none!important}
+}

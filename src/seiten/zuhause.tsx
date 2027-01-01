@@ -3,14 +3,14 @@
  * Beträge sind auf der Startseite verborgen, bis man das Auge antippt (Privatsphäre unterwegs).
  */
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { useApp } from '../app';
+import { tippen, useApp } from '../app';
 import { euro, euroZuCent } from '../kern/betraege';
 import { EINNAHME_KATEGORIEN } from '../kern/privat';
 import { GELD_KATEGORIEN, monatsName, proMonat, type AusgabeArt } from '../kern/haushalt';
 import { heute, neueId, plusTage, type Notiz } from '../speicher/daten';
 import { Icon, type IconName } from '../icons';
 import { BelegSchnell } from './belegfeld';
-import { Zeile, datumKurz } from '../ui';
+import { AbhakListe, Zeile, ZiehenZumAktualisieren, datumKurz } from '../ui';
 
 // ------------------------------------------------------------ Spruch ----
 const SPRUECHE: [string, string][] = [
@@ -155,7 +155,7 @@ function Aufteilung({ monat }: { monat: string }) {
 }
 
 export function GemeinsamKonto({ Beitrag }: { Beitrag: (p: { id: string; name: string; titel: string; karte: boolean }) => preact.JSX.Element }) {
-  const { daten, aktion } = useApp();
+  const { daten, aktion, rueckgaengig } = useApp();
   const g = gemeinsamUebrig(daten.haushalt);
   return (
     <>
@@ -171,7 +171,7 @@ export function GemeinsamKonto({ Beitrag }: { Beitrag: (p: { id: string; name: s
         <div class="ios-liste">
           {(daten.haushalt.einnahmen ?? []).slice(0, 30).map((e) => (
             <Zeile titel={e.text} unter={datumKurz(e.datum)} rechts={`+ ${euro(e.betragCent)}`} rechtsKlasse="plus"
-              onLoeschen={() => aktion('', () => daten.gemeinsameEinnahmeLoeschen(e.id))} loeschenFrage={`„${e.text}“ löschen?`} />
+              onLoeschen={async () => { await aktion('', () => daten.gemeinsameEinnahmeLoeschen(e.id)); rueckgaengig(`„${e.text}“ gelöscht`, () => aktion('', () => daten.gemeinsameEinnahmeSpeichern(e))); }} />
           ))}
         </div>
       ) : <p class="leer-text">Noch keine. Über + → Einnahme → Gemeinsam.</p>}
@@ -205,10 +205,9 @@ function faelligText(d: string): string {
 }
 
 export function Notizen() {
-  const { daten, aktion, melde } = useApp();
+  const { daten, aktion, rueckgaengig, auffrischen } = useApp();
   const [text, setText] = useState('');
   const [weg, setWeg] = useState<Record<string, true>>({});
-  const [zuletzt, setZuletzt] = useState<Notiz | null>(null);
   const feld = useRef<HTMLInputElement>(null);
   const q = new URLSearchParams(location.hash.split('?')[1] ?? '');
   const neu = q.has('neu');
@@ -216,7 +215,6 @@ export function Notizen() {
   const [liste, setListe] = useState<Liste>(q.get('liste') === 'aktivitaeten' ? 'aktivitaet' : q.get('liste') === 'essen' ? 'essen' : 'notiz');
   const listeVon = (n: Notiz): Liste => n.liste ?? 'notiz';
   useEffect(() => { if (neu) setTimeout(() => feld.current?.focus(), 60); }, []);
-  useEffect(() => { if (!zuletzt) return; const t = setTimeout(() => setZuletzt(null), 5000); return () => clearTimeout(t); }, [zuletzt]);
   const offen = offeneNotizen(daten.haushalt.notizen).filter((n) => !weg[n.id] && listeVon(n) === liste);
   const zahl = (l: Liste) => daten.haushalt.notizen.filter((n) => !n.erledigt && listeVon(n) === l).length;
   const LISTEN: { l: Liste; text: string; platz: string; leer: string }[] = [
@@ -233,11 +231,13 @@ export function Notizen() {
     await aktion('', () => daten.notizenAendern('neu', (l) => [n, ...l]));
   };
   const abhaken = async (n: Notiz) => {
-    setWeg((x) => ({ ...x, [n.id]: true })); setZuletzt(n);
+    setWeg((x) => ({ ...x, [n.id]: true }));
+    rueckgaengig(`„${n.text}“ erledigt`, () => aktion('', () => daten.notizenAendern('zurück', (l) => [n, ...l.filter((x) => x.id !== n.id)])));
     await aktion('', () => daten.notizenAendern('erledigt', (l) => l.filter((x) => x.id !== n.id)));
     setWeg((x) => { const y = { ...x }; delete y[n.id]; return y; });
   };
   return (
+    <ZiehenZumAktualisieren onAktualisieren={auffrischen}>
     <div style="max-width:640px">
       <div class="kopfzeile"><div><h1>Notizen</h1></div></div>
       <div class="reiter3 drei notiz-reiter" role="tablist">
@@ -249,22 +249,11 @@ export function Notizen() {
         </div>
       </form>
       {!offen.length && <p class="leer-text">{aktiv.leer}</p>}
-      <div class="karte" style="padding:6px 0" hidden={!offen.length}>
-        {offen.map((n) => (
-          <label class="check einkauf">
-            <input type="checkbox" checked={false} onChange={() => abhaken(n)} />
-            <span style="flex:1">{n.text}{n.von && <span class="grau klein"> · {n.von.split(' ')[0]}</span>}</span>
-            {n.faellig && <span class={`faellig ${n.faellig <= heute() ? 'warn' : ''}`}>{faelligText(n.faellig)}</span>}
-          </label>
-        ))}
-      </div>
-      {zuletzt && (
-        <div class="karte rueck-karte">
-          <span style="flex:1">„{zuletzt.text}“ erledigt</span>
-          <button class="knopf zweit klein-knopf" onClick={async () => { const z = zuletzt; setZuletzt(null); if (await aktion('', () => daten.notizenAendern('zurück', (l) => [z, ...l.filter((x) => x.id !== z.id)]))) melde('ok', 'Wieder da.'); }}>Rückgängig</button>
-        </div>
-      )}
+      <AbhakListe eintraege={offen} onAbhaken={abhaken}
+        neben={(n) => <>{n.von && <span class="grau klein">{n.von.split(' ')[0]}</span>}{n.faellig && <span class={`faellig ${n.faellig <= heute() ? 'warn' : ''}`}>{faelligText(n.faellig)}</span>}</>}
+        aktionen={(n) => [{ text: 'Nach oben', fn: () => aktion('', () => daten.notizenAendern('nach oben', (l) => [...l.filter((x) => x.id === n.id).map((x) => ({ ...x, zeit: new Date().toISOString() })), ...l.filter((x) => x.id !== n.id)])) }, { text: 'Erledigt', fn: () => abhaken(n) }]} />
     </div>
+    </ZiehenZumAktualisieren>
   );
 }
 
@@ -286,6 +275,10 @@ export function SchnellBlatt({ schliessen }: { schliessen: () => void }) {
   useEffect(() => { setTimeout(() => betragFeld.current?.focus(), 80); }, []);
   useEffect(() => { const k = (e: KeyboardEvent) => e.key === 'Escape' && schliessen(); addEventListener('keydown', k); return () => removeEventListener('keydown', k); }, []);
   const gemeinsam = wo === 'gemeinsam';
+  // Nach unten ziehen schließt das Fenster
+  const [zug, setZug] = useState(0);
+  const zugStart = useRef<number | null>(null);
+  const zugWeg = useRef(0);
   const kats = art === 'einnahme' ? EINNAHME_CHIPS : GELD_KATEGORIEN;
 
   const speichern = () => {
@@ -295,6 +288,7 @@ export function SchnellBlatt({ schliessen }: { schliessen: () => void }) {
     const katText = kats.find((k) => k.wert === kat)?.text ?? 'Sonstiges';
     const text = notiz.trim() || katText;
     // Sofort schließen, im Hintergrund speichern – kein Warten
+    tippen(15);
     schliessen();
     aktion('', async () => {
       if (art === 'einnahme' && gemeinsam) await daten.gemeinsameEinnahmeSpeichern({ id: neueId(), datum: tag, betragCent: cent, text, kategorie: kat, wer: daten.person || undefined });
@@ -308,7 +302,11 @@ export function SchnellBlatt({ schliessen }: { schliessen: () => void }) {
   return (
     <>
       <div class="schleier an" onClick={schliessen} />
-      <form class="schnellblatt" aria-label="Einnahme oder Ausgabe eintragen" onSubmit={(e) => { e.preventDefault(); speichern(); }}>
+      <form class="schnellblatt" aria-label="Einnahme oder Ausgabe eintragen" onSubmit={(e) => { e.preventDefault(); speichern(); }}
+        style={zug ? { transform: `translate(-50%, ${zug}px)`, transition: 'none' } : undefined}
+        onTouchStart={(e) => { const z = e.target as HTMLElement; zugStart.current = z.closest('input,button,label') ? null : e.touches[0].clientY; }}
+        onTouchMove={(e) => { if (zugStart.current === null) return; zugWeg.current = Math.max(0, e.touches[0].clientY - zugStart.current); setZug(zugWeg.current); }}
+        onTouchEnd={() => { if (zugStart.current === null) return; zugStart.current = null; if (zugWeg.current > 100) schliessen(); else setZug(0); zugWeg.current = 0; }}>
         <span class="griff" />
         <div class="reiter3 zwei" role="tablist">
           <button type="button" role="tab" aria-selected={art === 'ausgabe'} class={art === 'ausgabe' ? 'an' : ''} onClick={() => { setArt('ausgabe'); setKat('einkauf'); }}>Ausgabe</button>

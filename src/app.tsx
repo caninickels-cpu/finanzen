@@ -2,7 +2,7 @@ import { ServerAnmeldung } from './seiten/anmeldung_server';
 import { serverStatus, type ServerIch, type ServerStatus } from './speicher/server';
 import { NichtAngemeldet, schnappschussLesen, schnappschussLoeschen, startHolen } from './speicher/start';
 import { createContext } from 'preact';
-import { useContext, useEffect, useState } from 'preact/hooks';
+import { useContext, useEffect, useRef, useState } from 'preact/hooks';
 import { GitHubSpeicher, SERVER_TOKEN, type Speicher, type Verbindung } from './speicher/github';
 import { DemoSpeicher } from './speicher/demo';
 import { Daten } from './speicher/daten';
@@ -26,7 +26,14 @@ export interface AppKontext {
   /** Führt eine Aktion mit Ladeanzeige und Fehlermeldung aus. */
   aktion: <T>(text: string, fn: () => Promise<T>) => Promise<T | undefined>;
   melde: (art: 'ok' | 'fehler' | 'info' | 'warn', text: string) => void;
+  /** Kurze Meldung mit „Rückgängig“ (z. B. nach dem Löschen) */
+  rueckgaengig: (text: string, fn: () => void) => void;
+  /** Frischen Stand vom Server holen (Nach-unten-Ziehen) */
+  auffrischen: () => Promise<void>;
 }
+
+/** Kurzes Vibrieren als Rückmeldung (Android; iPhone ignoriert es) */
+export const tippen = (ms = 12) => { try { navigator.vibrate?.(ms); } catch { /* egal */ } };
 
 const Ktx = createContext<AppKontext>(null as any);
 export const useApp = () => useContext(Ktx);
@@ -52,9 +59,29 @@ export function App() {
   const [daten, setDaten] = useState<Daten>();
   const [version, setVersion] = useState(0);
   const [lade, setLade] = useState<string>();
-  const [meldungen, setMeldungen] = useState<{ id: number; art: string; text: string }[]>([]);
+  const [meldungen, setMeldungen] = useState<{ id: number; art: string; text: string; zurueck?: () => void }[]>([]);
   const [startFehler, setStartFehler] = useState<string>();
   const [plusOffen, setPlusOffen] = useState(false);
+  // Seitenwechsel wie in einer App: tiefer = von rechts, zurück = von links
+  const tiefe = (r: string) => r.split('?')[0].split('/').filter(Boolean).length;
+  const vorher = useRef(tiefe(route));
+  const [richtung, setRichtung] = useState('');
+  useEffect(() => { const t = tiefe(route); setRichtung(t > vorher.current ? 'vor' : t < vorher.current ? 'zurueck' : ''); vorher.current = t; }, [route]);
+  // Großer Titel → schmale Leiste beim Scrollen
+  const [kompakt, setKompakt] = useState('');
+  useEffect(() => {
+    const f = () => { const h = document.querySelector('main.app-inhalt h1'); const unten = h ? h.getBoundingClientRect().bottom < 50 : false; setKompakt(unten ? (h!.textContent ?? '') : ''); };
+    addEventListener('scroll', f, { passive: true }); f();
+    return () => removeEventListener('scroll', f);
+  }, [route]);
+  // Vom linken Rand wischen = zurück (nur in Unterseiten)
+  useEffect(() => {
+    let s: { x: number; y: number } | null = null;
+    const an = (e: TouchEvent) => { const t = e.touches[0]; s = t.clientX < 24 && tiefe(location.hash.slice(1)) >= 2 ? { x: t.clientX, y: t.clientY } : null; };
+    const aus = (e: TouchEvent) => { if (!s) return; const t = e.changedTouches[0]; if (t.clientX - s.x > 80 && Math.abs(t.clientY - s.y) < 60) history.back(); s = null; };
+    addEventListener('touchstart', an, { passive: true }); addEventListener('touchend', aus, { passive: true });
+    return () => { removeEventListener('touchstart', an); removeEventListener('touchend', aus); };
+  }, []);
   // Schnell-Eintragen schließt beim Seitenwechsel; „?plus“ (App-Verknüpfung „Ausgabe“) öffnet es direkt
   useEffect(() => { setPlusOffen(new URLSearchParams(route.split('?')[1] ?? '').has('plus')); }, [route]);
 
@@ -116,7 +143,7 @@ export function App() {
 
   // Beim Seitenwechsel erledigte Erfolgsmeldungen ausblenden (Fehler bleiben, bis sie angeklickt werden)
   useEffect(() => {
-    const t = setTimeout(() => setMeldungen((m) => m.filter((x) => x.art === 'fehler')), 2500);
+    const t = setTimeout(() => setMeldungen((m) => m.filter((x) => x.art === 'fehler' || x.zurueck)), 2500);
     return () => clearTimeout(t);
   }, [route]);
 
@@ -216,6 +243,16 @@ export function App() {
   const ktx: AppKontext = {
     daten,
     version,
+    rueckgaengig: (text, fn) => {
+      const id = Date.now() + Math.random();
+      setMeldungen((m) => [...m.filter((x) => !x.zurueck), { id, art: 'rueck', text, zurueck: fn }]);
+      setTimeout(() => setMeldungen((m) => m.filter((x) => x.id !== id)), 5000);
+    },
+    auffrischen: async () => {
+      if (daten.benutzer === 'demo') return;
+      try { const j = await startHolen(); await daten.ausStart(j); daten.merken(j.ich); setVersion((x) => x + 1); }
+      catch (e) { melde('warn', `Gerade keine Verbindung. (${(e as Error).message})`); }
+    },
     neu: () => setVersion((x) => x + 1),
     gehe,
     melde,
@@ -272,7 +309,8 @@ export function App() {
       </a>
       {daten.nurLesen && <div class="demo-zeile"><Icon n="auge" groesse={15} /> Nur ansehen – du bist als Betrachter angemeldet.</div>}
       {daten.benutzer === 'demo' && <div class="demo-zeile">Demo-Modus – Daten nur in diesem Browser. <a onClick={() => { if (confirm('Demo beenden und Demo-Daten löschen?')) { DemoSpeicher.zuruecksetzen(); localStorage.removeItem('finanzen.demo.privat'); localStorage.removeItem(VERBINDUNG); location.reload(); } }}>Demo beenden</a></div>}
-      <main class="app-inhalt" key={bereich}>{seite}</main>
+      <div class={`kompakt-leiste ${kompakt ? 'an' : ''}`} aria-hidden="true">{kompakt}</div>
+      <main class={`app-inhalt ${richtung}`} key={route.split('?')[0]}>{seite}</main>
       <nav class="tableiste" aria-label="Hauptmenü">
         {tab('/', 'korb', 'Einkaufen', bereich === 'start')}
         {tab('/notizen', 'liste', 'Notizen', bereich === 'notizen')}
@@ -283,7 +321,9 @@ export function App() {
       {plusOffen && <SchnellBlatt schliessen={() => setPlusOffen(false)} />}
       <div class="meldungen">
         {meldungen.map((m) => (
-          <div class={`meldung ${m.art}`} key={m.id} onClick={() => setMeldungen((x) => x.filter((y) => y.id !== m.id))}>{m.text}</div>
+          m.zurueck
+            ? <div class="meldung rueck" key={m.id}><span>{m.text}</span><button type="button" onClick={() => { setMeldungen((x) => x.filter((y) => y.id !== m.id)); tippen(); m.zurueck!(); }}>Rückgängig</button></div>
+            : <div class={`meldung ${m.art}`} key={m.id} onClick={() => setMeldungen((x) => x.filter((y) => y.id !== m.id))}>{m.text}</div>
         ))}
       </div>
       {lade && <div class="lade"><span>{lade}</span></div>}

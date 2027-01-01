@@ -8,7 +8,7 @@ import {
 import { heute, neueId } from '../speicher/daten';
 import type { EinkaufEintrag } from '../kern/haushalt';
 import { Icon } from '../icons';
-import { Zeile, datumKurz } from '../ui';
+import { AbhakListe, Zeile, ZiehenZumAktualisieren, datumKurz } from '../ui';
 import { BelegFeld } from './belegfeld';
 import { BeitragZeile } from './privat';
 import { Spruch } from './zuhause';
@@ -51,7 +51,7 @@ function Kopf({ titel, unter, rechts }: { titel: string; unter?: string; rechts?
 }
 
 function Einkaufsliste() {
-  const { daten, aktion, melde, version, neu: aktualisieren } = useApp();
+  const { daten, aktion, version, rueckgaengig: zurueckMelden, auffrischen } = useApp();
   // Sofort anzeigen, im Hintergrund speichern
   const [wartend, setWartend] = useState<EinkaufEintrag[]>([]);
   const liste = useMemo(() => [...wartend.filter((w) => !daten.haushalt.einkauf.some((e) => e.id === w.id)), ...daten.haushalt.einkauf], [wartend, daten.haushalt.einkauf, version]);
@@ -59,14 +59,7 @@ function Einkaufsliste() {
   const feld = useFokus<HTMLInputElement>(neuGewuenscht());
   // Abgehakte Einträge verschwinden sofort und werden im Hintergrund gelöscht
   const [weg, setWeg] = useState<Record<string, true>>({});
-  const [zuletzt, setZuletzt] = useState<EinkaufEintrag | null>(null);
   const offen = useMemo(() => liste.filter((e) => !e.erledigt && !weg[e.id]), [liste, weg]);
-
-  useEffect(() => {
-    if (!zuletzt) return;
-    const t = setTimeout(() => setZuletzt(null), 5000);
-    return () => clearTimeout(t);
-  }, [zuletzt]);
 
   const hinzufuegen = async (texte: string[]) => {
     const neue = texte.map((t) => t.replace(/^[\s\-*•☐☑✓✔□■▢]+/u, '').trim()).filter(Boolean);
@@ -81,44 +74,29 @@ function Einkaufsliste() {
     const e = liste.find((x) => x.id === id);
     if (!e) return;
     setWeg((x) => ({ ...x, [id]: true }));
-    setZuletzt(e);
+    zurueckMelden(`„${e.text}“ abgehakt`, () => hinzufuegen([e.text]));
     await aktion('', () => daten.einkaufAendern(`„${e.text}“ abgehakt`, (l) => l.filter((x) => x.id !== id && !x.erledigt)));
     setWeg((x) => { const y = { ...x }; delete y[id]; return y; });
   };
-  const rueckgaengig = async () => {
-    const e = zuletzt;
-    if (!e) return;
-    setZuletzt(null);
-    await hinzufuegen([e.text]);
-  };
+  const nachOben = (e: EinkaufEintrag) => aktion('', () => daten.einkaufAendern(`„${e.text}“ nach oben`, (l) => [...l.filter((x) => x.id === e.id), ...l.filter((x) => x.id !== e.id)]));
 
   return (
+    <ZiehenZumAktualisieren onAktualisieren={auffrischen}>
     <div style="max-width:640px">
       <form class="karte" style="display:flex;gap:10px;padding:14px" onSubmit={async (e) => { e.preventDefault(); const t = text; setText(''); await hinzufuegen([t]); }}>
         <input type="text" enterKeyHint="done" value={text} onInput={(e) => setText((e.target as HTMLInputElement).value)} placeholder="Was fehlt? z. B. Hafermilch" style="flex:1" aria-label="Neuer Artikel" ref={feld} />
       </form>
       {offen.length === 0 && <p class="leer-text">Alles da.</p>}
-      <div class="karte" style="padding:6px 0" hidden={!offen.length}>
-        {offen.map((e) => (
-          <label class="check einkauf">
-            <input type="checkbox" checked={false} onChange={() => abhaken(e.id)} />
-            <span style="flex:1">{e.text}</span>
-          </label>
-        ))}
-      </div>
-      {zuletzt && (
-        <div class="karte" style="display:flex;align-items:center;gap:12px;padding:10px 14px;margin-top:10px">
-          <span style="flex:1">„{zuletzt.text}“ abgehakt</span>
-          <button class="knopf zweit klein-knopf" onClick={rueckgaengig}>Rückgängig</button>
-        </div>
-      )}
+      <AbhakListe eintraege={offen} onAbhaken={(e) => abhaken(e.id)}
+        aktionen={(e) => [{ text: 'Nach oben', fn: () => nachOben(e) }, { text: 'Abhaken', fn: () => abhaken(e.id) }]} />
     </div>
+    </ZiehenZumAktualisieren>
   );
 }
 
 // ------------------------------------------------------ Ausgaben im Monat ----
 function Monat() {
-  const { daten, aktion, melde } = useApp();
+  const { daten, aktion, melde, rueckgaengig } = useApp();
   const h = daten.haushalt;
   const [monat, setMonat] = useState(heute().slice(0, 7));
   const [betrag, setBetrag] = useState('');
@@ -174,7 +152,7 @@ function Monat() {
         {imMonat.map((a) => (
           <Zeile titel={a.wofuer} rechts={euro(a.betragCent)}
             unter={[datumKurz(a.datum), GELD_KATEGORIEN.find((x) => x.wert === katVon(a))?.text, teilungText(a, daten.firmen)].filter(Boolean).join(' · ')}
-            onLoeschen={() => aktion('', () => daten.haushaltAusgabeLoeschen(a.id))} loeschenFrage={`„${a.wofuer}“ löschen?`} />
+            onLoeschen={async () => { await aktion('', () => daten.haushaltAusgabeLoeschen(a.id)); rueckgaengig(`„${a.wofuer}“ gelöscht`, () => aktion('', () => daten.haushaltAusgabeSpeichern(a))); }} />
         ))}
       </div>}
       {!imMonat.length && <p class="leer-text">Noch keine Ausgaben in diesem Monat.</p>}
@@ -194,7 +172,7 @@ export interface FixQuelle { liste: Fixkosten[]; speichern: (f: Fixkosten) => Pr
 
 export function FixkostenListe(q: FixQuelle) {
   const { liste } = q;
-  const { aktion } = useApp();
+  const { aktion, rueckgaengig } = useApp();
   const [bearb, setBearb] = useState<Fixkosten | null>(neuGewuenscht() ? LEER_FIX() : null);
   const gesamt = liste.reduce((s, f) => s + proMonat(f), 0);
   return (
@@ -215,7 +193,7 @@ export function FixkostenListe(q: FixQuelle) {
               {teil.map((f) => (
                 <Zeile titel={f.name} rechts={euro(proMonat(f))} onTipp={() => { setBearb({ ...f }); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
                   unter={[`${euro(f.betragCent)} ${INTERVALLE.find((i) => i.wert === f.intervall)?.text ?? ''}`.trim(), f.notiz].filter(Boolean).join(' · ')}
-                  onLoeschen={() => aktion('', () => q.loeschen(f.id))} loeschenFrage={`„${f.name}“ löschen?`} />
+                  onLoeschen={async () => { await aktion('', () => q.loeschen(f.id)); rueckgaengig(`„${f.name}“ gelöscht`, () => aktion('', () => q.speichern(f))); }} />
               ))}
             </div>
           </>
@@ -231,7 +209,7 @@ export function FixkostenListe(q: FixQuelle) {
 }
 
 function FixFormular({ f, q, schliessen }: { f: Fixkosten; q: FixQuelle; schliessen: () => void }) {
-  const { aktion, melde } = useApp();
+  const { aktion, melde, rueckgaengig } = useApp();
   const [x, setX] = useState(f);
   const [betrag, setBetrag] = useState(f.betragCent ? euro(f.betragCent, false) : '');
   const vorhanden = q.liste.some((y) => y.id === f.id);
@@ -259,7 +237,7 @@ function FixFormular({ f, q, schliessen }: { f: Fixkosten; q: FixQuelle; schlies
       <div class="leiste" style="margin:14px 0 0">
         <button class="knopf">Speichern</button>
         {vorhanden && <button type="button" class="knopf gefahr" style="margin-left:auto" onClick={async () => {
-          if (confirm(`„${f.name}“ löschen?`) && await aktion('Lösche …', async () => { await q.loeschen(f.id); return true; })) schliessen();
+          if (await aktion('', async () => { await q.loeschen(f.id); return true; })) { schliessen(); rueckgaengig(`„${f.name}“ gelöscht`, () => aktion('', () => q.speichern(f))); }
         }}><Icon n="papierkorb" groesse={16} /> Löschen</button>}
       </div>
     </form>
