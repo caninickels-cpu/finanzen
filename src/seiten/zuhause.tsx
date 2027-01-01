@@ -5,8 +5,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { useApp } from '../app';
 import { euro, euroZuCent } from '../kern/betraege';
-import { monatsName, proMonat, type AusgabeArt } from '../kern/haushalt';
-import { AUSGABE_KATEGORIEN, privatKategorie } from '../kern/privat';
+import { GELD_KATEGORIEN, anteileVon, monatsName, proMonat, type AusgabeArt } from '../kern/haushalt';
 import { heute, neueId, plusTage, type Notiz } from '../speicher/daten';
 import { Icon, type IconName } from '../icons';
 import { BelegSchnell } from './belegfeld';
@@ -118,12 +117,30 @@ export function Gemeinsam() {
         <b><G>{g.einzahlung ? euro(g.uebrig) : euro(-(g.fix + g.variabel))}</G></b>
         <span class="konto-zeile"><span>Einzahlungen <G>{euro(g.einzahlung)}</G></span><span>Fixkosten <G>− {euro(g.fix)}</G></span><span>Ausgaben <G>− {euro(g.variabel)}</G></span></span>
       </a>
+      {daten.firmen.length > 1 && <Aufteilung monat={monat} />}
       <div class="karte menue-karte rein" style="animation-delay:80ms">
         {zeile('#/gemeinsam/ausgaben', 'euro', 'terra', 'Ausgaben', 'Einkauf, Haus, Sonstiges', euro(g.variabel))}
         {zeile('#/gemeinsam/fix', 'wiederholen', 'sand', 'Fixkosten', 'Miete, Strom, Versicherungen, Abos', `${euro(g.fix)} / M`)}
         {zeile('#/gemeinsam/konto', 'bank', 'gruen', 'Konto & Einzahlungen', 'Wer wie viel monatlich einzahlt', euro(g.einzahlung))}
       </div>
     </>
+  );
+}
+
+/** Wer von den gemeinsamen Ausgaben im Monat welchen Teil zahlt */
+function Aufteilung({ monat }: { monat: string }) {
+  const { daten } = useApp();
+  const ids = daten.firmen.map((f) => f.id);
+  const summe: Record<string, number> = Object.fromEntries(ids.map((i) => [i, 0]));
+  for (const a of daten.haushalt.ausgaben.filter((x) => x.datum.startsWith(monat)))
+    for (const [p, c] of Object.entries(anteileVon(a, ids))) summe[p] = (summe[p] ?? 0) + c;
+  return (
+    <div class="karte aufteilung-karte rein" style="animation-delay:40ms">
+      <span class="lbl">Aufteilung der Ausgaben im {monatsName(monat).split(' ')[0]}</span>
+      <div class="aufteilung-zeilen">
+        {daten.firmen.map((f) => <div><span>{f.name.split(' ')[0]} zahlt</span><b><G>{euro(summe[f.id] ?? 0)}</G></b></div>)}
+      </div>
+    </div>
   );
 }
 
@@ -173,14 +190,18 @@ export function Notizen() {
   const [weg, setWeg] = useState<Record<string, true>>({});
   const [zuletzt, setZuletzt] = useState<Notiz | null>(null);
   const feld = useRef<HTMLInputElement>(null);
-  const neu = new URLSearchParams(location.hash.split('?')[1] ?? '').has('neu');
+  const q = new URLSearchParams(location.hash.split('?')[1] ?? '');
+  const neu = q.has('neu');
+  const [liste, setListe] = useState<'notiz' | 'aktivitaet'>(q.get('liste') === 'aktivitaeten' ? 'aktivitaet' : 'notiz');
+  const istAkt = liste === 'aktivitaet';
   useEffect(() => { if (neu) setTimeout(() => feld.current?.focus(), 60); }, []);
   useEffect(() => { if (!zuletzt) return; const t = setTimeout(() => setZuletzt(null), 5000); return () => clearTimeout(t); }, [zuletzt]);
-  const offen = offeneNotizen(daten.haushalt.notizen).filter((n) => !weg[n.id]);
+  const offen = offeneNotizen(daten.haushalt.notizen).filter((n) => !weg[n.id] && (n.liste === 'aktivitaet') === istAkt);
+  const zahl = (akt: boolean) => daten.haushalt.notizen.filter((n) => !n.erledigt && (n.liste === 'aktivitaet') === akt).length;
   const hinzu = async () => {
     const t = text.trim();
     if (!t) return;
-    const n: Notiz = { id: neueId(), text: t, erledigt: false, von: daten.person || undefined, zeit: new Date().toISOString() };
+    const n: Notiz = { id: neueId(), text: t, erledigt: false, von: daten.person || undefined, zeit: new Date().toISOString(), ...(istAkt ? { liste: 'aktivitaet' as const } : {}) };
     setText('');
     await aktion('', () => daten.notizenAendern('neu', (l) => [n, ...l]));
   };
@@ -191,14 +212,18 @@ export function Notizen() {
   };
   return (
     <div style="max-width:640px">
-      <div class="kopfzeile"><div><h1>Notizen & To-dos</h1><p class="unter">Für euch beide – eintragen, abhaken, fertig</p></div></div>
+      <div class="kopfzeile"><div><h1>Notizen</h1><p class="unter">Für euch beide – eintragen, abhaken, fertig</p></div></div>
+      <div class="reiter3 zwei notiz-reiter" role="tablist">
+        <button type="button" role="tab" aria-selected={!istAkt} class={!istAkt ? 'an' : ''} onClick={() => { setListe('notiz'); setText(''); }}>Notizen{zahl(false) ? ` · ${zahl(false)}` : ''}</button>
+        <button type="button" role="tab" aria-selected={istAkt} class={istAkt ? 'an' : ''} onClick={() => { setListe('aktivitaet'); setText(''); }}>Aktivitäten{zahl(true) ? ` · ${zahl(true)}` : ''}</button>
+      </div>
       <form class="karte eingabe-karte" onSubmit={(e) => { e.preventDefault(); hinzu(); }}>
         <div style="display:flex;gap:10px">
-          <input ref={feld} type="text" value={text} onInput={(e) => setText((e.target as HTMLInputElement).value)} placeholder="z. B. Müll rausbringen" style="flex:1" aria-label="Neue Notiz" />
+          <input ref={feld} type="text" value={text} onInput={(e) => setText((e.target as HTMLInputElement).value)} placeholder={istAkt ? 'z. B. Therme, Radtour, Kino' : 'z. B. Müll rausbringen'} style="flex:1" aria-label={istAkt ? 'Neue Aktivität' : 'Neue Notiz'} />
           <button class="knopf" disabled={!text.trim()} aria-label="Hinzufügen"><Icon n="plus" groesse={18} /></button>
         </div>
       </form>
-      {!offen.length && <p class="leer-text">Nichts offen.</p>}
+      {!offen.length && <p class="leer-text">{istAkt ? 'Noch keine Aktivitäten – was wollt ihr mal zusammen machen?' : 'Nichts offen.'}</p>}
       <div class="karte" style="padding:6px 0" hidden={!offen.length}>
         {offen.map((n) => (
           <label class="check einkauf">
@@ -219,98 +244,87 @@ export function Notizen() {
 }
 
 // ------------------------------------------------------ Schnell-Eintragen ----
-type Reiter = 'ausgabe' | 'einnahme' | 'einkauf' | 'notiz';
-/** Zuhause-Art aus dem Text raten: Lebensmittel → Einkauf, Baumarkt/Handwerker → Haus, sonst Sonstiges */
-function hausArt(text: string, kat: string): AusgabeArt {
-  if (/baumarkt|obi|hornbach|bauhaus|toom|handwerk|reparatur|garten|möbel|ikea|strom|wasser|heizung/i.test(text)) return 'haus';
-  return kat === 'lebensmittel' ? 'einkauf' : 'sonstiges';
-}
+/** Kategorie im Schnell-Eintragen → Art bzw. Kategorie in den bestehenden Büchern */
+const ZU_HAUS_ART: Record<string, AusgabeArt> = { einkauf: 'einkauf', haushalt: 'haus' };
+const ZU_PRIVAT: Record<string, string> = { einkauf: 'lebensmittel', tanken: 'auto', haushalt: 'haushalt', freizeit: 'freizeit', sonstiges: 'sonstiges' };
+const EINNAHME_CHIPS = [{ wert: 'gehalt', text: 'Gehalt' }, { wert: 'erstattung', text: 'Erstattung' }, { wert: 'kindergeld', text: 'Kindergeld' }, { wert: 'sonstiges', text: 'Sonstiges' }];
 
 export function SchnellBlatt({ schliessen }: { schliessen: () => void }) {
   const { daten, aktion, melde } = useApp();
-  const [reiter, setReiter] = useState<Reiter>('ausgabe');
+  const [art, setArt] = useState<'ausgabe' | 'einnahme'>('ausgabe');
   const [betrag, setBetrag] = useState('');
-  const [text, setText] = useState('');
-  const [wo, setWo] = useState<'zuhause' | 'privat'>('zuhause');
+  const [kat, setKat] = useState('einkauf');
+  const [notiz, setNotiz] = useState('');
+  const [wo, setWo] = useState<'gemeinsam' | 'privat'>('gemeinsam');
+  const personen = daten.firmen.map((f) => ({ id: f.id, name: f.name.split(' ')[0] }));
+  const [teilung, setTeilung] = useState<string>('halb'); // 'halb' oder Person-ID
   const [tag, setTag] = useState(heute());
   const betragFeld = useRef<HTMLInputElement>(null);
-  const textFeld = useRef<HTMLInputElement>(null);
-  const mitBetrag = reiter === 'ausgabe' || reiter === 'einnahme';
-  useEffect(() => { setTimeout(() => (mitBetrag ? betragFeld : textFeld).current?.focus(), 80); }, [reiter]);
+  useEffect(() => { setTimeout(() => betragFeld.current?.focus(), 80); }, []);
   useEffect(() => { const k = (e: KeyboardEvent) => e.key === 'Escape' && schliessen(); addEventListener('keydown', k); return () => removeEventListener('keydown', k); }, []);
+  const gemeinsam = art === 'ausgabe' && wo === 'gemeinsam';
+  const kats = art === 'einnahme' ? EINNAHME_CHIPS : GELD_KATEGORIEN;
 
-
-  const speichern = async () => {
-    const t = text.trim();
-    if (reiter === 'einkauf') {
-      if (!t) return;
-      if (await aktion('', () => daten.einkaufAendern('hinzugefügt', (l) => [{ id: neueId(), text: t, erledigt: false, von: daten.person || undefined, zeit: new Date().toISOString() }, ...l]))) {
-        melde('ok', `„${t}“ steht auf der Einkaufsliste.`); setText(''); textFeld.current?.focus();
-      }
-      return;
-    }
-    if (reiter === 'notiz') {
-      if (!t) return;
-      if (await aktion('', () => daten.notizenAendern('neu', (l) => [{ id: neueId(), text: t, erledigt: false, von: daten.person || undefined, zeit: new Date().toISOString() }, ...l]))) {
-        melde('ok', 'Notiz gespeichert.'); schliessen();
-      }
-      return;
-    }
+  const speichern = () => {
     let cent: number;
     try { cent = Math.abs(euroZuCent(betrag)); } catch (e) { return melde('fehler', (e as Error).message); }
     if (!cent) return melde('fehler', 'Bitte einen Betrag eingeben.');
-    if (!t) return melde('fehler', reiter === 'einnahme' ? 'Bitte angeben, woher.' : 'Bitte angeben, wofür.');
-    if (reiter === 'einnahme') {
-      const ok = await aktion('Speichere …', async () => { await daten.privatBuchungSpeichern('einnahme', { id: neueId(), datum: tag, betragCent: cent, text: t, kategorie: /gehalt|lohn/i.test(t) ? 'gehalt' : 'sonstiges' }); return true; });
-      if (ok) { melde('ok', `${euro(cent)} Einnahme eingetragen (privat).`); schliessen(); }
-      return;
-    }
-    const kat = privatKategorie(t) ?? 'sonstiges';
-    const ok = await aktion('Speichere …', async () => {
-      if (wo === 'zuhause') await daten.haushaltAusgabeSpeichern({ id: neueId(), datum: tag, betragCent: cent, wofuer: t, art: hausArt(t, kat), wer: daten.person || undefined });
-      else await daten.privatBuchungSpeichern('ausgabe', { id: neueId(), datum: tag, betragCent: cent, text: t, kategorie: AUSGABE_KATEGORIEN.some((k) => k.wert === kat) ? kat : 'sonstiges' });
+    const katText = kats.find((k) => k.wert === kat)?.text ?? 'Sonstiges';
+    const text = notiz.trim() || katText;
+    const anteile = gemeinsam
+      ? (teilung === 'halb' ? anteileVon({ betragCent: cent }, personen.map((p) => p.id)) : { [teilung]: cent })
+      : undefined;
+    // Sofort schließen, im Hintergrund speichern – kein Warten
+    schliessen();
+    aktion('', async () => {
+      if (art === 'einnahme') await daten.privatBuchungSpeichern('einnahme', { id: neueId(), datum: tag, betragCent: cent, text, kategorie: kat });
+      else if (gemeinsam) await daten.haushaltAusgabeSpeichern({ id: neueId(), datum: tag, betragCent: cent, wofuer: text, art: ZU_HAUS_ART[kat] ?? 'sonstiges', kategorie: kat, anteile, wer: daten.person || undefined });
+      else await daten.privatBuchungSpeichern('ausgabe', { id: neueId(), datum: tag, betragCent: cent, text, kategorie: ZU_PRIVAT[kat] ?? 'sonstiges' });
       return true;
-    });
-    if (ok) { melde('ok', `${euro(cent)} ${wo === 'zuhause' ? 'gemeinsam' : 'privat'} eingetragen.`); schliessen(); }
+    }).then((ok) => { if (ok !== undefined) melde('ok', `${euro(cent)} ${art === 'einnahme' ? 'Einnahme' : gemeinsam ? 'gemeinsam' : 'privat'} gespeichert.`); });
   };
 
   return (
     <>
       <div class="schleier an" onClick={schliessen} />
-      <form class="schnellblatt" aria-label="Schnell eintragen" onSubmit={(e) => { e.preventDefault(); speichern(); }}>
+      <form class="schnellblatt" aria-label="Einnahme oder Ausgabe eintragen" onSubmit={(e) => { e.preventDefault(); speichern(); }}>
         <span class="griff" />
-        <div class="reiter3" role="tablist">
-          {(['ausgabe', 'einnahme', 'einkauf', 'notiz'] as Reiter[]).map((r) => (
-            <button type="button" role="tab" aria-selected={reiter === r} class={reiter === r ? 'an' : ''} onClick={() => { setReiter(r); setText(''); }}>
-              {{ ausgabe: 'Ausgabe', einnahme: 'Einnahme', einkauf: 'Einkauf', notiz: 'Notiz' }[r]}
-            </button>
-          ))}
+        <div class="reiter3 zwei" role="tablist">
+          <button type="button" role="tab" aria-selected={art === 'ausgabe'} class={art === 'ausgabe' ? 'an' : ''} onClick={() => { setArt('ausgabe'); setKat('einkauf'); }}>Ausgabe</button>
+          <button type="button" role="tab" aria-selected={art === 'einnahme'} class={art === 'einnahme' ? 'an' : ''} onClick={() => { setArt('einnahme'); setKat('gehalt'); }}>Einnahme</button>
         </div>
-        {mitBetrag && (
-          <div class="gross-betrag">
-            <input ref={betragFeld} type="text" inputMode="decimal" value={betrag} placeholder="0,00" aria-label="Betrag in Euro" onInput={(e) => setBetrag((e.target as HTMLInputElement).value)} />
-            <span>€</span>
-          </div>
-        )}
-        <input ref={textFeld} class="schnell-text" type="text" value={text} onInput={(e) => setText((e.target as HTMLInputElement).value)}
-          placeholder={reiter === 'ausgabe' ? 'Wofür? z. B. Rewe, Tanken' : reiter === 'einnahme' ? 'Woher? z. B. Gehalt' : reiter === 'einkauf' ? 'Was fehlt? z. B. Hafermilch' : 'Notiz oder To-do …'} aria-label="Text" />
-        {mitBetrag && (
-          <div class="schnell-optionen">
-            {reiter === 'ausgabe' ? (
-              <div class="segment2">
-                <button type="button" class={wo === 'zuhause' ? 'an' : ''} onClick={() => setWo('zuhause')}><Icon n="gemeinsam" groesse={16} /> Gemeinsam</button>
-                <button type="button" class={wo === 'privat' ? 'an' : ''} onClick={() => setWo('privat')}><Icon n="person" groesse={16} /> Privat</button>
-              </div>
-            ) : <span class="schnell-hinweis"><Icon n="person" groesse={15} /> ins private Finanzbuch</span>}
-            <label class="tag-knopf">
-              {tag === heute() ? 'Heute' : new Date(tag + 'T12:00').toLocaleDateString('de-DE', { day: 'numeric', month: 'short' })}
-              <input type="date" value={tag} onInput={(e) => setTag((e.target as HTMLInputElement).value || heute())} aria-label="Datum ändern" />
-            </label>
+        <div class="gross-betrag">
+          <input ref={betragFeld} type="text" inputMode="decimal" value={betrag} placeholder="0,00" aria-label="Betrag in Euro" onInput={(e) => setBetrag((e.target as HTMLInputElement).value)} />
+          <span>€</span>
+        </div>
+        <div class="chips-zeile kat" role="radiogroup" aria-label="Kategorie">
+          {kats.map((k) => <button type="button" role="radio" aria-checked={kat === k.wert} class={`chip ${kat === k.wert ? 'an' : ''}`} onClick={() => setKat(k.wert)}>{k.text}</button>)}
+        </div>
+        <input class="schnell-text" type="text" value={notiz} onInput={(e) => setNotiz((e.target as HTMLInputElement).value)} placeholder="Notiz (freiwillig), z. B. Rewe" aria-label="Notiz" />
+        <div class="schnell-optionen">
+          {art === 'ausgabe' ? (
+            <div class="segment2">
+              <button type="button" class={wo === 'gemeinsam' ? 'an' : ''} onClick={() => setWo('gemeinsam')}><Icon n="gemeinsam" groesse={16} /> Gemeinsam</button>
+              <button type="button" class={wo === 'privat' ? 'an' : ''} onClick={() => setWo('privat')}><Icon n="person" groesse={16} /> Privat</button>
+            </div>
+          ) : <span class="schnell-hinweis"><Icon n="person" groesse={15} /> ins private Finanzbuch</span>}
+          <label class="tag-knopf">
+            {tag === heute() ? 'Heute' : new Date(tag + 'T12:00').toLocaleDateString('de-DE', { day: 'numeric', month: 'short' })}
+            <input type="date" value={tag} onInput={(e) => setTag((e.target as HTMLInputElement).value || heute())} aria-label="Datum ändern" />
+          </label>
+        </div>
+        {gemeinsam && personen.length > 1 && (
+          <div class="aufteilung">
+            <span class="aufteilung-lbl">Aufteilen</span>
+            <div class="segment2">
+              <button type="button" class={teilung === 'halb' ? 'an' : ''} onClick={() => setTeilung('halb')}>Halb/halb</button>
+              {personen.map((p) => <button type="button" class={teilung === p.id ? 'an' : ''} onClick={() => setTeilung(p.id)}>Nur {p.name}</button>)}
+            </div>
           </div>
         )}
         <div class="schnell-aktionen">
-          <button class="knopf gross" style="flex:1;justify-content:center">{reiter === 'einkauf' ? 'Auf die Liste' : 'Speichern'}</button>
-          {mitBetrag && reiter === 'ausgabe' && <BelegSchnell ziel={wo === 'zuhause' ? '/gemeinsam/ausgaben?neu=1&foto=1' : '/privat/ausgaben?neu=1&foto=1'} nurSymbol />}
+          <button class="knopf gross" style="flex:1;justify-content:center">Speichern</button>
+          {art === 'ausgabe' && <BelegSchnell ziel={wo === 'gemeinsam' ? '/gemeinsam/ausgaben?neu=1&foto=1' : '/privat/ausgaben?neu=1&foto=1'} nurSymbol />}
         </div>
       </form>
     </>

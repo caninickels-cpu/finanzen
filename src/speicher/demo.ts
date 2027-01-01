@@ -50,7 +50,7 @@ export class DemoSpeicher implements Speicher {
   }
   async blobBytes(sha: string) { return vonB64(this.stand.blobs[sha]); }
   async blobText(sha: string) { return new TextDecoder().decode(await this.blobBytes(sha)); }
-  async commit(basis: string, nachricht: string, dateien: { pfad: string; inhalt: string | Uint8Array }[], loeschen: string[] = []) {
+  async commit(basis: string, nachricht: string, dateien: { pfad: string; inhalt: string | Uint8Array }[], loeschen: string[] = [], _baum?: string) {
     if (basis !== this.stand.kopf) throw new KonfliktFehler();
     const baum = { ...this.stand.commits[basis].baum };
     for (const d of dateien) {

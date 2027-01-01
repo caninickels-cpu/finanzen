@@ -97,8 +97,8 @@ function Buchungen({ art }: { art: PrivatArt }) {
             <td class="hk-aktion"><button class="weg" title="Löschen" onClick={(e) => { e.stopPropagation(); if (confirm(`„${x.text}“ löschen?`)) aktion('Lösche …', async () => { await daten.privatBuchungLoeschen(art, x.id); return true; }); }}><Icon n="papierkorb" groesse={16} /></button></td>
           </tr>
         ))}
-        {!liste.length && <tr><td colSpan={5} class="leer">Noch keine {titel} im {monatsName(monat)}.</td></tr>}
       </table>
+      {!liste.length && <p class="leer-text">Noch keine {titel} im {monatsName(monat)}.</p>}
     </>
   );
 }

@@ -12,6 +12,15 @@ import { datum } from '../ui';
 import { BelegFeld } from './belegfeld';
 import { BeitragZeile } from './privat';
 import { Spruch } from './zuhause';
+import { GELD_KATEGORIEN, anteileVon } from '../kern/haushalt';
+
+function teilungText(a: { betragCent: number; anteile?: Record<string, number> }, personen: { id: string; name: string }[]): string {
+  if (personen.length < 2) return '';
+  const t = anteileVon(a, personen.map((p) => p.id));
+  const zahlende = personen.filter((p) => (t[p.id] ?? 0) > 0);
+  if (zahlende.length === 1) return `nur ${zahlende[0].name.split(' ')[0]}`;
+  return Math.abs((t[personen[0].id] ?? 0) - (t[personen[1].id] ?? 0)) <= 1 ? 'halb/halb' : zahlende.map((p) => `${p.name.split(' ')[0]} ${euro(t[p.id])}`).join(' · ');
+}
 
 const neuGewuenscht = () => new URLSearchParams(location.hash.split('?')[1] ?? '').has('neu');
 /** Feld beim Öffnen fokussieren (z. B. nach Tipp auf „+“) */
@@ -124,7 +133,7 @@ function Monat() {
         <button class="knopf text" onClick={() => setMonat(monatVerschieben(monat, 1))} aria-label="Nächster Monat"><Icon n="pfeil" groesse={18} /></button>
       </div>
       <div class="summen-chips">
-        {AUSGABE_ARTEN.map((a) => <span><span class={`punkt ${a.wert}`} />{a.text} <b>{euro(proArt(a.wert))}</b></span>)}
+        {GELD_KATEGORIEN.map((k) => ({ ...k, wert2: imMonat.filter((x) => (x.kategorie ?? (x.art === 'haus' ? 'haushalt' : x.art)) === k.wert).reduce((s, x) => s + x.betragCent, 0) })).filter((k) => k.wert2 > 0).map((k) => <span>{k.text} <b>{euro(k.wert2)}</b></span>)}
         <a href="#/gemeinsam/fix"><span class="punkt fix" />Fixkosten <b>{euro(fix)}</b></a>
       </div>
 
@@ -165,13 +174,13 @@ function Monat() {
           <tr>
             <td class="hk-datum">{datum(a.datum)}</td>
             <td class="fett hk-titel">{a.wofuer}</td>
-            <td class="hk-status"><span class={`badge art-${a.art}`}>{AUSGABE_ARTEN.find((x) => x.wert === a.art)?.text}</span></td>
+            <td class="hk-status"><span class={`badge art-${a.art}`}>{GELD_KATEGORIEN.find((x) => x.wert === a.kategorie)?.text ?? AUSGABE_ARTEN.find((x) => x.wert === a.art)?.text}</span> <span class="grau klein">{teilungText(a, daten.firmen)}</span></td>
             <td class="r zahlen hk-betrag">{euro(a.betragCent)}</td>
             <td class="hk-aktion"><button class="weg" title="Löschen" onClick={() => confirm(`„${a.wofuer}“ löschen?`) && aktion('Lösche …', () => daten.haushaltAusgabeLoeschen(a.id))}><Icon n="papierkorb" groesse={16} /></button></td>
           </tr>
         ))}
-        {!imMonat.length && <tr><td colSpan={5} class="leer">Noch keine Ausgaben in diesem Monat.</td></tr>}
       </table>
+      {!imMonat.length && <p class="leer-text">Noch keine Ausgaben in diesem Monat.</p>}
     </>
   );
 }

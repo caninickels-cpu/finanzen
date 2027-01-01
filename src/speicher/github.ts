@@ -45,10 +45,12 @@ export interface Speicher {
   v: Verbindung;
   pruefen(): Promise<{ privat: boolean; schreiben: boolean; login: string; ablauf?: string }>;
   kopf(): Promise<string>;
-  alleDateien(commitSha?: string): Promise<{ sha: string; dateien: Map<string, string> }>;
+  alleDateien(commitSha?: string): Promise<{ sha: string; dateien: Map<string, string>; baum?: string }>;
+  /** Inhalt eines (selbst geschriebenen) Blobs vormerken, damit er nicht neu geladen werden muss */
+  blobMerken?(sha: string, bytes: Uint8Array): void;
   blobBytes(blobSha: string): Promise<Uint8Array>;
   blobText(blobSha: string): Promise<string>;
-  commit(basisSha: string, nachricht: string, dateien: { pfad: string; inhalt: string | Uint8Array }[], loeschen?: string[]): Promise<string>;
+  commit(basisSha: string, nachricht: string, dateien: { pfad: string; inhalt: string | Uint8Array }[], loeschen?: string[], basisBaum?: string): Promise<string>;
   verlauf(pfad: string, anzahl?: number): Promise<{ sha: string; datum: string; autor: string; nachricht: string }[]>;
   pruefStatus(commitSha: string): Promise<'ok' | 'fehler' | 'laeuft' | 'unbekannt'>;
 }
@@ -64,6 +66,8 @@ export class GitHubSpeicher implements Speicher {
     // Lesen darf bei kurzen Server-Aussetzern automatisch wiederholt werden (Schreiben nicht – das bleibt genau einmal)
     const lesen = !init.method || init.method === 'GET';
     const abrufen = () => fetch(server ? `./api/gh?pfad=${encodeURIComponent(pfad)}` : `${API}${pfad}`, {
+      // Nie endlos warten: nach 25 s abbrechen (Lesen wird dann wiederholt)
+      signal: AbortSignal.timeout?.(25000),
       ...init,
       cache: 'no-store',
       credentials: server ? 'same-origin' : undefined,
@@ -78,10 +82,13 @@ export class GitHubSpeicher implements Speicher {
     let res: Response | undefined;
     for (const warte of lesen ? [0, 400, 1200, 3000] : [0]) {
       if (warte) await new Promise((r) => setTimeout(r, warte));
-      try { res = await abrufen(); } catch (e) { if (warte === 3000 || !lesen) throw e; continue; }
+      try { res = await abrufen(); } catch (e) {
+        if (warte === 3000 || !lesen) throw new GitHubFehler(0, (e as Error)?.name === 'TimeoutError' ? 'Der Server antwortet gerade nicht. Bitte gleich noch einmal versuchen.' : 'Keine Verbindung zum Server.');
+        continue;
+      }
       if (!lesen || (res.status < 500 && res.status !== 429)) break;
     }
-    if (!res) throw new GitHubFehler(0, 'Keine Verbindung zum Server.');
+    if (!res) throw new GitHubFehler(0, 'Keine Verbindung zum Server. Bitte gleich noch einmal versuchen.');
     const ab = res.headers.get('github-authentication-token-expiration');
     if (ab) this.ablauf = ab;
     if (!res.ok) {
@@ -124,14 +131,16 @@ export class GitHubSpeicher implements Speicher {
   }
 
   /** Alle Dateipfade (rekursiv) – eine Anfrage. */
-  async alleDateien(commitSha?: string): Promise<{ sha: string; dateien: Map<string, string> }> {
+  async alleDateien(commitSha?: string): Promise<{ sha: string; dateien: Map<string, string>; baum: string }> {
     const sha = commitSha ?? (await this.kopf());
     const commit = await this.api(`${this.basis}/git/commits/${sha}`);
     const baum = await this.api(`${this.basis}/git/trees/${commit.tree.sha}?recursive=1`);
     const dateien = new Map<string, string>();
     for (const e of baum.tree) if (e.type === 'blob') dateien.set(e.path, e.sha);
-    return { sha, dateien };
+    return { sha, dateien, baum: commit.tree.sha };
   }
+
+  blobMerken(sha: string, bytes: Uint8Array) { this.blobCache.set(sha, Promise.resolve(bytes)); }
 
   /** Blobs sind über ihre Prüfsumme unveränderlich – einmal geladen, nie wieder holen. */
   private blobCache = new Map<string, Promise<Uint8Array>>();
@@ -159,10 +168,13 @@ export class GitHubSpeicher implements Speicher {
     nachricht: string,
     dateien: { pfad: string; inhalt: string | Uint8Array }[],
     loeschen: string[] = [],
+    basisBaum?: string,
   ): Promise<string> {
-    const basisCommit = await this.api(`${this.basis}/git/commits/${basisSha}`);
+    const baumSha = basisBaum ?? (await this.api(`${this.basis}/git/commits/${basisSha}`)).tree.sha;
     const eintraege: any[] = [];
     for (const d of dateien) {
+      // Text direkt in den Baum schreiben (spart eine Anfrage pro Datei)
+      if (typeof d.inhalt === 'string') { eintraege.push({ path: d.pfad, mode: '100644', type: 'blob', content: d.inhalt }); continue; }
       const bytes = typeof d.inhalt === 'string' ? new TextEncoder().encode(d.inhalt) : d.inhalt;
       const blob = await this.api(`${this.basis}/git/blobs`, {
         method: 'POST',
@@ -173,7 +185,7 @@ export class GitHubSpeicher implements Speicher {
     for (const p of loeschen) eintraege.push({ path: p, mode: '100644', type: 'blob', sha: null });
     const baum = await this.api(`${this.basis}/git/trees`, {
       method: 'POST',
-      body: JSON.stringify({ base_tree: basisCommit.tree.sha, tree: eintraege }),
+      body: JSON.stringify({ base_tree: baumSha, tree: eintraege }),
     });
     const neu = await this.api(`${this.basis}/git/commits`, {
       method: 'POST',

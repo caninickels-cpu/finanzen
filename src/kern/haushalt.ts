@@ -44,6 +44,28 @@ export interface HaushaltAusgabe {
   art: AusgabeArt;
   wer?: string;
   notiz?: string;
+  /** Kategorie aus dem Schnell-Eintragen (einkauf, tanken, haushalt, freizeit, sonstiges) */
+  kategorie?: string;
+  /** Aufteilung: wer welchen Anteil zahlt (Person-ID → Cent). Fehlt sie, gilt halb/halb. */
+  anteile?: Record<string, number>;
+}
+
+export const GELD_KATEGORIEN = [
+  { wert: 'einkauf', text: 'Einkauf' },
+  { wert: 'tanken', text: 'Tanken' },
+  { wert: 'haushalt', text: 'Haushalt' },
+  { wert: 'freizeit', text: 'Freizeit' },
+  { wert: 'sonstiges', text: 'Sonstiges' },
+];
+
+/** Anteile einer gemeinsamen Ausgabe; ohne Angabe halb/halb (Rest-Cent an die erste Person) */
+export function anteileVon(a: { betragCent: number; anteile?: Record<string, number> }, personen: string[]): Record<string, number> {
+  if (a.anteile && Object.keys(a.anteile).length) return a.anteile;
+  if (!personen.length) return {};
+  const je = Math.floor(a.betragCent / personen.length);
+  const r: Record<string, number> = {};
+  personen.forEach((p, i) => { r[p] = je + (i === 0 ? a.betragCent - je * personen.length : 0); });
+  return r;
 }
 
 /** Monatlicher Beitrag einer Person aufs gemeinsame Konto (id = Firma der Person) */

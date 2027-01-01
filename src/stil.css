@@ -1048,3 +1048,16 @@ details.erweitert p{margin-top:8px}
 .karte.uebrig .zeilen a span{flex:1}
 .karte.uebrig .zeilen a::after{content:'';width:7px;height:7px;border-right:2px solid var(--text3);border-top:2px solid var(--text3);transform:rotate(45deg);flex:none;margin-right:3px}
 .karte.uebrig .zeilen a:hover{background:rgba(196,112,94,.04)}
+.reiter3.zwei{grid-template-columns:1fr 1fr}
+.chips-zeile.kat{justify-content:center;margin:0 0 12px}
+.aufteilung{margin-top:12px;display:flex;flex-direction:column;gap:6px}
+.aufteilung-lbl{font-size:12.5px;font-weight:650;color:var(--text2)}
+.aufteilung .segment2 button{font-size:13.5px}
+.aufteilung-karte{padding:16px 20px;border-radius:20px}
+.aufteilung-karte .lbl{font-size:13px;font-weight:600;color:var(--text2)}
+.aufteilung-zeilen{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.aufteilung-zeilen div{display:flex;flex-direction:column;gap:2px;background:var(--grund);border-radius:14px;padding:10px 14px}
+.aufteilung-zeilen span{font-size:13px;color:var(--text2)}
+.aufteilung-zeilen b{font-size:19px;font-weight:750;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+table.liste:not(:has(td)){display:none}
+.notiz-reiter{margin-bottom:14px;background:rgba(196,112,94,.08)}

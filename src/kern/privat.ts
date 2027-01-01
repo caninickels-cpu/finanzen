@@ -36,6 +36,7 @@ export const EINNAHME_KATEGORIEN: { wert: string; text: string }[] = [
 
 export const AUSGABE_KATEGORIEN: { wert: string; text: string }[] = [
   { wert: 'lebensmittel', text: 'Lebensmittel' },
+  { wert: 'haushalt', text: 'Haushalt' },
   { wert: 'kleidung', text: 'Kleidung' },
   { wert: 'freizeit', text: 'Freizeit & Urlaub' },
   { wert: 'auto', text: 'Auto & Mobilität' },

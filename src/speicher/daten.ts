@@ -22,7 +22,7 @@ export interface HaushaltDaten {
 }
 
 /** Gemeinsame Notiz oder Aufgabe (für beide sichtbar) */
-export interface Notiz { id: string; text: string; erledigt: boolean; faellig?: string; von?: string; zeit: string }
+export interface Notiz { id: string; text: string; erledigt: boolean; faellig?: string; von?: string; zeit: string; /** 'aktivitaet' = Liste „Aktivitäten“, sonst Notiz */ liste?: 'aktivitaet' }
 
 
 export function neueId(): string {
@@ -57,6 +57,7 @@ export class Daten {
   privatStand?: PrivatStand;
   private dateien = new Map<string, string>();
   kopf = '';
+  private baum?: string;
   person = '';
 
   constructor(public gh: Speicher, public benutzer: string) {}
@@ -69,9 +70,15 @@ export class Daten {
 
   /** Lädt Firmenliste (und die aktive Firma). */
   async laden(): Promise<void> {
-    const { sha, dateien } = await this.gh.alleDateien();
+    const { sha, dateien, baum } = await this.gh.alleDateien();
     this.kopf = sha;
+    this.baum = baum;
     this.dateien = dateien;
+    await this.ausDateien();
+  }
+
+  private async ausDateien(): Promise<void> {
+    const dateien = this.dateien;
     // Personen (Name) – für die Einzahlungen aufs gemeinsame Konto
     const pfade = [...dateien.keys()].filter((p) => /^firmen\/[^/]+\/firma\.json$/.test(p));
     this.firmen = (await Promise.all(pfade.map((p) => this.jsonLesen(p)))).sort((a, b) => a.name.localeCompare(b.name, 'de'));
@@ -113,20 +120,43 @@ export class Daten {
   private async transaktionJetzt(nachricht: string, fn: (lesen: Lesen) => Promise<Aenderung>): Promise<string> {
     if (this.nurLesen) throw new Error('Du bist als Betrachter angemeldet und kannst nur ansehen, nichts ändern.');
     let letzter: unknown;
-    for (let versuch = 0; versuch < 3; versuch++) {
-      const { sha, dateien } = await this.gh.alleDateien();
-      const lesen: Lesen = (p) => this.jsonLesen(p, dateien);
+    for (let versuch = 0; versuch < 4; versuch++) {
+      // Erster Versuch auf dem eigenen, bekannten Stand (GitHub meldet direkt nach dem Speichern manchmal noch den alten)
+      const stand = versuch === 0 && this.kopf
+        ? { sha: this.kopf, dateien: this.dateien, baum: this.baum }
+        : await this.gh.alleDateien();
+      const lesen: Lesen = (p) => this.jsonLesen(p, stand.dateien);
       const a = await fn(lesen);
       try {
-        const neu = await this.gh.commit(sha, nachricht, a.dateien, a.loeschen);
-        await this.laden();
+        const neu = await this.gh.commit(stand.sha, nachricht, a.dateien, a.loeschen, stand.baum);
+        await this.lokalUebernehmen(neu, stand.dateien, a);
         return neu;
       } catch (e) {
         letzter = e;
         if (!(e instanceof KonfliktFehler)) throw e;
+        this.baum = undefined;
+        if (versuch) await new Promise((r) => setTimeout(r, 400 * versuch));
       }
     }
     throw letzter;
+  }
+
+  /** Nach dem Speichern den eigenen Stand direkt übernehmen, statt alles neu zu laden */
+  private async lokalUebernehmen(kopf: string, basis: Map<string, string>, a: Aenderung): Promise<void> {
+    const dateien = new Map(basis);
+    for (const p of a.loeschen ?? []) dateien.delete(p);
+    for (const d of a.dateien) {
+      const bytes = typeof d.inhalt === 'string' ? new TextEncoder().encode(d.inhalt) : d.inhalt;
+      const kopfzeile = new TextEncoder().encode(`blob ${bytes.length}\0`);
+      const alles = new Uint8Array(kopfzeile.length + bytes.length); alles.set(kopfzeile); alles.set(bytes, kopfzeile.length);
+      const sha = [...new Uint8Array(await crypto.subtle.digest('SHA-1', alles))].map((x) => x.toString(16).padStart(2, '0')).join('');
+      this.gh.blobMerken?.(sha, bytes);
+      dateien.set(d.pfad, sha);
+    }
+    this.kopf = kopf;
+    this.baum = undefined; // neuer Baum unbekannt → nächster Commit holt ihn (eine Anfrage)
+    this.dateien = dateien;
+    await this.ausDateien();
   }
 
   // ---------------------------------------------------------- Haushalt ----
