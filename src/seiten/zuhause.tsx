@@ -149,7 +149,6 @@ export const istEinkauf = (a: { kategorie?: string; art: string }) => (a.kategor
 function Aufteilung({ monat }: { monat: string }) {
   const { daten } = useApp();
   const summe = daten.haushalt.ausgaben.filter((x) => x.datum.startsWith(monat) && istEinkauf(x)).reduce((s, x) => s + x.betragCent, 0);
-  if (!summe) return null;
   const je = Math.round(summe / Math.max(daten.firmen.length, 1));
   return (
     <>
