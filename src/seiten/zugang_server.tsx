@@ -1,3 +1,4 @@
+import { schnappschussLoeschen } from '../speicher/start';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { useApp } from '../app';
@@ -33,7 +34,7 @@ export function ServerEinstellungen() {
       </div>
       {liste.length > 0 && <div class="benutzer-liste">{liste.map((b) => <span class="benutzer-chip"><b>{b.name}</b> · {b.email}{b.rolle === 'betrachter' ? ' · nur lesen' : ''}</span>)}</div>}
       <div class="admin-fuss">
-        <button type="button" class="knopf zweit" onClick={async () => { await konto('abmelden', {}).catch(() => undefined); location.hash = '#/'; location.reload(); }}><Icon n="schloss" groesse={16} /> Abmelden</button>
+        <button type="button" class="knopf zweit" onClick={async () => { schnappschussLoeschen(); await konto('abmelden', {}).catch(() => undefined); location.hash = '#/'; location.reload(); }}><Icon n="schloss" groesse={16} /> Abmelden</button>
       </div>
       {admin && <details class="erweitert"><summary>Erweitert</summary>
         <p class="hilfe"><a onClick={() => setFenster('schluessel')}>GitHub-Zugang des Servers</a> – nur nötig, falls er einmal erneuert werden muss.</p>

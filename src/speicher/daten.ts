@@ -12,6 +12,7 @@ import type { Firma } from '../kern/typen';
 import type { Beitrag, EinkaufEintrag, Fixkosten, HaushaltAusgabe } from '../kern/haushalt';
 import { LEERES_BUCH, type PrivatArt, type PrivatBuch, type PrivatBuchung } from '../kern/privat';
 import { privatLaden, privatSpeichern, type PrivatStand } from './privatbuch';
+import { schnappschussSchreiben, type Schnappschuss, type StartAntwort } from './start';
 
 export interface HaushaltDaten {
   fixkosten: Fixkosten[];
@@ -75,7 +76,42 @@ export class Daten {
     this.baum = baum;
     this.dateien = dateien;
     await this.ausDateien();
+    this.merken();
   }
+
+  /** Stand aus der Start-Anfrage übernehmen (eine Anfrage statt vieler) */
+  async ausStart(j: StartAntwort): Promise<void> {
+    for (const [sha, b64] of Object.entries(j.inhalte)) {
+      const roh = atob(b64); const bytes = new Uint8Array(roh.length);
+      for (let i = 0; i < roh.length; i++) bytes[i] = roh.charCodeAt(i);
+      this.gh.blobMerken?.(sha, bytes);
+    }
+    this.kopf = j.kopf;
+    this.baum = j.baum;
+    this.dateien = new Map(j.dateien);
+    this.privatStand = { ...j.privat, buch: { ...LEERES_BUCH, ...j.privat.buch } };
+    this.privat = this.privatStand!.buch;
+    await this.ausDateien();
+  }
+
+  /** Letzten Stand sofort zeigen (bis der frische vom Server da ist) */
+  ausSchnappschuss(s: Schnappschuss): void {
+    this.haushalt = { fixkosten: [], ausgaben: [], einkauf: [], beitraege: [], notizen: [], ...s.haushalt };
+    this.firmen = s.firmen;
+    this.privatStand = s.privat;
+    this.privat = { ...LEERES_BUCH, ...s.privat?.buch };
+    this.kopf = ''; // Speichern holt dann zuerst den aktuellen Stand vom Server
+  }
+
+  /** Aktuellen Stand fürs nächste Öffnen auf dem Gerät merken */
+  merken(ich?: Schnappschuss['ich']): void {
+    if (this.benutzer === 'demo' || !this.gh.v?.owner) return;
+    const alt = ich ?? this.ich;
+    if (!alt) return;
+    this.ich = alt;
+    schnappschussSchreiben({ ich: alt, daten: { owner: this.gh.v.owner, repo: this.gh.v.repo, branch: this.gh.v.branch }, haushalt: this.haushalt, firmen: this.firmen, privat: this.privatStand, zeit: new Date().toISOString() });
+  }
+  ich?: Schnappschuss['ich'];
 
   private async ausDateien(): Promise<void> {
     const dateien = this.dateien;
@@ -156,7 +192,7 @@ export class Daten {
     this.kopf = kopf;
     this.baum = undefined; // neuer Baum unbekannt → nächster Commit holt ihn (eine Anfrage)
     this.dateien = dateien;
-    await this.ausDateien();
+    await this.ausDateien();    this.merken();
   }
 
   // ---------------------------------------------------------- Haushalt ----
@@ -224,6 +260,7 @@ export class Daten {
         const version = await privatSpeichern(demo, this.privatStand!, neu);
         this.privatStand = { ...this.privatStand!, buch: neu, version };
         this.privat = neu;
+        this.merken();
         return;
       } catch (e) {
         // Auf einem anderen Gerät geändert: frisch holen und die Änderung darauf noch einmal anwenden

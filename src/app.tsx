@@ -1,5 +1,6 @@
 import { ServerAnmeldung } from './seiten/anmeldung_server';
 import { serverStatus, type ServerIch, type ServerStatus } from './speicher/server';
+import { NichtAngemeldet, schnappschussLesen, schnappschussLoeschen, startHolen } from './speicher/start';
 import { createContext } from 'preact';
 import { useContext, useEffect, useState } from 'preact/hooks';
 import { GitHubSpeicher, SERVER_TOKEN, type Speicher, type Verbindung } from './speicher/github';
@@ -127,18 +128,55 @@ export function App() {
   const [sitzungPruefen, setSitzungPruefen] = useState(() => !resetLink && sitzungVorhanden());
   // Server-Betrieb (eigene Web-Adresse): Anmeldung mit E-Mail/Benutzername + Passwort, kein GitHub-Schlüssel im Browser
   const [server, setServer] = useState<ServerStatus | null | undefined>(() => (location.hostname.endsWith('github.io') ? null : undefined));
-  const serverAnmelden = async (ich: ServerIch, st?: ServerStatus) => {
-    const s2 = st ?? (await serverStatus());
-    if (!s2?.daten) return;
-    localStorage.setItem('finanzen.benutzer', ich.name);
-    localStorage.setItem('finanzen.email', ich.email);
-    await verbinden({ token: SERVER_TOKEN, ...s2.daten, rolle: ich.rolle }, ich.name);
+  /** Server-Betrieb: alles in einer Anfrage laden; mit Schnappschuss sofort anzeigen und im Hintergrund auffrischen */
+  const serverStarten = async (): Promise<boolean> => {
+    const bauen = (ich: ServerIch, repo: { owner: string; repo: string; branch: string }) => {
+      const d = new Daten(new GitHubSpeicher({ token: SERVER_TOKEN, ...repo, rolle: ich.rolle }), ich.name);
+      d.person = ich.name; d.ich = ich;
+      localStorage.setItem('finanzen.benutzer', ich.name);
+      localStorage.setItem('finanzen.email', ich.email);
+      return d;
+    };
+    const schnell = schnappschussLesen();
+    let d: Daten | undefined;
+    if (schnell) {
+      d = bauen(schnell.ich, schnell.daten);
+      d.ausSchnappschuss(schnell);
+      setDaten(d); setVersion((x) => x + 1);
+    } else setLade('Lade …');
+    try {
+      const j = await startHolen();
+      if (!d || d.person !== j.ich.name) { d = bauen(j.ich, j.daten); }
+      await d.ausStart(j);
+      d.merken(j.ich);
+      setDaten(d); setVersion((x) => x + 1);
+      return true;
+    } catch (e) {
+      if (e instanceof NichtAngemeldet) { schnappschussLoeschen(); setDaten(undefined); return false; }
+      if (d) melde('warn', `Gerade keine Verbindung – du siehst den letzten Stand. (${(e as Error).message})`);
+      else setStartFehler((e as Error).message);
+      return !!d;
+    } finally { setLade(undefined); }
   };
+  const serverAnmelden = async (_ich: ServerIch) => { await serverStarten(); };
   useEffect(() => {
     if (server !== undefined) return;
-    serverStatus().then(async (st) => {
+    if (JSON.parse(localStorage.getItem(VERBINDUNG) ?? 'null')?.demo) { setServer(null); return; }
+    const mitTimeout = Promise.race([serverStatus(), new Promise<null>((r) => setTimeout(() => r(null), 12000))]);
+    // Mit Schnappschuss sofort starten – der Server-Status kommt nebenbei
+    if (schnappschussLesen()) {
+      serverStarten().then((ok) => { if (!ok) mitTimeout.then((st) => setServer(st ?? { server: true, eingerichtet: true, ich: null, daten: null } as unknown as ServerStatus)); });
+      mitTimeout.then((st) => setServer((alt) => alt ?? st ?? ({ server: true, eingerichtet: true, ich: null, daten: null } as unknown as ServerStatus)));
+      return;
+    }
+    mitTimeout.then(async (st) => {
+      if (!st && !location.hostname.endsWith('github.io')) {
+        setStartFehler('Der Server antwortet gerade nicht. Bitte die Seite gleich neu laden.');
+        setServer({ server: true, eingerichtet: true, ich: null, daten: null } as unknown as ServerStatus);
+        return;
+      }
       setServer(st);
-      if (st?.ich && !JSON.parse(localStorage.getItem(VERBINDUNG) ?? 'null')?.demo) await serverAnmelden(st.ich, st);
+      if (st?.ich) await serverStarten();
     });
   }, []);
   useEffect(() => {
@@ -156,7 +194,7 @@ export function App() {
 
   const gehe = (p: string) => (location.hash = p);
 
-  if (!daten && (sitzungPruefen || server === undefined)) return <div class="lade"><span>Einen Moment …</span></div>;
+  if (!daten && (sitzungPruefen || server === undefined)) return <div class="lade"><span>{lade ?? 'Einen Moment …'}</span></div>;
   if (!daten && server) {
     return (
       <>

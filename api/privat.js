@@ -61,6 +61,20 @@ async function uebernehmen(konto, d) {
   return neu;
 }
 
+/** Eigenes Buch holen (beim ersten Mal aus dem Daten-Repository übernehmen) */
+export async function privatStandLaden(konto, d) {
+  const datei = name(konto.id);
+  let stand = JSON.parse((await ablageLesen(datei)) || 'null');
+  if (!stand) {
+    const uebernommen = await uebernehmen(konto, d);
+    // Lief parallel schon eine Übernahme? Dann deren Ergebnis nehmen, nie überschreiben
+    const inzwischen = JSON.parse((await ablageLesen(datei)) || 'null');
+    stand = inzwischen ?? uebernommen;
+    if (!inzwischen) await ablageSchreiben(datei, JSON.stringify(stand));
+  }
+  return stand;
+}
+
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   try {
@@ -68,14 +82,7 @@ export default async function handler(req, res) {
     const a = await angemeldet(req);
     if (!a) throw new Fehler(401, 'Bitte neu anmelden.');
     const datei = name(a.konto.id);
-    let stand = JSON.parse((await ablageLesen(datei)) || 'null');
-    if (!stand) {
-      const uebernommen = await uebernehmen(a.konto, a.daten);
-      // Lief parallel schon eine Übernahme? Dann deren Ergebnis nehmen, nie überschreiben
-      const inzwischen = JSON.parse((await ablageLesen(datei)) || 'null');
-      stand = inzwischen ?? uebernommen;
-      if (!inzwischen) await ablageSchreiben(datei, JSON.stringify(stand));
-    }
+    const stand = await privatStandLaden(a.konto, a.daten);
     if (req.method === 'GET') return res.status(200).json(stand);
     if (req.method !== 'POST') throw new Fehler(405, 'Nicht erlaubt.');
     const roh = await koerper(req);
