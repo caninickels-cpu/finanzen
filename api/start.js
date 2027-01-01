@@ -1,6 +1,7 @@
 // Start der App in EINER Anfrage: Anmeldung prüfen, gemeinsame Daten (Zuhause) und das eigene private Buch.
 // Vorher waren es rund 15 einzelne Anfragen – das hat das Öffnen der App sehr langsam gemacht.
 import { DATEN, Fehler, angemeldet, antwortFehler, entsiegeln, oeffentlich, sitzungSetzen } from './_kern.js';
+import { bereit } from './_kern.js';
 import { privatStandLaden } from './privat.js';
 
 const NOETIG = (p) => p.startsWith('haushalt/') && p.endsWith('.json') || /^firmen\/[^/]+\/firma\.json$/.test(p);
@@ -15,6 +16,7 @@ async function gh(token, pfad) {
 }
 
 export default async function handler(req, res) {
+  await bereit().catch(() => undefined); // Server-Geheimnis laden (auf Vercel nötig, auf Netlify schon erledigt)
   res.setHeader('Cache-Control', 'no-store');
   try {
     const a = await angemeldet(req);

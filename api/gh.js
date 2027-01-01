@@ -1,17 +1,19 @@
 // Weiterleitung zur GitHub-API – der Schlüssel bleibt auf dem Server. Nur für angemeldete Benutzer
 // und nur für das Daten-Repository.
 import { DATEN, Fehler, angemeldet, antwortFehler, eigeneHerkunft, entsiegeln, koerper } from './_kern.js';
+import { bereit } from './_kern.js';
 
 const ERLAUBT = [`/repos/${DATEN.owner}/${DATEN.repo}`, '/user'];
 
 export default async function handler(req, res) {
+  await bereit().catch(() => undefined); // Server-Geheimnis laden (auf Vercel nötig, auf Netlify schon erledigt)
   res.setHeader('Cache-Control', 'no-store');
   try {
     const pfad = new URL(req.url, 'https://x').searchParams.get('pfad') || '';
     if (!pfad.startsWith('/') || pfad.includes('..') || !ERLAUBT.some((p) => pfad === p || pfad.startsWith(p + '/') || pfad.startsWith(p + '?')))
       throw new Fehler(403, 'Nicht erlaubt.');
     // Private Finanzbücher gehören nicht ins gemeinsame Repository – der Weg dorthin ist gesperrt
-    if (/privat\.json/i.test(decodeURIComponent(pfad))) throw new Fehler(403, 'Nicht erlaubt.');
+    if (/privat\.json|sicherung\//i.test(decodeURIComponent(pfad))) throw new Fehler(403, 'Nicht erlaubt.');
     if (req.method !== 'GET' && !eigeneHerkunft(req)) throw new Fehler(403, 'Ungültige Herkunft.');
     const a = await angemeldet(req, req.method === 'GET');
     if (!a) throw new Fehler(401, 'Bitte neu anmelden.');

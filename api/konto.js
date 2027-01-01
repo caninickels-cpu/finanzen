@@ -5,6 +5,7 @@ import {
   ALTE_APP, DATEN, Fehler, angemeldet, entsiegeln, antwortFehler, eigeneHerkunft, finde, githubPruefen, hashen, jsonKoerper, laden,
   normal, oeffentlich, passt, pruefeEingaben, sitzungLoeschen, sitzungSetzen, speichern, versiegeln,
 } from './_kern.js';
+import { bereit } from './_kern.js';
 
 const CODE_ZEICHEN = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const neuerCode = () => [...crypto.randomBytes(12)].map((x) => CODE_ZEICHEN[x % 32]).join('').match(/.{4}/g).join('-');
@@ -12,6 +13,7 @@ const codeNormal = (c) => String(c ?? '').toUpperCase().replace(/[^A-Z0-9]/g, ''
 const warte = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export default async function handler(req, res) {
+  await bereit().catch(() => undefined); // Server-Geheimnis laden (auf Vercel nötig, auf Netlify schon erledigt)
   res.setHeader('Cache-Control', 'no-store');
   const aktion = new URL(req.url, 'https://x').searchParams.get('aktion') || 'status';
   // Umzug aus der bisherigen App (GitHub Pages): nur „einrichten“ darf von dort kommen

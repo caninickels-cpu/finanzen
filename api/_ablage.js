@@ -1,5 +1,5 @@
 // Kleine private Ablage des Servers (Konten, verschlüsselter GitHub-Zugang, Server-Geheimnis, Fehlerprotokoll).
-// Läuft auf Netlify (Netlify Blobs).
+// Läuft auf Vercel (privater Vercel-Blob) und – übergangsweise – auf Netlify (Netlify Blobs).
 // Für lokale Tests: Dateien statt Cloud-Speicher (CDF_LOKAL_DATEI).
 
 const LOKAL = process.env.CDF_LOKAL_DATEI;
@@ -19,8 +19,8 @@ async function mitWiederholung(fn) {
   let letzter;
   for (const warte of [0, 250, 800]) {
     if (warte) await pause(warte);
-    // Nie endlos warten: ein einzelner Zugriff darf höchstens 4 s dauern, dann neuer Versuch
-    try { return await Promise.race([fn(), pause(4000).then(() => { throw new Error('Ablage antwortet nicht'); })]); } catch (e) { letzter = e; }
+    // Nie endlos warten: ein einzelner Zugriff darf höchstens 8 s dauern, dann neuer Versuch
+    try { return await Promise.race([fn(), pause(8000).then(() => { throw new Error('Ablage antwortet nicht'); })]); } catch (e) { letzter = e; }
   }
   throw letzter;
 }
@@ -39,11 +39,20 @@ export async function ablageLesen(name) {
     const p = lokalerPfad(name);
     return fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : null;
   }
-  return (await mitWiederholung(async () => (await store()).get(name, { type: 'text' }))) ?? null;
+  if (aufNetlify()) return (await mitWiederholung(async () => (await store()).get(name, { type: 'text' }))) ?? null;
+  return mitWiederholung(async () => {
+    const { get } = await import('@vercel/blob');
+    const r = await get(name, { access: 'private', useCache: false }).catch((e) => { if (e?.name === 'BlobNotFoundError') return null; throw e; });
+    return r ? await new Response(r.stream).text() : null;
+  });
 }
 
 /** Schreibt einen Eintrag (Text) */
 export async function ablageSchreiben(name, text) {
   if (LOKAL) { const fs = await import('node:fs'); fs.writeFileSync(lokalerPfad(name), text); return; }
-  await mitWiederholung(async () => (await store()).set(name, text));
+  if (aufNetlify()) { await mitWiederholung(async () => (await store()).set(name, text)); return; }
+  await mitWiederholung(async () => {
+    const { put } = await import('@vercel/blob');
+    await put(name, text, { access: 'private', allowOverwrite: true, addRandomSuffix: false, contentType: 'application/json' });
+  });
 }

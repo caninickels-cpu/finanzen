@@ -3,7 +3,8 @@
 // Beim ersten Aufruf wird ein vorhandenes Buch aus dem Daten-Repository (firmen/<id>/privat.json)
 // übernommen und dort gelöscht, damit es für die andere Person nicht mehr lesbar ist.
 import { ablageLesen, ablageSchreiben } from './_ablage.js';
-import { DATEN, Fehler, angemeldet, antwortFehler, eigeneHerkunft, entsiegeln, koerper } from './_kern.js';
+import { DATEN, Fehler, angemeldet, antwortFehler, eigeneHerkunft, entsiegeln, koerper, versiegeln } from './_kern.js';
+import { bereit } from './_kern.js';
 
 const LEER = { einnahmen: [], ausgaben: [], fixkosten: [] };
 const MAX = 2_000_000;
@@ -32,6 +33,28 @@ async function gh(token, pfad, init = {}) {
   return r.json();
 }
 const inhalt = (j) => JSON.parse(Buffer.from(j.content, 'base64').toString('utf8'));
+const sicherungPfad = (kontoId) => `sicherung/privat-${String(kontoId).replace(/[^a-zA-Z0-9_-]/g, '')}.enc`;
+
+/** Verschlüsselte Sicherung des privaten Buchs im Daten-Repository (nur der Server kann sie lesen) */
+async function sichern(konto, d, stand) {
+  if (!d.token) return;
+  const token = entsiegeln(d.token);
+  const pfad = sicherungPfad(konto.id);
+  const alt = await gh(token, `/contents/${pfad}`).catch(() => null);
+  const text = versiegeln(JSON.stringify(stand));
+  await gh(token, `/contents/${pfad}`, {
+    method: 'PUT',
+    body: JSON.stringify({ message: 'Sicherung privates Finanzbuch (verschlüsselt)', content: Buffer.from(text).toString('base64'), branch: DATEN.branch, ...(alt?.sha ? { sha: alt.sha } : {}) }),
+  });
+}
+async function ausSicherung(konto, d) {
+  if (!d.token) return null;
+  try {
+    const { entsiegeln: ent } = await import('./_kern.js');
+    const f = await gh(entsiegeln(d.token), `/contents/${sicherungPfad(konto.id)}`);
+    return f ? JSON.parse(ent(Buffer.from(f.content, 'base64').toString('utf8'))) : null;
+  } catch { return null; }
+}
 
 /** Vorhandenes Buch aus dem Daten-Repository übernehmen (einmalig) */
 async function uebernehmen(konto, d) {
@@ -66,7 +89,8 @@ export async function privatStandLaden(konto, d) {
   const datei = name(konto.id);
   let stand = JSON.parse((await ablageLesen(datei)) || 'null');
   if (!stand) {
-    const uebernommen = await uebernehmen(konto, d);
+    // Zuerst die verschlüsselte Sicherung, sonst ein altes Buch aus dem Daten-Repository übernehmen
+    const uebernommen = (await ausSicherung(konto, d)) ?? (await uebernehmen(konto, d));
     // Lief parallel schon eine Übernahme? Dann deren Ergebnis nehmen, nie überschreiben
     const inzwischen = JSON.parse((await ablageLesen(datei)) || 'null');
     stand = inzwischen ?? uebernommen;
@@ -76,6 +100,7 @@ export async function privatStandLaden(konto, d) {
 }
 
 export default async function handler(req, res) {
+  await bereit().catch(() => undefined); // Server-Geheimnis laden (auf Vercel nötig, auf Netlify schon erledigt)
   res.setHeader('Cache-Control', 'no-store');
   try {
     if (req.method !== 'GET' && !eigeneHerkunft(req)) throw new Fehler(403, 'Ungültige Herkunft.');
@@ -95,6 +120,7 @@ export default async function handler(req, res) {
     if (b.version !== stand.version) throw new Fehler(409, 'Dein Finanzbuch wurde gerade auf einem anderen Gerät geändert. Bitte die Seite neu laden.');
     const neu = { ...stand, buch: b.buch, version: stand.version + 1, geaendert: new Date().toISOString() };
     await ablageSchreiben(datei, JSON.stringify(neu));
+    try { await sichern(a.konto, a.daten, neu); } catch (e) { console.error('sicherung', e?.message); }
     return res.status(200).json({ version: neu.version });
   } catch (e) {
     return antwortFehler(res, e);
