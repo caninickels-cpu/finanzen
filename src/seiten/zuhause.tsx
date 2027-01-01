@@ -45,9 +45,6 @@ export function spruchJetzt(d = new Date()): [string, string] {
   return SPRUECHE[(tag * 5 + Math.floor(d.getHours() / 4.8)) % SPRUECHE.length];
 }
 
-// --------------------------------------------------- Beträge verbergen ----
-const AUGE = 'finanzen.betraege-zeigen';
-
 // --------------------------------------------------------- Kennzahlen ----
 export function gemeinsamUebrig(h: ReturnType<typeof useApp>['daten']['haushalt'], monat = heute().slice(0, 7)) {
   const fix = h.fixkosten.reduce((s, f) => s + proMonat(f), 0);
@@ -62,66 +59,16 @@ export function privatUebrig(daten: ReturnType<typeof useApp>['daten'], monat = 
   return summe(b.einnahmen) - summe(b.ausgaben) - b.fixkosten.reduce((s, f) => s + proMonat(f), 0) - anteil;
 }
 
-function wochentag(): string {
-  return new Date().toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
-}
-
-// ---------------------------------------------------------- Startseite ----
-export function ZuhauseStart() {
-  const { daten } = useApp();
-  const [zeigen] = useAugeGlobal();
+/** Spruch des Tages oben auf der Startseite (Einkaufsliste) */
+export function Spruch() {
   const [spruch, setSpruch] = useState(spruchJetzt);
   useEffect(() => { const t = setInterval(() => setSpruch(spruchJetzt()), 60_000); return () => clearInterval(t); }, []);
-  const h = daten.haushalt;
-  const offen = h.einkauf.filter((e) => !e.erledigt);
-  const notizen = offeneNotizen(h.notizen);
-  const naechste = notizen[0];
-  const g = gemeinsamUebrig(h);
-  const p = privatUebrig(daten);
-  const wert = (c: number) => (zeigen ? euro(c).replace(/,\d\d(?=\s€)/, '') : '•••• €');
   return (
-    <div class="zuhause">
-      <section class="spruch-block rein" aria-label="Spruch des Tages">
-        <span class="spruch-label">Unser Zuhause im Überblick</span>
-        <p class="spruch">{`${spruch[0]} ${spruch[1]}`.replace(/ ([–-]) /g, '\u00a0$1 ')}</p>
-      </section>
-      <div class="felder">
-        <Feld href="#/einkauf" icon="korb" farbe="terra" titel="Einkaufen"
-          unter={offen.length ? offen.map((e) => e.text).join(' · ') : 'Alles da'} rechts={offen.length ? String(offen.length) : undefined} n={0} />
-        <Feld href="#/notizen" icon="liste" farbe="sand" titel="Notizen & To-dos"
-          unter={naechste ? `${naechste.text}${naechste.faellig ? ` · ${faelligText(naechste.faellig)}` : ''}` : 'Nichts offen'}
-          warn={!!naechste?.faellig && naechste.faellig <= heute()} rechts={notizen.length ? String(notizen.length) : undefined} n={1} />
-        <Feld href="#/gemeinsam" icon="gemeinsam" farbe="gruen" titel="Gemeinsam" unter="Konto, Haus, Auto, Verträge"
-          betrag={wert(g.einzahlung ? g.uebrig : -(g.fix + g.variabel))} minus={zeigen && g.uebrig < 0} n={2} />
-        <Feld href="#/privat" icon="person" farbe="blau" titel="Privat" unter="Nur für dich sichtbar" betrag={wert(p)} minus={zeigen && p < 0} n={3} />
-      </div>
-    </div>
+    <section class="spruch-block rein" aria-label="Spruch des Tages">
+      <span class="spruch-label">Unser Zuhause</span>
+      <p class="spruch">{`${spruch[0]} ${spruch[1]}`.replace(/ ([–-]) /g, '\u00a0$1 ')}</p>
+    </section>
   );
-}
-
-function Feld(x: { href: string; icon: IconName; farbe: string; titel: string; unter: string; rechts?: string; betrag?: string; minus?: boolean; warn?: boolean; n: number }) {
-  return (
-    <a class="feld-karte rein" href={x.href} style={{ animationDelay: `${60 + x.n * 55}ms` }}>
-      <span class={`feld-symbol ${x.farbe}`}><Icon n={x.icon} groesse={22} /></span>
-      <span class="feld-text"><b>{x.titel}</b><span class={x.warn ? 'warn' : ''}>{x.unter}</span></span>
-      {x.rechts && <span class={`feld-zahl ${x.farbe}`}>{x.rechts}</span>}
-      {x.betrag && <span class={`feld-betrag ${x.minus ? 'minus' : ''}`}>{x.betrag}</span>}
-      <Icon n="pfeil" groesse={17} />
-    </a>
-  );
-}
-
-// Auge: ein gemeinsamer Zustand für Kopfzeile und Startseite
-let augeZustand = (() => { try { return sessionStorage.getItem(AUGE) === '1'; } catch { return false; } })();
-const augeHoerer = new Set<(z: boolean) => void>();
-export function useAugeGlobal(): [boolean, () => void] {
-  const [z, setZ] = useState(augeZustand);
-  useEffect(() => { augeHoerer.add(setZ); return () => { augeHoerer.delete(setZ); }; }, []);
-  return [z, () => {
-    augeZustand = !augeZustand;
-    try { sessionStorage.setItem(AUGE, augeZustand ? '1' : '0'); } catch { /* egal */ }
-    augeHoerer.forEach((f) => f(augeZustand));
-  }];
 }
 
 // ---------------------------------------------------------- Gemeinsam ----

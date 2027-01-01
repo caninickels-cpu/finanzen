@@ -1017,3 +1017,7 @@ main.app-inhalt .kopfzeile{margin-bottom:18px}
   .rein,main.app-inhalt,.schnellblatt{animation:none!important}
   .feld-karte,.tableiste .tab.plus span,.rund-knopf{transition:none!important}
 }
+/* Startseite = Einkaufsliste mit Spruch darüber */
+.liste-titel{font-size:20px;font-weight:750;letter-spacing:-.02em;margin:4px 0 12px;color:#35251f}
+main.app-inhalt .spruch-block{padding:10px 8px 18px}
+main.app-inhalt .spruch{font-size:clamp(24px,6.6vw,32px)}

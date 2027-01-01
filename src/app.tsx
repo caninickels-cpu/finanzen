@@ -12,7 +12,7 @@ import { Icon, type IconName } from './icons';
 import { Haushalt } from './seiten/haushalt';
 import { Privat } from './seiten/privat';
 import { BeitragZeile } from './seiten/privat';
-import { Bald, Gemeinsam, GemeinsamKonto, Notizen, SchnellBlatt, ZuhauseStart, useAugeGlobal } from './seiten/zuhause';
+import { Bald, Gemeinsam, GemeinsamKonto, Notizen, SchnellBlatt } from './seiten/zuhause';
 
 const VERBINDUNG = 'rechnungen.verbindung';
 
@@ -54,7 +54,6 @@ export function App() {
   const [meldungen, setMeldungen] = useState<{ id: number; art: string; text: string }[]>([]);
   const [startFehler, setStartFehler] = useState<string>();
   const [plusOffen, setPlusOffen] = useState(false);
-  const [zeigen, augeUm] = useAugeGlobal();
   // Schnell-Eintragen schließt beim Seitenwechsel; „?plus“ (App-Verknüpfung „Ausgabe“) öffnet es direkt
   useEffect(() => { setPlusOffen(new URLSearchParams(route.split('?')[1] ?? '').has('plus')); }, [route]);
 
@@ -198,13 +197,12 @@ export function App() {
   };
 
   // Alte Adressen (Lesezeichen, App-Verknüpfungen) auf die neuen umlenken
-  const ALT: Record<string, string> = { '/haushalt': '/gemeinsam', '/haushalt/einkauf': '/einkauf', '/haushalt/monat': '/gemeinsam/ausgaben', '/haushalt/fix': '/gemeinsam/fix', '/person': '/privat' };
+  const ALT: Record<string, string> = { '/haushalt': '/gemeinsam', '/haushalt/einkauf': '/', '/einkauf': '/', '/haushalt/monat': '/gemeinsam/ausgaben', '/haushalt/fix': '/gemeinsam/fix', '/person': '/privat' };
   const [pfadRoh, abfrage] = route.split('?');
   if (ALT[pfadRoh]) { location.replace(`#${ALT[pfadRoh]}${abfrage ? '?' + abfrage : ''}`); return null; }
   const [teil0, teil1] = pfadRoh.split('/').filter(Boolean);
   let seite;
-  if (!teil0) seite = <ZuhauseStart />;
-  else if (teil0 === 'einkauf') { seite = <Haushalt key="einkauf" reiter="einkauf" />; }
+  if (!teil0) seite = <Haushalt key="einkauf" reiter="einkauf" />;
   else if (teil0 === 'notizen') { seite = <Notizen />; }
   else if (teil0 === 'gemeinsam') {
     if (!teil1) seite = <Gemeinsam />;
@@ -234,12 +232,9 @@ export function App() {
       <header class="kopf-app">
         <a class="marke" href="#/" aria-label="Zur Startseite">
           <img class="app-symbol" src="./icon-192-cd.png" alt="" />
-          <span class="marke-text"><b>{bereich === 'start' ? 'Zuhause' : 'C&D Finanzen'}</b><span>{heuteText}</span></span>
+          <span class="marke-text"><b>C&amp;D Finanzen</b><span>{heuteText}</span></span>
         </a>
         <div class="kopf-knoepfe">
-          {(bereich === 'start') && <button class={`rund-knopf ${zeigen ? 'an' : ''}`} onClick={augeUm} aria-pressed={zeigen} title={zeigen ? 'Beträge verbergen' : 'Beträge zeigen'} aria-label={zeigen ? 'Beträge verbergen' : 'Beträge zeigen'}>
-            <Icon n={zeigen ? 'auge' : 'augezu'} groesse={19} />
-          </button>}
           <a class={`rund-knopf ${bereich === 'zugang' ? 'an' : ''}`} href="#/zugang" title="Einstellungen" aria-label="Einstellungen"><Icon n="einstellungen" groesse={19} /></a>
         </div>
       </header>
@@ -247,8 +242,8 @@ export function App() {
       {daten.benutzer === 'demo' && <div class="demo-zeile">Demo-Modus – Daten nur in diesem Browser. <a onClick={() => { if (confirm('Demo beenden und Demo-Daten löschen?')) { DemoSpeicher.zuruecksetzen(); localStorage.removeItem('finanzen.demo.privat'); localStorage.removeItem(VERBINDUNG); location.reload(); } }}>Demo beenden</a></div>}
       <main class="app-inhalt" key={bereich}>{seite}</main>
       <nav class="tableiste" aria-label="Hauptmenü">
-        {tab('/', 'start', 'Zuhause', bereich === 'start' || bereich === 'notizen')}
-        {tab('/einkauf', 'korb', 'Einkauf', bereich === 'einkauf')}
+        {tab('/', 'korb', 'Einkaufen', bereich === 'start')}
+        {tab('/notizen', 'liste', 'Notizen', bereich === 'notizen')}
         <button class={`tab plus ${plusOffen ? 'an' : ''}`} onClick={() => setPlusOffen(!plusOffen)} aria-label="Schnell eintragen" aria-expanded={plusOffen}><span><Icon n="plus" groesse={24} /></span></button>
         {tab('/gemeinsam', 'gemeinsam', 'Gemeinsam', bereich === 'gemeinsam')}
         {tab('/privat', 'person', 'Privat', bereich === 'privat')}

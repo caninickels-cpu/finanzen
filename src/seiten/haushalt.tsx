@@ -11,6 +11,7 @@ import { Icon } from '../icons';
 import { datum } from '../ui';
 import { BelegFeld } from './belegfeld';
 import { BeitragZeile } from './privat';
+import { Spruch } from './zuhause';
 
 const neuGewuenscht = () => new URLSearchParams(location.hash.split('?')[1] ?? '').has('neu');
 /** Feld beim Öffnen fokussieren (z. B. nach Tipp auf „+“) */
@@ -21,7 +22,7 @@ function useFokus<T extends HTMLElement>(an: boolean) {
 }
 
 export function Haushalt({ reiter }: { reiter?: string }) {
-  if (reiter === 'einkauf') return <><Kopf titel="Einkaufsliste" unter="Was ihr beide noch besorgen wollt" /><Einkaufsliste /></>;
+  if (reiter === 'einkauf') return <><Spruch /><h2 class="liste-titel">Einkaufsliste</h2><Einkaufsliste /></>;
   if (reiter === 'monat') return <><ZurueckGemeinsam /><Monat /></>;
   return <><ZurueckGemeinsam /><ZuhauseFix /></>;
 }

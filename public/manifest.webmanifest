@@ -41,7 +41,7 @@
     {
       "name": "Einkaufsliste",
       "short_name": "Einkauf",
-      "url": "./#/einkauf?neu=1",
+      "url": "./#/?neu=1",
       "icons": [
         {
           "src": "icon-192-cd.png",
