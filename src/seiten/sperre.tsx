@@ -63,8 +63,8 @@ export function PinEinstellung() {
       <div class="leiste" style="margin:0 0 6px;align-items:center"><span class="pin-symbol"><Icon n="schloss" groesse={18} /></span><h2 style="margin:0">PIN-Sperre für {f.name.split(' ')[0]}</h2>
         <span class={`badge ${f.sperre ? 'b-bezahlt' : ''}`} style="margin-left:auto">{f.sperre ? 'an' : 'aus'}</span></div>
       <p class="grau" style="margin:0 0 12px">{f.sperre
-        ? 'Dieser Bereich (Firma und Privat) ist mit einer PIN geschützt. Zuhause bleibt für beide offen.'
-        : 'Optional: Diesen Bereich (Firma und Privat) mit einer PIN schützen. Zuhause bleibt für beide offen.'}
+        ? 'Dieser Bereich ist mit einer PIN geschützt. Zuhause bleibt für beide offen.'
+        : 'Optional: Diesen Bereich mit einer PIN schützen. Zuhause bleibt für beide offen.'}
         {' '}Das ist ein Sichtschutz in der App, die Daten selbst sind nicht verschlüsselt.</p>
       {!modus && <div class="leiste" style="margin:0">
         <button type="button" class="knopf zweit" onClick={() => setModus('neu')}><Icon n="schloss" groesse={16} /> {f.sperre ? 'PIN ändern' : 'PIN festlegen'}</button>

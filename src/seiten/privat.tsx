@@ -1,7 +1,6 @@
-import { useMemo, useState } from 'preact/hooks';
+import { useState } from 'preact/hooks';
 import { useApp } from '../app';
 import { euro, euroZuCent } from '../kern/betraege';
-import { auswertung } from '../kern/euer';
 import { monatsName, monatVerschieben, proMonat, type Fixkosten } from '../kern/haushalt';
 import { AUSGABE_KATEGORIEN, EINNAHME_KATEGORIEN, katText, privatKategorie, type PrivatArt, type PrivatBuchung } from '../kern/privat';
 import { heute, neueId } from '../speicher/daten';
@@ -25,7 +24,6 @@ function PrivatUebersicht() {
   const fd = daten.aktiv!;
   const b = fd.privat;
   const [monat, setMonat] = useState(heute().slice(0, 7));
-  const jahr = monat.slice(0, 4);
   const ein = b.einnahmen.filter((x) => x.datum.startsWith(monat));
   const aus = b.ausgaben.filter((x) => x.datum.startsWith(monat));
   const summe = (l: PrivatBuchung[]) => l.reduce((s, x) => s + x.betragCent, 0);
@@ -34,8 +32,6 @@ function PrivatUebersicht() {
   const einnahmen = summe(ein);
   const ausgaben = summe(aus) + fix + anteil;
   const uebrig = einnahmen - ausgaben;
-  const gewinn = useMemo(() => auswertung(jahr, fd.index.rechnungen, fd.betrieb, fd.firma.kleinunternehmer).ergebnis, [jahr, fd]);
-  const entnommen = b.einnahmen.filter((x) => x.kategorie === 'entnahme' && x.datum.startsWith(jahr)).reduce((s, x) => s + x.betragCent, 0);
   const proKat = AUSGABE_KATEGORIEN.map((k) => ({ ...k, wert: summe(aus.filter((x) => x.kategorie === k.wert)) })).filter((k) => k.wert > 0);
   const teile = [
     ...(fix ? [{ text: 'Fixkosten', wert: fix, klasse: 'fix' }] : []),
@@ -45,7 +41,7 @@ function PrivatUebersicht() {
   const vorname = fd.firma.inhaber?.split(' ')[0] || fd.firma.name.split(' ')[0];
   return (
     <>
-      <div class="kopfzeile"><div><h1>Privat</h1><p class="unter">{vorname}s privates Finanzbuch – getrennt von der Firma</p></div></div>
+      <div class="kopfzeile"><div><h1>Privat</h1><p class="unter">{vorname}s privates Finanzbuch</p></div></div>
       <div class="monatswahl">
         <button class="knopf text" onClick={() => setMonat(monatVerschieben(monat, -1))} aria-label="Vormonat"><Icon n="pfeil" groesse={18} stil="transform:rotate(180deg)" /></button>
         <b>{monatsName(monat)}</b>
@@ -68,11 +64,6 @@ function PrivatUebersicht() {
           <div class="anteil-legende">{teile.map((t) => <div><span class={`punkt ${t.klasse}`} /><span class="grau">{t.text}</span><b>{euro(t.wert)}</b></div>)}</div>
         </> : <p class="grau" style="margin:0">Noch keine Ausgaben in diesem Monat.</p>}
       </div>
-      <a class="karte firma-info" href="#/privat/einnahmen?neu=1&entnahme=1">
-        <span class="symbol"><Icon n="firma" groesse={18} /></span>
-        <span class="mitte"><b>Firma {jahr}: {euro(gewinn)} Gewinn</b><span class="grau">{euro(entnommen)} entnommen · nur zur Info</span></span>
-        <span class="knopf zweit klein-knopf">Entnahme</span>
-      </a>
     </>
   );
 }
@@ -89,7 +80,7 @@ function Buchungen({ art }: { art: PrivatArt }) {
   return (
     <>
       <div class="kopfzeile">
-        <div><h1>{titel}</h1><p class="unter">{art === 'einnahme' ? 'Gehalt, Entnahmen aus der Firma, Kindergeld …' : 'Was du privat ausgibst'}</p></div>
+        <div><h1>{titel}</h1><p class="unter">{art === 'einnahme' ? 'Gehalt, Kindergeld, Erstattungen …' : 'Was du privat ausgibst'}</p></div>
         {!bearb && <div class="rechts"><button class="knopf" onClick={() => setBearb(leer(art))}><Icon n="plus" groesse={18} /> {art === 'einnahme' ? 'Einnahme' : 'Ausgabe'}</button></div>}
       </div>
       {bearb && <BuchungForm key={bearb.id} art={art} x={bearb} schliessen={(d) => { setBearb(null); if (d) setMonat(d.slice(0, 7)); }} />}
@@ -103,7 +94,7 @@ function Buchungen({ art }: { art: PrivatArt }) {
         {liste.map((x) => (
           <tr class="klick" onClick={() => { setBearb({ ...x }); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>
             <td class="hk-datum">{datum(x.datum)}</td>
-            <td class="fett hk-titel">{x.text}{x.betriebId && <span class="badge" style="margin-left:6px">Rest von Firmenbeleg</span>}</td>
+            <td class="fett hk-titel">{x.text}</td>
             <td class="hk-status"><span class="badge">{katText(art, x.kategorie)}</span></td>
             <td class={`r zahlen hk-betrag ${art === 'einnahme' ? 'plus' : ''}`}>{art === 'einnahme' ? '+ ' : ''}{euro(x.betragCent)}</td>
             <td class="hk-aktion"><button class="weg" title="Löschen" onClick={(e) => { e.stopPropagation(); if (confirm(`„${x.text}“ löschen?`)) aktion('Lösche …', async () => { await daten.privatBuchungLoeschen(art, x.id); return true; }); }}><Icon n="papierkorb" groesse={16} /></button></td>
@@ -116,8 +107,7 @@ function Buchungen({ art }: { art: PrivatArt }) {
 }
 
 const leer = (art: PrivatArt): PrivatBuchung => {
-  const entnahme = new URLSearchParams(location.hash.split('?')[1] ?? '').has('entnahme');
-  return { id: neueId(), datum: heute(), betragCent: 0, text: entnahme ? 'Entnahme aus der Firma' : '', kategorie: art === 'einnahme' ? (entnahme ? 'entnahme' : 'gehalt') : 'lebensmittel' };
+  return { id: neueId(), datum: heute(), betragCent: 0, text: '', kategorie: art === 'einnahme' ? 'gehalt' : 'lebensmittel' };
 };
 
 function BuchungForm({ art, x: start, schliessen }: { art: PrivatArt; x: PrivatBuchung; schliessen: (datum?: string) => void }) {
@@ -153,7 +143,6 @@ function BuchungForm({ art, x: start, schliessen }: { art: PrivatArt; x: PrivatB
         <div class="feld s6"><label>Kategorie</label>
           <div class="segment chips">{kats.map((k) => <a class={x.kategorie === k.wert ? 'aktiv' : ''} onClick={() => setX({ ...x, kategorie: k.wert })}>{k.text}</a>)}</div></div>
       </div>
-      {x.kategorie === 'entnahme' && <p class="hilfe" style="margin:10px 0 0">Eine Entnahme ist Geld, das du dir vom Geschäftskonto aufs Privatkonto überweist. Sie ändert den Gewinn der Firma nicht und taucht in der EÜR nicht auf.</p>}
       <div class="leiste" style="margin:14px 0 0"><button class="knopf">Speichern</button><button type="button" class="knopf text" onClick={() => schliessen()}>Abbrechen</button></div>
     </form>
   );

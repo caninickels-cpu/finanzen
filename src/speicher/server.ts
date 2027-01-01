@@ -1,11 +1,9 @@
 /** Server-Betrieb (Netlify, bis zum Umzug Vercel): Anmeldung mit E-Mail/Benutzername + Passwort, der GitHub-Zugang bleibt auf dem Server. */
 export interface ServerIch { name: string; email: string; rolle: 'admin' | 'betrachter' }
-export interface ServerStatus { server: true; eingerichtet: boolean; umgezogen?: string | null; ich: ServerIch | null; daten: { owner: string; repo: string; branch: string } | null }
+export interface ServerStatus { server: true; eingerichtet: boolean; ich: ServerIch | null; daten: { owner: string; repo: string; branch: string } | null }
 
-export const NEUE_ADRESSE = 'https://cd-finanzen.vercel.app';
+export const NEUE_ADRESSE = 'https://cd-finanzen.netlify.app';
 /** Ziel des Umzugs (kostenloser Netlify-Tarif erlaubt die geschäftliche Nutzung) */
-export const NETLIFY_ADRESSE = 'https://cd-finanzen.netlify.app';
-export const aufVercel = () => location.hostname.endsWith('.vercel.app') || localStorage.getItem('finanzen.umzugtest') === '1';
 
 export async function serverStatus(basis = '.'): Promise<ServerStatus | null> {
   try {

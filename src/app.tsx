@@ -5,39 +5,20 @@ import { useContext, useEffect, useState } from 'preact/hooks';
 import { GitHubSpeicher, SERVER_TOKEN, type Speicher, type Verbindung } from './speicher/github';
 import { DemoSpeicher } from './speicher/demo';
 import { Daten } from './speicher/daten';
-import type { Schriften } from './kern/pdf';
 import { Anmeldung } from './seiten/anmeldung';
-import { sitzungLaden, sitzungMerken, sitzungVergessen, sitzungVorhanden } from './speicher/sitzung';
+import { sitzungLaden, sitzungMerken, sitzungVorhanden } from './speicher/sitzung';
 import { ZugangSeite } from './seiten/zugang';
-import { Uebersicht } from './seiten/uebersicht';
-import { FirmenListe, FirmaFormular } from './seiten/firmen';
-import { KundenListe, KundeFormular, KundeAkte } from './seiten/kunden';
 import { Icon, type IconName } from './icons';
-import { RechnungenListe } from './seiten/rechnungen';
-import { RechnungEditor } from './seiten/rechnung_editor';
-import { AngebotAnsicht, AngeboteListe } from './seiten/angebote';
-import { RechnungAnsicht } from './seiten/rechnung_ansicht';
-import { Eingang } from './seiten/eingang';
-import { Archiv } from './seiten/archiv';
-import { Bank } from './seiten/bank';
 import { Haushalt } from './seiten/haushalt';
-import { ProdukteListe } from './seiten/produkte';
 import { Privat } from './seiten/privat';
 import { SperrBildschirm } from './seiten/sperre';
 import { entsperren, istEntsperrt } from './kern/sperre';
 import { BelegSchnell } from './seiten/belegfeld';
-import { Betriebsausgaben, Euer } from './seiten/euer';
 import { Start } from './seiten/start';
+import { PersonEinstellungen } from './seiten/person';
 
 const VERBINDUNG = 'rechnungen.verbindung';
 
-let schriftenCache: Promise<Schriften> | undefined;
-function schriften(): Promise<Schriften> {
-  schriftenCache ??= Promise.all(
-    ['Inter-Regular.ttf', 'Inter-SemiBold.ttf'].map(async (f) => new Uint8Array(await (await fetch(`${import.meta.env.BASE_URL}fonts/${f}`)).arrayBuffer())),
-  ).then(([normal, fett]) => ({ normal, fett }));
-  return schriftenCache;
-}
 
 export interface AppKontext {
   daten: Daten;
@@ -93,7 +74,7 @@ export function App() {
       const gh: Speicher = v === 'demo' ? new DemoSpeicher() : new GitHubSpeicher(v);
       const info = await gh.pruefen();
       if (!info.schreiben) throw new Error('Der Token hat keine Schreibrechte auf das Daten-Repository.');
-      const d = new Daten(gh, schriften, info.login);
+      const d = new Daten(gh, info.login);
       d.person = v === 'demo' ? 'Demo' : person;
       await d.laden();
       // E-Mail des angemeldeten Benutzers = Absender beim Versand
@@ -120,8 +101,6 @@ export function App() {
       }
       setDaten(d);
       setVersion((x) => x + 1);
-      // Monatlich wiederkehrende Ausgaben (z. B. Leasingrate) im Hintergrund nachbuchen
-      if (v !== 'demo' && !d.nurLesen) d.dauerbuchungenNachholen().then((n) => { if (n) { setVersion((x) => x + 1); melde('ok', n === 1 ? '1 monatliche Ausgabe wurde automatisch gebucht.' : `${n} monatliche Ausgaben wurden automatisch gebucht.`); } }).catch(() => { /* beim nächsten Start erneut */ });
       if (!info.privat) melde('warn', 'Achtung: Das Daten-Repository ist ÖFFENTLICH. Bitte in GitHub auf „Private“ stellen!');
       if (info.ablauf) {
         const tage = Math.round((new Date(info.ablauf.replace(' UTC', 'Z').replace(' ', 'T')).getTime() - Date.now()) / 864e5);
@@ -160,8 +139,6 @@ export function App() {
   useEffect(() => {
     if (server !== undefined) return;
     serverStatus().then(async (st) => {
-      // Umgezogen: die bisherige Adresse leitet automatisch zur neuen weiter
-      if (st?.umgezogen && location.origin !== st.umgezogen) { location.replace(st.umgezogen + '/' + location.hash); return; }
       setServer(st);
       if (st?.ich && !JSON.parse(localStorage.getItem(VERBINDUNG) ?? 'null')?.demo) await serverAnmelden(st.ich, st);
     });
@@ -222,35 +199,21 @@ export function App() {
   };
 
   const fd = daten.aktiv;
-  const [teil0, teil1, teil2] = route.split('?')[0].split('/').filter(Boolean);
-  const firmenSeite = ['firma', 'privat', 'produkte', 'kunden', 'angebote', 'rechnungen', 'eingang', 'bank', 'archiv', 'ausgaben', 'euer', 'einstellungen', 'briefpapier'].includes(teil0 ?? '');
+  const [teil0, teil1] = route.split('?')[0].split('/').filter(Boolean);
+  const firmenSeite = ['privat', 'person'].includes(teil0 ?? '');
   let seite;
   if (!teil0) seite = <Start />;
   else if (teil0 === 'haushalt') seite = <Haushalt key={teil1 ?? 'start'} reiter={teil1} />;
   else if (teil0 === 'zugang') seite = <ZugangSeite />;
-  else if (teil0 === 'firmen') seite = teil1 === 'neu' ? <FirmaFormular neu /> : teil1 ? <FirmaFormular id={teil1} /> : <FirmenListe />;
-  else if (firmenSeite && !fd) seite = <FirmaFormular neu />;
-  else if (teil0 === 'firma') seite = <Uebersicht />;
-  else if (teil0 === 'einstellungen') seite = <FirmaFormular key="daten" id={fd!.firma.id} />;
-  else if (teil0 === 'briefpapier') seite = <FirmaFormular key="brief" id={fd!.firma.id} start="briefpapier" />;
-  else if (teil0 === 'kunden') seite = !teil1 ? <KundenListe /> : teil1 === 'neu' ? <KundeFormular /> : teil2 === 'bearbeiten' ? <KundeFormular id={teil1} /> : <KundeAkte id={teil1} />;
-  else if (teil0 === 'angebote') seite = !teil1 ? <AngeboteListe /> : teil1 === 'entwurf' ? <RechnungEditor key={teil2 ?? 'neu'} id={teil2} angebot /> : <AngebotAnsicht id={teil1} />;
-  else if (teil0 === 'rechnungen') seite = !teil1 ? <RechnungenListe /> : teil1 === 'entwurf' ? <RechnungEditor id={teil2} /> : <RechnungAnsicht nummer={teil1} />;
+  else if (firmenSeite && !fd) seite = <Start />;
   else if (teil0 === 'privat') seite = <Privat key={route} teil={teil1} />;
-  else if (teil0 === 'produkte') seite = <ProdukteListe key={route} />;
-  else if (teil0 === 'eingang') seite = <Eingang />;
-  else if (teil0 === 'archiv') seite = <Archiv />;
-  else if (teil0 === 'bank') seite = <Bank />;
-  else if (teil0 === 'ausgaben') seite = <Betriebsausgaben key={route} />;
-  else if (teil0 === 'euer') seite = <Euer />;
+  else if (teil0 === 'person') seite = <PersonEinstellungen />;
   else seite = <div class="karte leer">Seite nicht gefunden.</div>;
 
   const pfadJetzt = '/' + (teil0 ?? '') + ((teil0 === 'haushalt' || teil0 === 'privat') && teil1 ? '/' + teil1 : '');
-  const privatSeite = teil0 === 'privat';
   const gesperrt = !!(firmenSeite && fd?.firma.sperre && !istEntsperrt(fd.firma.id));
   if (firmenSeite && fd?.firma.sperre && !gesperrt) entsperren(fd.firma.id); // Aktivität verlängert die Entsperrung
   if (gesperrt) seite = <SperrBildschirm weiter={() => setEntsperrtTick((t) => t + 1)} />;
-  const offen = fd ? fd.index.rechnungen.filter((x) => x.art === 'rechnung' && x.status === 'ausgestellt' && !x.bezahltAm).length : 0;
   const istAktiv = (pfad: string, auch: string[] = []) => [pfad, ...auch].includes(pfadJetzt);
   const link = (pfad: string, icon: IconName, text: string, zahl?: number, auch?: string[]) => (
     <a href={`#${pfad}`} class={istAktiv(pfad, auch) ? 'aktiv' : ''} onClick={() => setMenuOffen(false)}>
@@ -262,10 +225,6 @@ export function App() {
       <Icon n={icon} groesse={24} /><span>{text}</span>
     </a>
   );
-  const firmaOeffnen = (id: string) => ktx.aktion('Öffne Firma …', async () => {
-    if (daten.aktiv?.firma.id !== id) await daten.laden(id);
-    gehe('/firma');
-  });
   const bereichAktiv = !teil0 ? 'start' : teil0 === 'haushalt' ? 'haushalt' : firmenSeite ? fd?.firma.id : teil0;
 
   return (
@@ -324,12 +283,9 @@ export function App() {
           <div class={`rahmen ${gesperrt ? 'gesperrt' : ''}`}>
             <aside class={`leiste-links ${menuOffen ? 'offen' : ''}`}>
               <div class="firmenkopf">
-                {fd.logo ? <img src={URL.createObjectURL(new Blob([fd.logo.bytes as BlobPart]))} alt="" style="width:34px;height:34px;object-fit:contain;border-radius:9px;background:#fff" />
-                  : <div class="logo">{fd.firma.name.trim().charAt(0).toUpperCase()}</div>}
+                <div class="logo">{fd.firma.name.trim().charAt(0).toUpperCase()}</div>
                 <b style="font-size:14.5px;flex:1;min-width:0">{fd.firma.name}</b>
               </div>
-              <Umschalter privat={privatSeite} />
-              {privatSeite ? <>
               <a class="knopf neu-knopf" href="#/privat/ausgaben?neu=1" onClick={() => setMenuOffen(false)}><Icon n="plus" groesse={18} /> Ausgabe eintragen</a>
               <nav>
                 <div class="navgruppe">{link('/privat', 'start', 'Übersicht')}</div>
@@ -338,44 +294,17 @@ export function App() {
                   {link('/privat/ausgaben', 'euro', 'Ausgaben')}
                   {link('/privat/fix', 'wiederholen', 'Fixkosten')}
                 </div>
+                <div class="navgruppe">{link('/person', 'einstellungen', 'Name & PIN')}</div>
               </nav>
-              </> : <>
-              <a class="knopf neu-knopf" href="#/rechnungen/entwurf" onClick={() => setMenuOffen(false)}><Icon n="plus" groesse={18} /> Neue Rechnung</a>
-              <nav>
-                <div class="navgruppe">{link('/firma', 'start', 'Übersicht')}</div>
-                <div class="navgruppe"><div class="titel">Einnahmen</div>
-                  {link('/angebote', 'liste', 'Angebote')}
-                  {link('/rechnungen', 'rechnung', 'Rechnungen', offen)}
-                  {link('/kunden', 'kunden', 'Kunden')}
-                  {link('/produkte', 'paket', 'Produkte')}
-                </div>
-                <div class="navgruppe"><div class="titel">Ausgaben</div>
-                  {link('/ausgaben', 'beleg', 'Ausgaben & Belege', fd.eingang.length, ['/eingang'])}
-                </div>
-                <div class="navgruppe"><div class="titel">Finanzen</div>
-                  {link('/euer', 'diagramm', 'Auswertung & Export', 0, ['/archiv'])}
-                  {fd.bank.length > 0 && link('/bank', 'bank', 'Geschäftskonto', fd.bank.filter((u) => u.betragCent > 0 && !u.rechnung && !u.ignoriert).length)}
-                </div>
-                <div class="navgruppe">{link('/einstellungen', 'einstellungen', 'Einstellungen', 0, ['/briefpapier'])}</div>
-              </nav>
-              </>}
             </aside>
-            <main>{!gesperrt && <div class="nur-handy"><Umschalter privat={privatSeite} /></div>}{seite}</main>
+            <main>{seite}</main>
           </div>
-          {gesperrt ? null : privatSeite ? (
+          {gesperrt ? null : (
           <nav class="tableiste">
             {tab('/privat', 'start', 'Übersicht')}
             {tab('/privat/einnahmen', 'eingang', 'Einnahmen')}
             <button class={`tab plus ${plusOffen ? 'an' : ''}`} onClick={() => setPlusOffen(!plusOffen)} aria-label="Neu"><span><Icon n="plus" groesse={24} /></span></button>
             {tab('/privat/ausgaben', 'euro', 'Ausgaben')}
-            {tab('/privat/fix', 'wiederholen', 'Fixkosten')}
-          </nav>
-          ) : (
-          <nav class="tableiste">
-            {tab('/firma', 'start', 'Übersicht')}
-            {tab('/rechnungen', 'rechnung', 'Rechnungen', ['/angebote', '/kunden', '/produkte'])}
-            <button class={`tab plus ${plusOffen ? 'an' : ''}`} onClick={() => setPlusOffen(!plusOffen)} aria-label="Neu"><span><Icon n="plus" groesse={24} /></span></button>
-            {tab('/ausgaben', 'beleg', 'Ausgaben', ['/eingang'])}
             <button class={`tab ${menuOffen ? 'aktiv' : ''}`} onClick={() => { setPlusOffen(false); setMenuOffen(!menuOffen); }}><Icon n="mehr" groesse={24} stil="stroke-width:2" /><span>Mehr</span></button>
           </nav>
           )}
@@ -383,19 +312,10 @@ export function App() {
             <>
               <div class="schleier an" onClick={() => setPlusOffen(false)} />
               <div class="plusblatt" onClick={(e) => { if (!(e.target as HTMLElement).closest('.plus-foto')) setPlusOffen(false); }}>
-                {privatSeite ? <>
                 <BelegSchnell ziel="/privat/ausgaben?neu=1&foto=1" />
                 <a href="#/privat/ausgaben?neu=1"><Icon n="euro" /> Ausgabe eintragen</a>
                 <a href="#/privat/einnahmen?neu=1"><Icon n="eingang" /> Einnahme eintragen</a>
-                <a href="#/privat/einnahmen?neu=1&entnahme=1"><Icon n="firma" /> Entnahme aus Firma</a>
                 <a href="#/privat/fix?neu=1"><Icon n="wiederholen" /> Fixkosten anlegen</a>
-                </> : <>
-                <a href="#/rechnungen/entwurf"><Icon n="rechnung" /> Neue Rechnung</a>
-                <a href="#/angebote/entwurf"><Icon n="liste" /> Neues Angebot</a>
-                <a href="#/ausgaben?neu=1"><Icon n="beleg" /> Ausgabe erfassen</a>
-                <BelegSchnell ziel="/ausgaben?neu=1&foto=1" />
-                </>}
-                <a href="#/kunden/neu"><Icon n="kunden" /> Neuer Kunde</a>
               </div>
             </>
           )}
@@ -410,15 +330,5 @@ export function App() {
       </div>
       {lade && <div class="lade"><span>{lade}</span></div>}
     </Ktx.Provider>
-  );
-}
-
-/** Umschalter oben im Personen-Bereich: Firma | Privat */
-function Umschalter({ privat }: { privat: boolean }) {
-  return (
-    <div class="umschalter">
-      <a href="#/firma" class={!privat ? 'aktiv' : ''}><Icon n="firma" groesse={16} /> Firma</a>
-      <a href="#/privat" class={privat ? 'aktiv' : ''}><Icon n="haus" groesse={16} /> Privat</a>
-    </div>
   );
 }

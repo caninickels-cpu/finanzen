@@ -47,7 +47,7 @@ let altWeg = false; try { await anmelden('Cani', 'sehr-langes-passwort'); } catc
 pruef(altWeg, 'Altes Passwort gilt nicht mehr');
 pruef(await hatCode('Cani'), 'Code bleibt nach Passwortwechsel gültig');
 const { Daten } = await import('../src/speicher/daten');
-const d = new Daten({ v: { ...v, rolle: 'betrachter' } } as any, async () => ({}) as any, 'Oma');
+const d = new Daten({ v: { ...v, rolle: 'betrachter' } } as any, 'Oma');
 let blockiert = ''; try { await d.einkaufAendern('Tee', (l) => l); } catch (x) { blockiert = (x as Error).message; }
 pruef(blockiert.includes('Betrachter'), 'Betrachter kann nichts speichern');
 if (f) process.exit(1);

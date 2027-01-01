@@ -1,33 +1,17 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useState } from 'preact/hooks';
 import { useApp } from '../app';
 import { affirmationDesTages } from '../kern/affirmationen';
 import { euro } from '../kern/betraege';
 import { proMonat } from '../kern/haushalt';
 import { Icon } from '../icons';
 import { istEntsperrt } from '../kern/sperre';
-import type { FirmenIndex } from '../speicher/daten';
-import { benutzerVorhanden } from '../speicher/zugang';
-import { SERVER_TOKEN } from '../speicher/github';
-import { UmzugKarte } from './umzug';
-import { firmaVorlage } from './firmen';
+import { personVorlage } from './person';
 import { neueId } from '../speicher/daten';
 
 const PLAETZE = ['Daniela Nickels', 'Carsten Nickels'];
 
 export function Start() {
   const { daten, aktion, gehe } = useApp();
-  const [indizes, setIndizes] = useState<Record<string, FirmenIndex | undefined>>({});
-  // Hinweis, solange das Login nur auf diesem Gerät gilt
-  const [codeFehlt, setCodeFehlt] = useState(false);
-  useEffect(() => {
-    const ich = localStorage.getItem('finanzen.benutzer') ?? '';
-    if (!ich || daten.benutzer === 'demo' || daten.gh.v.token === SERVER_TOKEN || !location.hostname.endsWith('github.io')) return;
-    benutzerVorhanden(ich).then((da) => setCodeFehlt(!da)).catch(() => undefined);
-  }, []);
-  useEffect(() => {
-    Promise.all(daten.firmen.map(async (f) => [f.id, await daten.indexVon(f.id).catch(() => undefined)] as const))
-      .then((l) => setIndizes(Object.fromEntries(l)));
-  }, [daten.firmen.length]);
   const [versatz, setVersatz] = useState(0);
   const h = daten.haushalt;
   const einkauf = h.einkauf.filter((e) => !e.erledigt).length;
@@ -44,16 +28,17 @@ export function Start() {
   const plaetze = PLAETZE.map((name) => ({ name, firma: nimm(name.split(' ')[0].toLowerCase()) }));
   for (const p of plaetze) if (!p.firma && rest.length) p.firma = rest.shift();
   for (const f of rest) plaetze.push({ name: f.name, firma: f });
-  const oeffnen = (id: string) => aktion('Öffne Firma …', async () => {
+  const oeffnen = (id: string) => aktion('Öffne …', async () => {
     if (daten.aktiv?.firma.id !== id) await daten.laden(id);
-    gehe('/firma');
+    gehe('/privat');
   });
 
-  // Firma beim ersten Öffnen still anlegen – Anschrift, Steuer und Bank kommen später in den Firmendaten
-  const anlegen = (name: string) => aktion('Öffne Firma …', async () => {
-    const f = firmaVorlage(name, neueId());
+  // Personen-Bereich beim ersten Öffnen still anlegen
+  const anlegen = (name: string) => aktion('Öffne …', async () => {
+    const f = personVorlage(name, neueId());
     await daten.firmaSpeichern(f);
-    gehe('/firma');
+    await daten.laden(f.id);
+    gehe('/privat');
   });
 
   return (
@@ -70,26 +55,23 @@ export function Start() {
         {plaetze.map(({ name, firma: f }) => {
           if (!f) return (
             <a class="startkachel" onClick={() => anlegen(name)}>
-              <span class="symbol"><Icon n="firma" groesse={30} /></span>
+              <span class="symbol"><Icon n="person" groesse={30} /></span>
               <b>{name}</b>
-              <span class="grau">Firma & Privat</span>
+              <span class="grau">Privates Finanzbuch</span>
               <span class="info">Öffnen</span>
             </a>
           );
-          const geladen = indizes[f.id] ? { index: indizes[f.id]! } : undefined;
-          const offen = geladen?.index.rechnungen.filter((r) => r.art === 'rechnung' && r.status === 'ausgestellt' && !r.bezahltAm) ?? [];
-          const ueber = offen.filter((r) => r.faelligAm && r.faelligAm < new Date().toISOString().slice(0, 10)).length;
+          const gesperrt = !!f.sperre && !istEntsperrt(f.id);
           return (
             <a class="startkachel" onClick={() => oeffnen(f.id)}>
-              <span class="symbol"><Icon n="firma" groesse={30} /></span>
+              <span class="symbol"><Icon n="person" groesse={30} /></span>
               <b>{f.name}{f.sperre && <span class="kachel-schloss" title="Mit PIN geschützt"><Icon n="schloss" groesse={16} /></span>}</b>
-              <span class="grau">Firma & Privat</span>
-              <span class="info">{f.sperre && !istEntsperrt(f.id) ? 'Mit PIN geschützt' : geladen ? (ueber ? `${ueber} überfällig – bitte mahnen` : offen.length ? `${offen.length} offene Rechnung${offen.length === 1 ? '' : 'en'} · ${euro(offen.reduce((s, r) => s + r.bruttoCent, 0))}` : 'keine offenen Rechnungen') : 'Firma öffnen'}</span>
+              <span class="grau">Privates Finanzbuch</span>
+              <span class="info">{gesperrt ? 'Mit PIN geschützt' : 'Öffnen'}</span>
             </a>
           );
         })}
       </div>
-      <UmzugKarte />
 
     </div>
   );

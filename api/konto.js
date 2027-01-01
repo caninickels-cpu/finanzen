@@ -1,9 +1,8 @@
 // Anmeldung, Registrierung und Benutzerverwaltung für C&D Finanzen.
 import crypto from 'node:crypto';
 import { ablageLesen, ablageSchreiben, aufNetlify } from './_ablage.js';
-import { b2Anmelden, konfigLaden, konfigSpeichern } from './archiv.js';
 import {
-  ALTE_APP, VERCEL_APP, DATEN, Fehler, angemeldet, entsiegeln, jsonKoerperGross, antwortFehler, eigeneHerkunft, finde, githubPruefen, hashen, jsonKoerper, laden,
+  ALTE_APP, DATEN, Fehler, angemeldet, entsiegeln, antwortFehler, eigeneHerkunft, finde, githubPruefen, hashen, jsonKoerper, laden,
   normal, oeffentlich, passt, pruefeEingaben, sitzungLoeschen, sitzungSetzen, speichern, versiegeln,
 } from './_kern.js';
 
@@ -22,30 +21,7 @@ export default async function handler(req, res) {
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
     if (req.method === 'OPTIONS') return res.status(204).end();
   }
-  // Umzug von Vercel: Die bisherige App (cd-finanzen.vercel.app) schickt Konten und Zugänge einmalig hierher
-  if ((aktion === 'umzugImport' || aktion === 'status') && req.headers.origin === VERCEL_APP) {
-    res.setHeader('Access-Control-Allow-Origin', VERCEL_APP);
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
-    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-    if (req.method === 'OPTIONS') return res.status(204).end();
-  }
   try {
-    if (req.method === 'POST' && aktion === 'umzugImport') {
-      if (req.headers.origin !== VERCEL_APP) throw new Fehler(403, 'Ungültige Herkunft.');
-      const d = await laden();
-      if (d.token && d.konten.length) throw new Fehler(409, 'Die neue Adresse ist schon eingerichtet – der Umzug ist bereits erledigt. Bitte dort normal anmelden.');
-      const b = await jsonKoerperGross(req);
-      const token = String(b.token ?? '').trim();
-      await githubPruefen(token); // nur wer den echten Zugang hat, kann hier etwas ablegen
-      const konten = Array.isArray(b.konten) ? b.konten.filter((k) => k && k.id && k.email && k.hash && k.salz) : [];
-      if (!konten.length) throw new Fehler(400, 'Es wurden keine Benutzer übertragen.');
-      await speichern({ konten, token: versiegeln(token), einladung: b.einladung ?? null, version: 1, umgezogenAm: new Date().toISOString() });
-      if (b.archiv?.b2?.appKey) {
-        const k = { ...b.archiv, b2: { ...b.archiv.b2, appKey: versiegeln(String(b.archiv.b2.appKey)) } };
-        await konfigSpeichern(k);
-      }
-      return res.status(200).json({ ok: true, konten: konten.length, archiv: !!b.archiv?.b2 });
-    }
     if (req.method === 'GET' && aktion === 'status') {
       const a = await angemeldet(req);
       const d = a?.daten ?? (await laden());
@@ -53,7 +29,6 @@ export default async function handler(req, res) {
       return res.status(200).json({
         server: true,
         eingerichtet: !!d.token && d.konten.length > 0,
-        umgezogen: d.umgezogenNach ?? null,
         ich: a ? oeffentlich(a.konto) : null,
         daten: a ? { owner: DATEN.owner, repo: DATEN.repo, branch: DATEN.branch } : null,
       });
@@ -68,13 +43,13 @@ export default async function handler(req, res) {
       await ablageSchreiben('zugang/selbsttest.json', JSON.stringify({ t }));
       const ok = JSON.parse((await ablageLesen('zugang/selbsttest.json')) || '{}').t === t;
       // Prüft zusätzlich echt, was angemeldete Benutzer brauchen – ohne Daten zu zeigen:
-      // GitHub-Zugang entschlüsselbar und mit Schreibrecht auf „rechnungen-daten“, Backblaze-Archiv erreichbar
+      // GitHub-Zugang entschlüsselbar und mit Schreibrecht auf „rechnungen-daten“
       const d = await laden();
-      let github = false, archiv = false, konten = d.konten.length;
+      let github = false;
+      const konten = d.konten.length;
       try { if (d.token) { await githubPruefen(entsiegeln(d.token)); github = true; } } catch { github = false; }
-      try { const k = await konfigLaden(); if (k.b2) { await b2Anmelden(k.b2.keyId, entsiegeln(k.b2.appKey)); archiv = true; } } catch { archiv = false; }
-      const alles = ok && github && archiv && konten > 0;
-      return res.status(alles ? 200 : 500).json({ speichern: ok, geheimnis: true, ort: aufNetlify() ? 'netlify' : 'vercel', github, archiv, benutzer: konten });
+      const alles = ok && github && konten > 0;
+      return res.status(alles ? 200 : 500).json({ speichern: ok, geheimnis: true, ort: aufNetlify() ? 'netlify' : 'lokal', github, benutzer: konten });
     }
     if (req.method !== 'POST' && !(req.method === 'GET' && aktion === 'konten')) throw new Fehler(405, 'Ungültige Anfrage.');
     if (req.method === 'POST' && !eigeneHerkunft(req, aktion === 'einrichten')) throw new Fehler(403, 'Ungültige Herkunft.');
@@ -137,20 +112,6 @@ export default async function handler(req, res) {
     }
     if (!admin) throw new Fehler(403, 'Dafür brauchst du Admin-Rechte.');
 
-    if (aktion === 'umzugExport') {
-      // Alles, was der neue Server braucht – Zugänge im Klartext nur über die verschlüsselte Verbindung zum eigenen Browser
-      const k = await konfigLaden();
-      const archiv = k.b2 ? { ...k, b2: { ...k.b2, appKey: entsiegeln(k.b2.appKey) } } : null;
-      return res.status(200).json({ konten: d.konten, einladung: d.einladung ?? null, token: d.token ? entsiegeln(d.token) : null, archiv });
-    }
-    if (aktion === 'umzugFertig') {
-      const b = await jsonKoerper(req);
-      const ziel = String(b.ziel ?? '');
-      if (!/^https:\/\/[a-z0-9-]+\.netlify\.app$/.test(ziel) && !(process.env.CDF_LOKAL_DATEI && /^http:\/\/localhost:\d+$/.test(ziel))) throw new Fehler(400, 'Ungültige neue Adresse.');
-      d.umgezogenNach = ziel;
-      await speichern(d);
-      return res.status(200).json({ ok: true });
-    }
     if (aktion === 'konten') return res.status(200).json({ konten: d.konten.map(oeffentlich), einladung: !!d.einladung });
     if (aktion === 'einladen') {
       const code = neuerCode();

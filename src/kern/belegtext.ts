@@ -1,5 +1,5 @@
 /** Aus dem Text eines Belegs (PDF-Text oder Texterkennung) Betrag, Datum, Händler und USt-Satz herauslesen. */
-import type { EuerKategorie } from './euer';
+type EuerKategorie = string; // frühere Firmen-Kategorie, nur noch als Vorschlag genutzt
 
 export interface BelegVorschlag {
   beschreibung?: string;

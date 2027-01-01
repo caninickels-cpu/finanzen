@@ -25,7 +25,7 @@ export interface PrivatBuch {
 export const LEERES_BUCH: PrivatBuch = { einnahmen: [], ausgaben: [], fixkosten: [] };
 
 export const EINNAHME_KATEGORIEN: { wert: string; text: string }[] = [
-  { wert: 'entnahme', text: 'Entnahme aus der Firma' },
+  { wert: 'entnahme', text: 'Übertrag vom Geschäftskonto' },
   { wert: 'gehalt', text: 'Gehalt / Lohn' },
   { wert: 'kindergeld', text: 'Kindergeld / Elterngeld' },
   { wert: 'miete', text: 'Mieteinnahmen' },

@@ -6,7 +6,6 @@ import { ablageLesen, ablageSchreiben } from './_ablage.js';
 export const DATEN = { owner: 'caninickels-cpu', repo: 'rechnungen-daten', branch: 'main' };
 export const ALTE_APP = 'https://caninickels-cpu.github.io';
 /** Bisherige Adresse auf Vercel – von dort kommt der einmalige Umzug */
-export const VERCEL_APP = process.env.CDF_VERCEL_APP || 'https://cd-finanzen.vercel.app';
 const DATEI = 'zugang/konten.json';
 const COOKIE = 'cdf_sitzung';
 const JAHR = 365 * 24 * 3600;
@@ -124,13 +123,6 @@ export async function jsonKoerper(req) {
   const b = await koerper(req);
   if (!Buffer.isBuffer(b)) return b;
   if (b.length > 20000) throw new Fehler(413, 'Anfrage zu groß.');
-  try { return JSON.parse(b.toString('utf8') || '{}'); } catch { return {}; }
-}
-/** Größerer JSON-Körper (Umzug mit Archiv-Verzeichnis) */
-export async function jsonKoerperGross(req) {
-  const b = await koerper(req);
-  if (!Buffer.isBuffer(b)) return b;
-  if (b.length > 4_000_000) throw new Fehler(413, 'Anfrage zu groß.');
   try { return JSON.parse(b.toString('utf8') || '{}'); } catch { return {}; }
 }
 export function eigeneHerkunft(req, auchAlteApp = false) {
