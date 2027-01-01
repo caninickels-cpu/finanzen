@@ -8,7 +8,7 @@ import { Icon } from '../icons';
 import { Zeile, datumKurz } from '../ui';
 import { BelegFeld } from './belegfeld';
 import { FixkostenListe, MonatsWahl } from './haushalt';
-import { AugeKnopf, G, minus } from './zuhause';
+import { BereichKopf, G, MenueZeile } from './zuhause';
 
 const neuGewuenscht = () => new URLSearchParams(location.hash.split('?')[1] ?? '').has('neu');
 
@@ -35,30 +35,30 @@ function PrivatUebersicht() {
   const proKat = AUSGABE_KATEGORIEN.map((k) => ({ ...k, wert: summe(aus.filter((x) => x.kategorie === k.wert)) })).filter((k) => k.wert > 0);
   const teile = [
     ...(fix ? [{ text: 'Fixkosten', wert: fix, klasse: 'fix' }] : []),
-    ...(anteil ? [{ text: 'Beitrag Zuhause', wert: anteil, klasse: 'haus' }] : []),
+    ...(anteil ? [{ text: 'Beitrag gemeinsames Konto', wert: anteil, klasse: 'haus' }] : []),
     ...proKat.map((k, i) => ({ text: k.text, wert: k.wert, klasse: ['einkauf', 'sonstiges', 'p3', 'p4', 'p5', 'p6', 'p7', 'p8'][i] })),
   ];
   return (
     <>
-      <div class="kopfzeile"><AugeKnopf /><div><h1>Privat</h1><p class="unter"><Icon n="schloss" groesse={13} /> Nur für dich sichtbar</p></div></div>
+      <BereichKopf titel="Privat" icon="schloss" hinweis="Nur für dich sichtbar" />
       <MonatsWahl monat={monat} setMonat={setMonat} />
-      <div class={`karte uebrig ${uebrig < 0 ? 'minus' : ''}`}>
+      <div class={`karte uebrig rein ${uebrig < 0 ? 'minus' : ''}`}>
         <span class="lbl">Übrig im {monatsName(monat).split(' ')[0]}</span>
         <b><G>{euro(uebrig)}</G></b>
-        <div class="zeilen">
-          <a href="#/privat/einnahmen"><span>Einnahmen</span><b class="plus"><G>+ {euro(einnahmen)}</G></b></a>
-          <a href="#/privat/ausgaben"><span>Ausgaben</span><b><G>{minus(summe(aus))}</G></b></a>
-          <a href="#/privat/fix"><span>Fixkosten</span><b><G>{minus(fix)}</G></b></a>
-          {anteil > 0 && <a href="#/gemeinsam/konto"><span>Beitrag gemeinsames Konto</span><b><G>{minus(anteil)}</G></b></a>}
-        </div>
+        {ausgaben > 0 && <span class="lbl">Ausgegeben <G>{euro(ausgaben)}</G></span>}
       </div>
-      {ausgaben > 0 && <div class="karte">
-        <h2>Wohin das Geld geht</h2>
-        {<>
-          <div class="anteil-balken">{teile.map((t) => <span class={`teil ${t.klasse}`} style={{ flex: t.wert }} title={`${t.text}: ${euro(t.wert)}`} />)}</div>
-          <div class="anteil-legende">{teile.map((t) => <div><span class={`punkt ${t.klasse}`} /><span class="grau">{t.text}</span><b><G>{euro(t.wert)}</G></b></div>)}</div>
-        </>}
-      </div>}
+      <div class="ios-liste menue-liste">
+        <MenueZeile href="#/privat/einnahmen" icon="eingang" farbe="gruen" titel="Einnahmen" rechts={`+ ${euro(einnahmen)}`} plus />
+        <MenueZeile href="#/privat/ausgaben" icon="euro" farbe="terra" titel="Ausgaben" rechts={euro(summe(aus))} />
+        <MenueZeile href="#/privat/fix" icon="wiederholen" farbe="sand" titel="Fixkosten" rechts={`${euro(fix)} im Monat`} />
+        {anteil > 0 && <MenueZeile href="#/gemeinsam/konto" icon="bank" farbe="blau" titel="Beitrag gemeinsames Konto" rechts={`${euro(anteil)} im Monat`} />}
+      </div>
+      {ausgaben > 0 && <>
+        <h3 class="ios-gruppe">Wohin das Geld geht</h3>
+        <div class="ios-liste">
+          {teile.map((t) => <Zeile titel={<><span class={`punkt ${t.klasse}`} /> {t.text}</>} rechts={<G>{euro(t.wert)}</G>} />)}
+        </div>
+      </>}
     </>
   );
 }

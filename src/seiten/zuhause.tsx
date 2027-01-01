@@ -10,6 +10,7 @@ import { GELD_KATEGORIEN, monatsName, proMonat, type AusgabeArt } from '../kern/
 import { heute, neueId, plusTage, type Notiz } from '../speicher/daten';
 import { Icon, type IconName } from '../icons';
 import { BelegSchnell } from './belegfeld';
+import { MonatsWahl } from './haushalt';
 import { AbhakListe, Zeile, ZiehenZumAktualisieren, datumKurz } from '../ui';
 
 // ------------------------------------------------------------ Spruch ----
@@ -102,33 +103,43 @@ export function Spruch() {
 /** Betrag als Abzug – bei null ohne Minuszeichen */
 export const minus = (c: number) => (c ? `− ${euro(c)}` : euro(0));
 
-export function Gemeinsam() {
-  const { daten } = useApp();
-  const h = daten.haushalt;
-  const monat = heute().slice(0, 7);
-  const g = gemeinsamUebrig(h, monat);
-  const zeile = (href: string, icon: IconName, farbe: string, titel: string, rechts?: string) => (
+/** Menüzeile wie in den iPhone-Einstellungen (gefülltes Symbol, Titel, Wert, Pfeil) */
+export function MenueZeile({ href, icon, farbe, titel, rechts, plus = false }: { href: string; icon: IconName; farbe: string; titel: string; rechts?: string; plus?: boolean }) {
+  return (
     <a class="menue-zeile" href={href}>
       <span class={`ios-symbol ${farbe}`}><Icon n={icon} groesse={17} /></span>
       <span class="feld-text"><b>{titel}</b></span>
-      {rechts && <span class="menue-wert"><G>{rechts}</G></span>}
+      {rechts && <span class={`menue-wert ${plus ? 'plus' : ''}`}><G>{rechts}</G></span>}
       <Icon n="pfeil" groesse={16} />
     </a>
   );
+}
+
+/** Kopf für Gemeinsam und Privat: gleicher Aufbau */
+export function BereichKopf({ titel, icon, hinweis }: { titel: string; icon: IconName; hinweis: string }) {
+  return <div class="kopfzeile"><AugeKnopf /><div><h1>{titel}</h1><p class="unter bereich-hinweis"><Icon n={icon} groesse={13} /> {hinweis}</p></div></div>;
+}
+
+export function Gemeinsam() {
+  const { daten } = useApp();
+  const h = daten.haushalt;
+  const [monat, setMonat] = useState(heute().slice(0, 7));
+  const g = gemeinsamUebrig(h, monat);
   return (
     <>
-      <div class="kopfzeile"><AugeKnopf /><div><h1>Gemeinsam</h1></div></div>
+      <BereichKopf titel="Gemeinsam" icon="gemeinsam" hinweis="Für euch beide" />
+      <MonatsWahl monat={monat} setMonat={setMonat} />
       <div class={`karte uebrig rein ${g.einzahlung > 0 && g.uebrig < 0 ? 'minus' : ''}`}>
-        <span class="lbl">{g.einzahlung > 0 ? 'Übrig auf dem gemeinsamen Konto' : `Im ${monatsName(monat).split(' ')[0]} gemeinsam ausgegeben`}</span>
+        <span class="lbl">{g.einzahlung > 0 ? `Übrig im ${monatsName(monat).split(' ')[0]}` : `Ausgegeben im ${monatsName(monat).split(' ')[0]}`}</span>
         <b><G>{g.einzahlung > 0 ? euro(g.uebrig) : euro(g.fix + g.variabel)}</G></b>
         {g.einnahmen > 0 && <span class="lbl">Einnahmen aufs Konto: <G>+ {euro(g.einnahmen)}</G></span>}
       </div>
-      {daten.firmen.length > 1 && <Aufteilung monat={monat} />}
-      <div class="karte menue-karte rein" style="animation-delay:80ms">
-        {zeile('#/gemeinsam/ausgaben', 'euro', 'terra', 'Ausgaben', euro(g.variabel))}
-        {zeile('#/gemeinsam/fix', 'wiederholen', 'sand', 'Fixkosten', `${euro(g.fix)} im Monat`)}
-        {zeile('#/gemeinsam/konto', 'bank', 'gruen', 'Konto & Einzahlungen', g.einzahlung ? `${euro(g.einzahlung)} im Monat` : undefined)}
+      <div class="ios-liste menue-liste">
+        <MenueZeile href="#/gemeinsam/ausgaben" icon="euro" farbe="terra" titel="Ausgaben" rechts={euro(g.variabel)} />
+        <MenueZeile href="#/gemeinsam/fix" icon="wiederholen" farbe="sand" titel="Fixkosten" rechts={`${euro(g.fix)} im Monat`} />
+        <MenueZeile href="#/gemeinsam/konto" icon="bank" farbe="gruen" titel="Konto & Einzahlungen" rechts={g.einzahlung ? `${euro(g.einzahlung)} im Monat` : undefined} />
       </div>
+      {daten.firmen.length > 1 && <Aufteilung monat={monat} />}
     </>
   );
 }

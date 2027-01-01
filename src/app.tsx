@@ -70,7 +70,7 @@ export function App() {
   // Großer Titel → schmale Leiste beim Scrollen
   const [kompakt, setKompakt] = useState('');
   useEffect(() => {
-    const f = () => { const h = document.querySelector('main.app-inhalt h1'); const unten = h ? h.getBoundingClientRect().bottom < 50 : false; setKompakt(unten ? (h!.textContent ?? '') : ''); };
+    const f = () => { const h = document.querySelector('main.app-inhalt h1'); const unten = h ? window.scrollY > 12 && h.getBoundingClientRect().bottom < 50 : false; setKompakt(unten ? (h!.textContent ?? '') : ''); };
     addEventListener('scroll', f, { passive: true }); f();
     return () => removeEventListener('scroll', f);
   }, [route]);

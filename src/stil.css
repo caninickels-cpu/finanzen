@@ -1211,3 +1211,8 @@ label.check.einkauf .grau.klein{font-size:12.5px}
 .gross-betrag{justify-content:center}
 .gross-betrag input{text-align:center;width:5.2ch}
 .gross-betrag input{text-align:right;width:auto}
+/* Gemeinsam und Privat: gleicher Aufbau */
+.bereich-hinweis{display:flex;align-items:center;gap:5px}
+.menue-liste .menue-zeile+.menue-zeile{border-top:0;box-shadow:inset 52px .5px 0 var(--karte),inset 0 .5px 0 var(--linie)}
+.menue-wert.plus{color:var(--gruen)!important}
+.ios-titel .punkt{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:1px}
