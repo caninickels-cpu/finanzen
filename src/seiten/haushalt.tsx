@@ -39,8 +39,6 @@ function Einkaufsliste() {
   const liste = useMemo(() => [...wartend.filter((w) => !daten.haushalt.einkauf.some((e) => e.id === w.id)), ...daten.haushalt.einkauf], [wartend, daten.haushalt.einkauf, version]);
   const [text, setText] = useState('');
   const feld = useFokus<HTMLInputElement>(neuGewuenscht());
-  const [einfuegen, setEinfuegen] = useState(false);
-  const [block, setBlock] = useState('');
   // Abgehakte Einträge verschwinden sofort und werden im Hintergrund gelöscht
   const [weg, setWeg] = useState<Record<string, true>>({});
   const [zuletzt, setZuletzt] = useState<EinkaufEintrag | null>(null);
@@ -95,15 +93,6 @@ function Einkaufsliste() {
         <div class="karte" style="display:flex;align-items:center;gap:12px;padding:10px 14px;margin-top:10px">
           <span style="flex:1">„{zuletzt.text}“ abgehakt</span>
           <button class="knopf zweit klein-knopf" onClick={rueckgaengig}>Rückgängig</button>
-        </div>
-      )}
-      <p class="hilfe" style="margin-top:20px">
-        <a onClick={() => setEinfuegen(!einfuegen)}>Liste aus Google Notizen übernehmen</a> – in Google Notizen die Liste öffnen, alles markieren, kopieren und hier einfügen.
-      </p>
-      {einfuegen && (
-        <div class="karte">
-          <textarea value={block} onInput={(e) => setBlock((e.target as HTMLTextAreaElement).value)} placeholder={'Milch\nBrot\nÄpfel'} style="min-height:150px" />
-          <div class="leiste" style="margin:12px 0 0"><button class="knopf" onClick={async () => { await hinzufuegen(block.split(/\r?\n/)); setBlock(''); setEinfuegen(false); }}>Alle übernehmen</button></div>
         </div>
       )}
     </div>

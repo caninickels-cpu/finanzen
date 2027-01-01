@@ -2,7 +2,7 @@
  * Zuhause: Startseite (Spruch + vier Felder), Gemeinsam, Notizen & To-dos und das Schnell-Eintragen.
  * Beträge sind auf der Startseite verborgen, bis man das Auge antippt (Privatsphäre unterwegs).
  */
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { useApp } from '../app';
 import { euro, euroZuCent } from '../kern/betraege';
 import { monatsName, proMonat, type AusgabeArt } from '../kern/haushalt';
@@ -219,16 +219,6 @@ export function SchnellBlatt({ schliessen }: { schliessen: () => void }) {
   useEffect(() => { setTimeout(() => (reiter === 'ausgabe' ? betragFeld : textFeld).current?.focus(), 80); }, [reiter]);
   useEffect(() => { const k = (e: KeyboardEvent) => e.key === 'Escape' && schliessen(); addEventListener('keydown', k); return () => removeEventListener('keydown', k); }, []);
 
-  // Vorschläge: die häufigsten bisherigen Texte
-  const vorschlaege = useMemo(() => {
-    const zaehl = new Map<string, number>();
-    const quelle = reiter === 'ausgabe'
-      ? [...daten.haushalt.ausgaben.map((a) => a.wofuer), ...daten.privat.ausgaben.map((a) => a.text)]
-      : reiter === 'einkauf' ? ['Milch', 'Brot', 'Eier', 'Butter', 'Bananen', 'Kaffee'] : [];
-    quelle.forEach((t, i) => zaehl.set(t, (zaehl.get(t) ?? 0) + (reiter === 'einkauf' ? 100 - i : 1)));
-    const schonDa = new Set(daten.haushalt.einkauf.filter((e) => !e.erledigt).map((e) => e.text.toLowerCase()));
-    return [...zaehl.entries()].filter(([t]) => t && !schonDa.has(t.toLowerCase())).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([t]) => t);
-  }, [reiter]);
 
   const speichern = async () => {
     const t = text.trim();
@@ -279,7 +269,6 @@ export function SchnellBlatt({ schliessen }: { schliessen: () => void }) {
         )}
         <input ref={textFeld} class="schnell-text" type="text" value={text} onInput={(e) => setText((e.target as HTMLInputElement).value)}
           placeholder={reiter === 'ausgabe' ? 'Wofür? z. B. Rewe, Tanken' : reiter === 'einkauf' ? 'Was fehlt? z. B. Hafermilch' : 'Notiz oder To-do …'} aria-label="Text" />
-        {vorschlaege.length > 0 && <div class="chips-zeile">{vorschlaege.map((v) => <button type="button" class="chip" onClick={() => { setText(v); if (reiter === 'ausgabe') betragFeld.current?.focus(); }}>{v}</button>)}</div>}
         {reiter === 'ausgabe' && (
           <div class="schnell-optionen">
             <div class="segment2">
