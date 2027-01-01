@@ -153,31 +153,26 @@ export function App() {
       return true;
     } catch (e) {
       if (e instanceof NichtAngemeldet) { schnappschussLoeschen(); setDaten(undefined); return false; }
-      if (d) melde('warn', `Gerade keine Verbindung – du siehst den letzten Stand. (${(e as Error).message})`);
-      else setStartFehler((e as Error).message);
-      return !!d;
+      if (d) { melde('warn', `Gerade keine Verbindung – du siehst den letzten Stand. (${(e as Error).message})`); return true; }
+      setKeinServer(true);
+      return true; // nicht „abgemeldet“ – nur keine Antwort
     } finally { setLade(undefined); }
   };
   const serverAnmelden = async (_ich: ServerIch) => { await serverStarten(); };
+  const [keinServer, setKeinServer] = useState(false);
+  const serverPruefen = async () => {
+    setKeinServer(false);
+    // Nur wenn der Server sicher „nicht angemeldet“ meldet, kommt die Anmeldung – nie bei langsamer Antwort
+    if (await serverStarten()) { setServer((alt) => alt ?? ({ server: true, eingerichtet: true, ich: null, daten: null } as unknown as ServerStatus)); return; }
+    if (schnappschussLesen()) return;
+    const st = await Promise.race([serverStatus(), new Promise<null>((r) => setTimeout(() => r(null), 15000))]);
+    if (st) { setServer(st); return; }
+    setKeinServer(true);
+  };
   useEffect(() => {
     if (server !== undefined) return;
-    if (JSON.parse(localStorage.getItem(VERBINDUNG) ?? 'null')?.demo) { setServer(null); return; }
-    const mitTimeout = Promise.race([serverStatus(), new Promise<null>((r) => setTimeout(() => r(null), 12000))]);
-    // Mit Schnappschuss sofort starten – der Server-Status kommt nebenbei
-    if (schnappschussLesen()) {
-      serverStarten().then((ok) => { if (!ok) mitTimeout.then((st) => setServer(st ?? { server: true, eingerichtet: true, ich: null, daten: null } as unknown as ServerStatus)); });
-      mitTimeout.then((st) => setServer((alt) => alt ?? st ?? ({ server: true, eingerichtet: true, ich: null, daten: null } as unknown as ServerStatus)));
-      return;
-    }
-    mitTimeout.then(async (st) => {
-      if (!st && !location.hostname.endsWith('github.io')) {
-        setStartFehler('Der Server antwortet gerade nicht. Bitte die Seite gleich neu laden.');
-        setServer({ server: true, eingerichtet: true, ich: null, daten: null } as unknown as ServerStatus);
-        return;
-      }
-      setServer(st);
-      if (st?.ich) await serverStarten();
-    });
+    if (JSON.parse(localStorage.getItem(VERBINDUNG) ?? 'null')?.demo || location.hostname.endsWith('github.io')) { setServer(null); return; }
+    serverPruefen();
   }, []);
   useEffect(() => {
     if (server === undefined) return;
@@ -194,6 +189,12 @@ export function App() {
 
   const gehe = (p: string) => (location.hash = p);
 
+  if (!daten && keinServer) return (
+    <div class="lade"><span style="flex-direction:column;gap:12px;text-align:center;max-width:300px">
+      Der Server antwortet gerade nicht. Du bist weiter angemeldet.
+      <button class="knopf" onClick={() => { setLade('Einen Moment …'); serverPruefen().finally(() => setLade(undefined)); }}>Erneut versuchen</button>
+    </span></div>
+  );
   if (!daten && (sitzungPruefen || server === undefined)) return <div class="lade"><span>{lade ?? 'Einen Moment …'}</span></div>;
   if (!daten && server) {
     return (

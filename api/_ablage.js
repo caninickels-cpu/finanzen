@@ -17,9 +17,10 @@ const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 /** Netlify Blobs kann bei vielen gleichzeitigen Zugriffen kurz ablehnen – dann bis zu 3-mal neu versuchen */
 async function mitWiederholung(fn) {
   let letzter;
-  for (const warte of [0, 250, 800, 2000]) {
+  for (const warte of [0, 250, 800]) {
     if (warte) await pause(warte);
-    try { return await fn(); } catch (e) { letzter = e; }
+    // Nie endlos warten: ein einzelner Zugriff darf höchstens 4 s dauern, dann neuer Versuch
+    try { return await Promise.race([fn(), pause(4000).then(() => { throw new Error('Ablage antwortet nicht'); })]); } catch (e) { letzter = e; }
   }
   throw letzter;
 }
