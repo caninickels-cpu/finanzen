@@ -1021,3 +1021,25 @@ main.app-inhalt .kopfzeile{margin-bottom:18px}
 .liste-titel{font-size:20px;font-weight:750;letter-spacing:-.02em;margin:4px 0 12px;color:#35251f}
 main.app-inhalt .spruch-block{padding:10px 8px 18px}
 main.app-inhalt .spruch{font-size:clamp(24px,6.6vw,32px)}
+/* Feinschliff 01.01.2027: keine Kopfzeile, Zahnrad oben rechts, Auge auf Gemeinsam/Privat */
+main.app-inhalt{padding-top:calc(18px + env(safe-area-inset-top))}
+.zahnrad-fix{position:absolute;z-index:31;top:calc(14px + env(safe-area-inset-top));right:calc(max(0px,(100% - 760px) / 2) + 20px)}
+main.app-inhalt .kopfzeile{position:relative;padding-right:56px;min-height:44px}
+main.app-inhalt .kopfzeile:has(.auge-knopf){padding-right:112px}
+.auge-knopf{position:absolute;top:-4px;right:56px}
+main.app-inhalt .spruch-block{padding-top:22px;padding-left:44px;padding-right:44px}
+html.betraege-zu .geheim{filter:blur(9px);user-select:none;transition:filter .2s}
+.geheim{transition:filter .2s}
+.leer-text{color:var(--text2);text-align:center;margin:22px 0;font-size:15px}
+details.erweitert{margin-top:26px;text-align:center}
+details.erweitert summary{cursor:pointer;color:var(--text2);font-size:13.5px;font-weight:600;list-style:none}
+details.erweitert summary::-webkit-details-marker{display:none}
+details.erweitert p{margin-top:8px}
+.reiter3{grid-template-columns:repeat(4,1fr)}
+.reiter3 button{font-size:13.5px}
+.segment2{min-width:0}
+.schnell-optionen{flex-wrap:nowrap}
+.schnell-hinweis{flex:1;display:flex;align-items:center;gap:6px;color:var(--text2);font-size:14px;font-weight:600}
+.tag-knopf{position:relative;flex:none;display:flex;align-items:center;height:42px;padding:0 14px;border-radius:13px;background:var(--grund);font-weight:650;font-size:14px;color:var(--text);cursor:pointer}
+.tag-knopf input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer;border:0;padding:0}
+@media(max-width:420px){.zahnrad-fix{right:16px}.auge-knopf{right:56px}}

@@ -8,6 +8,7 @@ import { Icon } from '../icons';
 import { datum } from '../ui';
 import { BelegFeld } from './belegfeld';
 import { FixkostenListe } from './haushalt';
+import { AugeKnopf } from './zuhause';
 
 const neuGewuenscht = () => new URLSearchParams(location.hash.split('?')[1] ?? '').has('neu');
 
@@ -37,10 +38,9 @@ function PrivatUebersicht() {
     ...(anteil ? [{ text: 'Beitrag Zuhause', wert: anteil, klasse: 'haus' }] : []),
     ...proKat.map((k, i) => ({ text: k.text, wert: k.wert, klasse: ['einkauf', 'sonstiges', 'p3', 'p4', 'p5', 'p6', 'p7', 'p8'][i] })),
   ];
-  const vorname = daten.personName.split(' ')[0];
   return (
     <>
-      <div class="kopfzeile"><div><h1>Privat</h1><p class="unter"><Icon n="schloss" groesse={13} /> {vorname ? `${vorname}s Finanzbuch · ` : ''}nur für dich sichtbar</p></div></div>
+      <div class="kopfzeile"><AugeKnopf /><div><h1>Privat</h1><p class="unter"><Icon n="schloss" groesse={13} /> Nur für dich sichtbar</p></div></div>
       <div class="monatswahl">
         <button class="knopf text" onClick={() => setMonat(monatVerschieben(monat, -1))} aria-label="Vormonat"><Icon n="pfeil" groesse={18} stil="transform:rotate(180deg)" /></button>
         <b>{monatsName(monat)}</b>
@@ -48,14 +48,14 @@ function PrivatUebersicht() {
       </div>
       <div class={`karte uebrig ${uebrig < 0 ? 'minus' : ''}`}>
         <span class="lbl">Übrig im {monatsName(monat).split(' ')[0]}</span>
-        <b>{euro(uebrig)}</b>
+        <b class="geheim">{euro(uebrig)}</b>
         <div class="zeilen">
-          <a href="#/privat/einnahmen"><span>Einnahmen</span><b class="plus">+ {euro(einnahmen)}</b></a>
-          <a href="#/privat/ausgaben"><span>Ausgaben</span><b>− {euro(summe(aus))}</b></a>
-          <a href="#/privat/fix"><span>Fixkosten{anteil ? ' + Beitrag Zuhause' : ''}</span><b>− {euro(fix + anteil)}</b></a>
+          <a href="#/privat/einnahmen"><span>Einnahmen</span><b class="plus geheim">+ {euro(einnahmen)}</b></a>
+          <a href="#/privat/ausgaben"><span>Ausgaben</span><b class="geheim">− {euro(summe(aus))}</b></a>
+          <a href="#/privat/fix"><span>Fixkosten</span><b class="geheim">− {euro(fix)}</b></a>
+          {anteil > 0 && <a href="#/gemeinsam/konto"><span>Beitrag gemeinsames Konto</span><b class="geheim">− {euro(anteil)}</b></a>}
         </div>
       </div>
-      <BeitragZeile />
       <div class="karte">
         <h2>Wohin das Geld geht</h2>
         {ausgaben > 0 ? <>
@@ -79,7 +79,6 @@ function Buchungen({ art }: { art: PrivatArt }) {
     <>
       <div class="kopfzeile">
         <div><h1>{titel}</h1><p class="unter">{art === 'einnahme' ? 'Gehalt, Kindergeld, Erstattungen …' : 'Was du privat ausgibst'}</p></div>
-        {!bearb && <div class="rechts"><button class="knopf" onClick={() => setBearb(leer(art))}><Icon n="plus" groesse={18} /> {art === 'einnahme' ? 'Einnahme' : 'Ausgabe'}</button></div>}
       </div>
       {bearb && <BuchungForm key={bearb.id} art={art} x={bearb} schliessen={(d) => { setBearb(null); if (d) setMonat(d.slice(0, 7)); }} />}
       <div class="monatswahl">
@@ -150,7 +149,7 @@ function PrivatFix() {
   const { daten } = useApp();
   return (
     <FixkostenListe liste={daten.privat.fixkosten} speichern={(f: Fixkosten) => daten.privatFixSpeichern(f)} loeschen={(id) => daten.privatFixLoeschen(id)}
-      unter="Handy, Versicherungen, Abos, Kredit, Sparplan …" extra={<BeitragZeile />} />
+      unter="Handy, Versicherungen, Abos, Kredit, Sparplan …" />
   );
 }
 

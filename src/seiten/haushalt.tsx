@@ -80,8 +80,8 @@ function Einkaufsliste() {
         <input type="text" value={text} onInput={(e) => setText((e.target as HTMLInputElement).value)} placeholder="Was fehlt? z. B. Hafermilch" style="flex:1" aria-label="Neuer Artikel" ref={feld} />
         <button class="knopf" disabled={!text.trim()} aria-label="Hinzufügen"><Icon n="plus" groesse={18} /></button>
       </form>
-      <div class="karte" style="padding:6px 0">
-        {offen.length === 0 && <div class="leer" style="padding:28px">Alles da.</div>}
+      {offen.length === 0 && <p class="leer-text">Alles da.</p>}
+      <div class="karte" style="padding:6px 0" hidden={!offen.length}>
         {offen.map((e) => (
           <label class="check einkauf">
             <input type="checkbox" checked={false} onChange={() => abhaken(e.id)} />
@@ -117,7 +117,7 @@ function Monat() {
 
   return (
     <>
-      <Kopf titel="Ausgaben" unter="Was ihr im Monat ausgebt" rechts={!formOffen && <button class="knopf" onClick={() => setFormOffen(true)}><Icon n="plus" groesse={18} /> Ausgabe eintragen</button>} />
+      <Kopf titel="Ausgaben" unter="Was ihr im Monat gemeinsam ausgebt" />
       <div class="monatswahl">
         <button class="knopf text" onClick={() => setMonat(monatVerschieben(monat, -1))} aria-label="Vormonat"><Icon n="zurueck" groesse={18} /></button>
         <b>{monatsName(monat)} · {euro(variabel)}</b>

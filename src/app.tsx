@@ -224,20 +224,13 @@ export function App() {
       <Icon n={icon} groesse={23} /><span>{text}</span>
     </a>
   );
-  const heuteText = new Date().toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
 
   return (
     <Ktx.Provider value={ktx}>
       {daten.nurLesen && <style>{'.tableiste .plus,.schnellblatt,.beleg-leiste,.kopfzeile .rechts .knopf,.aktionsleiste{display:none!important}'}</style>}
-      <header class="kopf-app">
-        <a class="marke" href="#/" aria-label="Zur Startseite">
-          <img class="app-symbol" src="./icon-192-cd.png" alt="" />
-          <span class="marke-text"><b>C&amp;D Finanzen</b><span>{heuteText}</span></span>
-        </a>
-        <div class="kopf-knoepfe">
-          <a class={`rund-knopf ${bereich === 'zugang' ? 'an' : ''}`} href="#/zugang" title="Einstellungen" aria-label="Einstellungen"><Icon n="einstellungen" groesse={19} /></a>
-        </div>
-      </header>
+      <a class={`rund-knopf zahnrad-fix ${bereich === 'zugang' ? 'an' : ''}`} href={bereich === 'zugang' ? '#/' : '#/zugang'} title={bereich === 'zugang' ? 'Schließen' : 'Einstellungen'} aria-label={bereich === 'zugang' ? 'Einstellungen schließen' : 'Einstellungen'}>
+        <Icon n={bereich === 'zugang' ? 'kreuz' : 'einstellungen'} groesse={19} />
+      </a>
       {daten.nurLesen && <div class="demo-zeile"><Icon n="auge" groesse={15} /> Nur ansehen – du bist als Betrachter angemeldet.</div>}
       {daten.benutzer === 'demo' && <div class="demo-zeile">Demo-Modus – Daten nur in diesem Browser. <a onClick={() => { if (confirm('Demo beenden und Demo-Daten löschen?')) { DemoSpeicher.zuruecksetzen(); localStorage.removeItem('finanzen.demo.privat'); localStorage.removeItem(VERBINDUNG); location.reload(); } }}>Demo beenden</a></div>}
       <main class="app-inhalt" key={bereich}>{seite}</main>

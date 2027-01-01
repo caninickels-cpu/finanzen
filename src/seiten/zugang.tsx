@@ -69,7 +69,6 @@ function ZugangAlt() {
 
       <div class="admin-fuss">
         <button type="button" class="knopf zweit" onClick={async () => { await sitzungVergessen(); location.reload(); }}><Icon n="schloss" groesse={16} /> Abmelden</button>
-        <a class="knopf text" href="#/">Zur Startseite</a>
       </div>
 
       {gh && fenster === 'einladen' && <Blatt titel="Person einladen" zu={zu}><Einladen gh={gh} /></Blatt>}

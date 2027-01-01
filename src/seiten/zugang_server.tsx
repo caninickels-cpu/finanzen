@@ -32,11 +32,12 @@ export function ServerEinstellungen() {
         {admin && <Kachel icon="kreuz" titel="Benutzer entfernen" text={`${liste.length} registriert`} onClick={() => setFenster('weg')} />}
       </div>
       {liste.length > 0 && <div class="benutzer-liste">{liste.map((b) => <span class="benutzer-chip"><b>{b.name}</b> · {b.email}{b.rolle === 'betrachter' ? ' · nur lesen' : ''}</span>)}</div>}
-      {admin && <p class="hilfe" style="text-align:center;margin-top:14px"><a onClick={() => setFenster('schluessel')}>GitHub-Zugang des Servers</a> – nur nötig, falls er einmal erneuert werden muss</p>}
       <div class="admin-fuss">
         <button type="button" class="knopf zweit" onClick={async () => { await konto('abmelden', {}).catch(() => undefined); location.hash = '#/'; location.reload(); }}><Icon n="schloss" groesse={16} /> Abmelden</button>
-        <a class="knopf text" href="#/">Zur Startseite</a>
       </div>
+      {admin && <details class="erweitert"><summary>Erweitert</summary>
+        <p class="hilfe"><a onClick={() => setFenster('schluessel')}>GitHub-Zugang des Servers</a> – nur nötig, falls er einmal erneuert werden muss.</p>
+      </details>}
       {fenster === 'einladen' && <Blatt titel="Person einladen" zu={zu}><Einladen /></Blatt>}
       {fenster === 'pw' && <Blatt titel="Passwort ändern" zu={zu}><PasswortAendern fertig={zu} /></Blatt>}
       {fenster === 'weg' && <Blatt titel="Benutzer entfernen" zu={zu}><Entfernen liste={liste.filter((b) => b.email !== ich.email)} fertig={() => { zu(); laden(); }} /></Blatt>}

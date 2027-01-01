@@ -45,6 +45,27 @@ export function spruchJetzt(d = new Date()): [string, string] {
   return SPRUECHE[(tag * 5 + Math.floor(d.getHours() / 4.8)) % SPRUECHE.length];
 }
 
+const AUGE = 'finanzen.betraege-zeigen';
+
+// Beträge auf Gemeinsam/Privat verbergen, bis das Auge angetippt wird (gilt bis die App geschlossen wird)
+let augeAuf = (() => { try { return sessionStorage.getItem(AUGE) === '1'; } catch { return false; } })();
+const setzeKlasse = () => document.documentElement.classList.toggle('betraege-zu', !augeAuf);
+setzeKlasse();
+const augeHoerer = new Set<(z: boolean) => void>();
+export function AugeKnopf() {
+  const [auf, setAuf] = useState(augeAuf);
+  useEffect(() => { augeHoerer.add(setAuf); return () => { augeHoerer.delete(setAuf); }; }, []);
+  const um = () => {
+    augeAuf = !augeAuf;
+    try { sessionStorage.setItem(AUGE, augeAuf ? '1' : '0'); } catch { /* egal */ }
+    setzeKlasse(); augeHoerer.forEach((f) => f(augeAuf));
+  };
+  return (
+    <button type="button" class={`rund-knopf auge-knopf ${auf ? 'an' : ''}`} onClick={um} aria-pressed={auf} aria-label={auf ? 'Beträge verbergen' : 'Beträge zeigen'} title={auf ? 'Beträge verbergen' : 'Beträge zeigen'}>
+      <Icon n={auf ? 'auge' : 'augezu'} groesse={19} />
+    </button>
+  );
+}
 // --------------------------------------------------------- Kennzahlen ----
 export function gemeinsamUebrig(h: ReturnType<typeof useApp>['daten']['haushalt'], monat = heute().slice(0, 7)) {
   const fix = h.fixkosten.reduce((s, f) => s + proMonat(f), 0);
@@ -77,32 +98,26 @@ export function Gemeinsam() {
   const h = daten.haushalt;
   const monat = heute().slice(0, 7);
   const g = gemeinsamUebrig(h, monat);
-  const zeile = (href: string, icon: IconName, farbe: string, titel: string, unter: string, rechts?: string, bald = false) => (
-    <a class={`menue-zeile ${bald ? 'bald' : ''}`} href={href}>
+  const zeile = (href: string, icon: IconName, farbe: string, titel: string, unter: string, rechts?: string) => (
+    <a class="menue-zeile" href={href}>
       <span class={`feld-symbol klein ${farbe}`}><Icon n={icon} groesse={19} /></span>
       <span class="feld-text"><b>{titel}</b><span>{unter}</span></span>
-      {rechts && <span class="menue-wert">{rechts}</span>}
-      {bald && <span class="bald-marke">bald</span>}
+      {rechts && <span class="menue-wert geheim">{rechts}</span>}
       <Icon n="pfeil" groesse={16} />
     </a>
   );
   return (
     <>
-      <div class="kopfzeile"><div><h1>Gemeinsam</h1><p class="unter">Alles, was euch beiden gehört</p></div></div>
+      <div class="kopfzeile"><AugeKnopf /><div><h1>Gemeinsam</h1><p class="unter">Alles, was euch beiden gehört</p></div></div>
       <a class={`konto-karte rein ${g.uebrig < 0 && g.einzahlung ? 'minus' : ''}`} href="#/gemeinsam/ausgaben">
         <span class="lbl">Gemeinsames Konto · übrig im {monatsName(monat).split(' ')[0]}</span>
-        <b>{g.einzahlung ? euro(g.uebrig) : euro(-(g.fix + g.variabel))}</b>
-        <span class="konto-zeile"><span>Einzahlungen {euro(g.einzahlung)}</span><span>Fixkosten − {euro(g.fix)}</span><span>Ausgaben − {euro(g.variabel)}</span></span>
+        <b class="geheim">{g.einzahlung ? euro(g.uebrig) : euro(-(g.fix + g.variabel))}</b>
+        <span class="konto-zeile geheim"><span>Einzahlungen {euro(g.einzahlung)}</span><span>Fixkosten − {euro(g.fix)}</span><span>Ausgaben − {euro(g.variabel)}</span></span>
       </a>
       <div class="karte menue-karte rein" style="animation-delay:80ms">
         {zeile('#/gemeinsam/ausgaben', 'euro', 'terra', 'Ausgaben', 'Einkauf, Haus, Sonstiges', euro(g.variabel))}
         {zeile('#/gemeinsam/fix', 'wiederholen', 'sand', 'Fixkosten', 'Miete, Strom, Versicherungen, Abos', `${euro(g.fix)} / M`)}
         {zeile('#/gemeinsam/konto', 'bank', 'gruen', 'Konto & Einzahlungen', 'Wer wie viel monatlich einzahlt', euro(g.einzahlung))}
-      </div>
-      <div class="karte menue-karte rein" style="animation-delay:140ms">
-        {zeile('#/gemeinsam/vertraege', 'beleg', 'blau', 'Versicherungen & Briefe', 'Verträge, Fristen, wichtige Post', undefined, true)}
-        {zeile('#/gemeinsam/auto', 'auto', 'terra', 'Auto & Tanken', 'TÜV, Service, Tankbelege', undefined, true)}
-        {zeile('#/gemeinsam/haus', 'haus', 'sand', 'Haus', 'Handwerker, Wartung, Zählerstände', undefined, true)}
       </div>
     </>
   );
@@ -179,8 +194,8 @@ export function Notizen() {
           <button class="knopf" disabled={!text.trim()} aria-label="Hinzufügen"><Icon n="plus" groesse={18} /></button>
         </div>
       </form>
-      <div class="karte" style="padding:6px 0">
-        {!offen.length && <div class="leer" style="padding:28px">Nichts offen. Schön!</div>}
+      {!offen.length && <p class="leer-text">Nichts offen.</p>}
+      <div class="karte" style="padding:6px 0" hidden={!offen.length}>
         {offen.map((n) => (
           <label class="check einkauf">
             <input type="checkbox" checked={false} onChange={() => abhaken(n)} />
@@ -200,7 +215,7 @@ export function Notizen() {
 }
 
 // ------------------------------------------------------ Schnell-Eintragen ----
-type Reiter = 'ausgabe' | 'einkauf' | 'notiz';
+type Reiter = 'ausgabe' | 'einnahme' | 'einkauf' | 'notiz';
 /** Zuhause-Art aus dem Text raten: Lebensmittel → Einkauf, Baumarkt/Handwerker → Haus, sonst Sonstiges */
 function hausArt(text: string, kat: string): AusgabeArt {
   if (/baumarkt|obi|hornbach|bauhaus|toom|handwerk|reparatur|garten|möbel|ikea|strom|wasser|heizung/i.test(text)) return 'haus';
@@ -216,7 +231,8 @@ export function SchnellBlatt({ schliessen }: { schliessen: () => void }) {
   const [tag, setTag] = useState(heute());
   const betragFeld = useRef<HTMLInputElement>(null);
   const textFeld = useRef<HTMLInputElement>(null);
-  useEffect(() => { setTimeout(() => (reiter === 'ausgabe' ? betragFeld : textFeld).current?.focus(), 80); }, [reiter]);
+  const mitBetrag = reiter === 'ausgabe' || reiter === 'einnahme';
+  useEffect(() => { setTimeout(() => (mitBetrag ? betragFeld : textFeld).current?.focus(), 80); }, [reiter]);
   useEffect(() => { const k = (e: KeyboardEvent) => e.key === 'Escape' && schliessen(); addEventListener('keydown', k); return () => removeEventListener('keydown', k); }, []);
 
 
@@ -239,14 +255,19 @@ export function SchnellBlatt({ schliessen }: { schliessen: () => void }) {
     let cent: number;
     try { cent = Math.abs(euroZuCent(betrag)); } catch (e) { return melde('fehler', (e as Error).message); }
     if (!cent) return melde('fehler', 'Bitte einen Betrag eingeben.');
-    if (!t) return melde('fehler', 'Bitte angeben, wofür.');
+    if (!t) return melde('fehler', reiter === 'einnahme' ? 'Bitte angeben, woher.' : 'Bitte angeben, wofür.');
+    if (reiter === 'einnahme') {
+      const ok = await aktion('Speichere …', async () => { await daten.privatBuchungSpeichern('einnahme', { id: neueId(), datum: tag, betragCent: cent, text: t, kategorie: /gehalt|lohn/i.test(t) ? 'gehalt' : 'sonstiges' }); return true; });
+      if (ok) { melde('ok', `${euro(cent)} Einnahme eingetragen (privat).`); schliessen(); }
+      return;
+    }
     const kat = privatKategorie(t) ?? 'sonstiges';
     const ok = await aktion('Speichere …', async () => {
       if (wo === 'zuhause') await daten.haushaltAusgabeSpeichern({ id: neueId(), datum: tag, betragCent: cent, wofuer: t, art: hausArt(t, kat), wer: daten.person || undefined });
       else await daten.privatBuchungSpeichern('ausgabe', { id: neueId(), datum: tag, betragCent: cent, text: t, kategorie: AUSGABE_KATEGORIEN.some((k) => k.wert === kat) ? kat : 'sonstiges' });
       return true;
     });
-    if (ok) { melde('ok', `${euro(cent)} ${wo === 'zuhause' ? 'im Zuhause' : 'privat'} eingetragen.`); schliessen(); }
+    if (ok) { melde('ok', `${euro(cent)} ${wo === 'zuhause' ? 'gemeinsam' : 'privat'} eingetragen.`); schliessen(); }
   };
 
   return (
@@ -255,32 +276,37 @@ export function SchnellBlatt({ schliessen }: { schliessen: () => void }) {
       <form class="schnellblatt" aria-label="Schnell eintragen" onSubmit={(e) => { e.preventDefault(); speichern(); }}>
         <span class="griff" />
         <div class="reiter3" role="tablist">
-          {(['ausgabe', 'einkauf', 'notiz'] as Reiter[]).map((r) => (
+          {(['ausgabe', 'einnahme', 'einkauf', 'notiz'] as Reiter[]).map((r) => (
             <button type="button" role="tab" aria-selected={reiter === r} class={reiter === r ? 'an' : ''} onClick={() => { setReiter(r); setText(''); }}>
-              {r === 'ausgabe' ? 'Ausgabe' : r === 'einkauf' ? 'Einkauf' : 'Notiz'}
+              {{ ausgabe: 'Ausgabe', einnahme: 'Einnahme', einkauf: 'Einkauf', notiz: 'Notiz' }[r]}
             </button>
           ))}
         </div>
-        {reiter === 'ausgabe' && (
+        {mitBetrag && (
           <div class="gross-betrag">
             <input ref={betragFeld} type="text" inputMode="decimal" value={betrag} placeholder="0,00" aria-label="Betrag in Euro" onInput={(e) => setBetrag((e.target as HTMLInputElement).value)} />
             <span>€</span>
           </div>
         )}
         <input ref={textFeld} class="schnell-text" type="text" value={text} onInput={(e) => setText((e.target as HTMLInputElement).value)}
-          placeholder={reiter === 'ausgabe' ? 'Wofür? z. B. Rewe, Tanken' : reiter === 'einkauf' ? 'Was fehlt? z. B. Hafermilch' : 'Notiz oder To-do …'} aria-label="Text" />
-        {reiter === 'ausgabe' && (
+          placeholder={reiter === 'ausgabe' ? 'Wofür? z. B. Rewe, Tanken' : reiter === 'einnahme' ? 'Woher? z. B. Gehalt' : reiter === 'einkauf' ? 'Was fehlt? z. B. Hafermilch' : 'Notiz oder To-do …'} aria-label="Text" />
+        {mitBetrag && (
           <div class="schnell-optionen">
-            <div class="segment2">
-              <button type="button" class={wo === 'zuhause' ? 'an' : ''} onClick={() => setWo('zuhause')}><Icon n="gemeinsam" groesse={16} /> Zuhause</button>
-              <button type="button" class={wo === 'privat' ? 'an' : ''} onClick={() => setWo('privat')}><Icon n="person" groesse={16} /> Privat</button>
-            </div>
-            <label class="tag-wahl"><Icon n="uhr" groesse={15} /><input type="date" value={tag} onInput={(e) => setTag((e.target as HTMLInputElement).value || heute())} aria-label="Datum" /></label>
+            {reiter === 'ausgabe' ? (
+              <div class="segment2">
+                <button type="button" class={wo === 'zuhause' ? 'an' : ''} onClick={() => setWo('zuhause')}><Icon n="gemeinsam" groesse={16} /> Gemeinsam</button>
+                <button type="button" class={wo === 'privat' ? 'an' : ''} onClick={() => setWo('privat')}><Icon n="person" groesse={16} /> Privat</button>
+              </div>
+            ) : <span class="schnell-hinweis"><Icon n="person" groesse={15} /> ins private Finanzbuch</span>}
+            <label class="tag-knopf">
+              {tag === heute() ? 'Heute' : new Date(tag + 'T12:00').toLocaleDateString('de-DE', { day: 'numeric', month: 'short' })}
+              <input type="date" value={tag} onInput={(e) => setTag((e.target as HTMLInputElement).value || heute())} aria-label="Datum ändern" />
+            </label>
           </div>
         )}
         <div class="schnell-aktionen">
           <button class="knopf gross" style="flex:1;justify-content:center">{reiter === 'einkauf' ? 'Auf die Liste' : 'Speichern'}</button>
-          {reiter === 'ausgabe' && <BelegSchnell ziel={wo === 'zuhause' ? '/gemeinsam/ausgaben?neu=1&foto=1' : '/privat/ausgaben?neu=1&foto=1'} nurSymbol />}
+          {mitBetrag && reiter === 'ausgabe' && <BelegSchnell ziel={wo === 'zuhause' ? '/gemeinsam/ausgaben?neu=1&foto=1' : '/privat/ausgaben?neu=1&foto=1'} nurSymbol />}
         </div>
       </form>
     </>
