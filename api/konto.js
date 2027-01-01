@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import { ablageLesen, ablageSchreiben } from './_ablage.js';
 import {
   ALTE_APP, DATEN, Fehler, angemeldet, entsiegeln, antwortFehler, eigeneHerkunft, finde, githubPruefen, hashen, jsonKoerper, laden,
-  normal, oeffentlich, passt, pruefeEingaben, sitzungLoeschen, sitzungSetzen, speichern, versiegeln, kontenAusSicherung,
+  normal, oeffentlich, passt, pruefeEingaben, sitzungLoeschen, sitzungSetzen, speichern, versiegeln, kontenAusSicherung, kontenSicherungPruefen,
 } from './_kern.js';
 import { bereit } from './_kern.js';
 
@@ -50,6 +50,8 @@ export default async function handler(req, res) {
       let github = false;
       const konten = d.konten.length;
       try { if (d.token) { await githubPruefen(entsiegeln(d.token)); github = true; } } catch { github = false; }
+      // Sicherung der Logins anlegen, falls es noch keine gibt
+      if (github) await kontenSicherungPruefen(d).catch(() => undefined);
       const alles = ok && github && konten > 0;
       return res.status(alles ? 200 : 500).json({ speichern: ok, geheimnis: true, ort: process.env.VERCEL ? 'vercel' : 'lokal', github, benutzer: konten });
     }
