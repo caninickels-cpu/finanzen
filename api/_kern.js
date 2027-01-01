@@ -56,12 +56,20 @@ async function ghInhalt(token, pfad, init = {}) {
   if (!r.ok) throw new Error(`GitHub ${r.status}`);
   return r.json();
 }
-async function kontenSichern(daten) {
+export async function kontenSichern(daten) {
   if (!daten.token) return;
   const token = entsiegeln(daten.token);
   const alt = await ghInhalt(token, KONTEN_SICHERUNG).catch(() => null);
   const text = versiegeln(JSON.stringify({ konten: daten.konten, gesichert: new Date().toISOString() }));
   await ghInhalt(token, KONTEN_SICHERUNG, { method: 'PUT', body: JSON.stringify({ message: 'Sicherung Logins (verschlüsselt)', content: Buffer.from(text).toString('base64'), branch: DATEN.branch, ...(alt?.sha ? { sha: alt.sha } : {}) }) });
+}
+/** Einmal prüfen, ob es schon eine Sicherung gibt – sonst jetzt anlegen (z. B. für Logins von vor dieser Funktion) */
+let kontenGeprueft = false;
+export async function kontenSicherungPruefen(daten) {
+  if (kontenGeprueft || !daten.token) return;
+  kontenGeprueft = true;
+  const da = await ghInhalt(entsiegeln(daten.token), KONTEN_SICHERUNG).catch(() => 'unklar');
+  if (da === null) await kontenSichern(daten);
 }
 /** Gesicherte Logins mit einem (neuen) GitHub-Schlüssel zurückholen – null, wenn es keine gibt */
 export async function kontenAusSicherung(token) {

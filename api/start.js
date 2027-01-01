@@ -1,6 +1,6 @@
 // Start der App in EINER Anfrage: Anmeldung prüfen, gemeinsame Daten (Zuhause) und das eigene private Buch.
 // Vorher waren es rund 15 einzelne Anfragen – das hat das Öffnen der App sehr langsam gemacht.
-import { DATEN, Fehler, angemeldet, antwortFehler, entsiegeln, oeffentlich, sitzungSetzen } from './_kern.js';
+import { DATEN, Fehler, angemeldet, antwortFehler, entsiegeln, kontenSicherungPruefen, oeffentlich, sitzungSetzen } from './_kern.js';
 import { bereit } from './_kern.js';
 import { privatStandLaden } from './privat.js';
 
@@ -34,6 +34,7 @@ export default async function handler(req, res) {
         return { kopf: ref.object.sha, baum: commit.tree.sha, dateien, inhalte };
       })(),
       privatStandLaden(a.konto, a.daten),
+      kontenSicherungPruefen(a.daten).catch(() => undefined),
     ]);
     return res.status(200).json({ ich: oeffentlich(a.konto), daten: { owner: DATEN.owner, repo: DATEN.repo, branch: DATEN.branch }, ...repo, privat });
   } catch (e) {
