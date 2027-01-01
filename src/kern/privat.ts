@@ -26,11 +26,10 @@ export const LEERES_BUCH: PrivatBuch = { einnahmen: [], ausgaben: [], fixkosten:
 
 export const EINNAHME_KATEGORIEN: { wert: string; text: string }[] = [
   { wert: 'gehalt', text: 'Gehalt' },
-  { wert: 'geschenke', text: 'Geschenke' },
   { wert: 'sonstiges', text: 'Sonstiges' },
 ];
 /** Frühere Einnahme-Arten (nur noch zur Anzeige alter Einträge) */
-const ALTE_EINNAHMEN: Record<string, string> = { entnahme: 'Übertrag vom Geschäftskonto', kindergeld: 'Kindergeld / Elterngeld', miete: 'Mieteinnahmen', erstattung: 'Erstattungen', zinsen: 'Zinsen / Dividenden' };
+const ALTE_EINNAHMEN: Record<string, string> = { geschenke: 'Geschenke', entnahme: 'Übertrag vom Geschäftskonto', kindergeld: 'Kindergeld / Elterngeld', miete: 'Mieteinnahmen', erstattung: 'Erstattungen', zinsen: 'Zinsen / Dividenden' };
 
 export const AUSGABE_KATEGORIEN: { wert: string; text: string }[] = [
   { wert: 'lebensmittel', text: 'Lebensmittel' },
